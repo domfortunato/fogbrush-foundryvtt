@@ -29,6 +29,11 @@ globalThis.foundry = {
 		layers: { InteractionLayer: class {} },
 		geometry: {
 			ClockwiseSweepPolygon: class {
+				// Core's sense rule, the part the Room tool's sweep changes: an edge of no sense for the type is left out
+				_testEdgeInclusion(edge, edgeTypes) {
+					return Boolean(edgeTypes[edge.type]?.mode) && (edge[this.config.type] !== 0);
+				}
+
 				static create(origin, config) {
 					sweeps.push({ origin, config });
 					return { points: makePolygon(origin) };
@@ -204,14 +209,23 @@ test("outside point and empty polygons produce no history writes", async () => {
 
 test("open doors are boundaries by default and can be explicitly passed through", async () => {
 	const sweep = new CWSPNoDoors();
+	// An open door: core gives its edge no sense (0); its wall's document keeps the sense it has when closed (1)
 	const edge = {
-		type: "wall", object: { isOpen: true }, sight: 0, priority: 1, orientPoint: () => 1, direction: 0
+		type: "wall", object: { isOpen: true, sight: 1 }, sight: 0, priority: 1, orientPoint: () => 1, direction: 0
 	};
 	const edgeTypes = { wall: { mode: 1, priority: 0 } };
 	sweep.config = { type: "sight", boundaryShapes: [], passThroughOpenDoors: false };
 	assert.equal(sweep._testEdgeInclusion(edge, edgeTypes), true);
+	assert.equal(edge.sight, 0, "the edge itself is left as it is");
 	sweep.config.passThroughOpenDoors = true;
 	assert.equal(sweep._testEdgeInclusion(edge, edgeTypes), false);
+	sweep.config.passThroughOpenDoors = false;
+	// The edge's object as the wall's placeable, its sense on its document
+	const placeableEdge = { ...edge, object: { isOpen: true, document: { sight: 1 } } };
+	assert.equal(sweep._testEdgeInclusion(placeableEdge, edgeTypes), true);
+	// A door whose wall never blocks sight bounds nothing, open or closed
+	const seeThrough = { ...edge, object: { isOpen: true, sight: 0 } };
+	assert.equal(sweep._testEdgeInclusion(seeThrough, edgeTypes), false);
 	edge.object.isOpen = false;
 	assert.equal(sweep._testEdgeInclusion(edge, edgeTypes), false);
 	edge.sight = 1;
