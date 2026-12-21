@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Settle a probe world before its snapshot is taken: join as the Gamemaster, make sure this module
-// is enabled in the world (a world made by hand has every module off), and wait until the world stops
+// Settle a probe world before its snapshot is taken: join as the Gamemaster, make sure this module is the
+// only one enabled in the world (a world made by hand has every module off), and wait until the world stops
 // changing (its documents and world settings read the same for five seconds running).
 //
 //   FOUNDRY_URL=http://<host>:<port> node tools/dev/settle-world.mjs
 //
 // It refuses a world that still holds a probe's leftovers (a Scene or User named with PROBE_TAG),
-// since a snapshot of it would hand them to every later run. Enabling the module is the only thing it
-// writes.
+// since a snapshot of it would hand them to every later run. The world's module list is the only thing
+// it writes.
 import { MODULE_ID, PROBE_TAG, VIEWPORT, joinAs, reload, scaled, watchPage } from "./lib.mjs";
 import { chromium } from "playwright";
 
@@ -26,14 +26,15 @@ try {
 	const { errors } = watchPage(page);
 	await joinAs(page);
 
-	const before = await page.evaluate((id) => game.modules.get(id)?.active === true, MODULE_ID);
-	if (!before) {
-		await page.evaluate(async (id) => {
-			const config = game.settings.get("core", "moduleConfiguration");
-			await game.settings.set("core", "moduleConfiguration", { ...config, [id]: true });
-		}, MODULE_ID);
-		await reload(page);
-	}
+	// This module alone: every other module off, so nothing else draws on the canvas or warns in the console.
+	const changed = await page.evaluate(async (id) => {
+		const config = game.settings.get("core", "moduleConfiguration");
+		const wanted = Object.fromEntries([...game.modules.keys()].map((k) => [k, k === id]));
+		if (Object.keys(wanted).every((k) => Boolean(config[k]) === wanted[k])) return false;
+		await game.settings.set("core", "moduleConfiguration", wanted);
+		return true;
+	}, MODULE_ID);
+	if (changed) await reload(page);
 	const active = await page.evaluate((id) => game.modules.get(id)?.active === true, MODULE_ID);
 	if (!active) throw new Error(`${MODULE_ID} is still not active after enabling it and reloading`);
 
@@ -67,7 +68,7 @@ try {
 		world: game.world.id, core: game.version, system: `${game.system.id} ${game.system.version}`, module: game.modules.get(id)?.version
 	}), MODULE_ID);
 	console.log(`${process.env.FOUNDRY_URL}: ${out.world} on Foundry ${out.core}, ${out.system}; ${MODULE_ID} ${out.module} `
-		+ `${before ? "was already enabled" : "enabled"}; ${settled ? `quiet for ${QUIET_MS / 1000} s` : `still changing after ${SETTLE_MS / 1000} s`}`);
+		+ `${changed ? "enabled alone" : "was already the only module enabled"}; ${settled ? `quiet for ${QUIET_MS / 1000} s` : `still changing after ${SETTLE_MS / 1000} s`}`);
 	if (!settled) console.error("  FAIL  the world never went quiet, so this is no baseline");
 	if (errors.length) console.log(`  note  console errors while settling: ${errors.slice(0, 5).join(" | ")}`);
 } catch(err) {
