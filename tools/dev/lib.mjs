@@ -382,10 +382,10 @@ export async function onProbeScene(page) {
 
 /** Open Fog Brush's scene control (the layer comes active with it), and pick a tool when one is named. */
 export async function fogControl(page, tool = null) {
-	await page.evaluate(({ tool }) => ui.controls.activate(tool ? { control: "fog-brush", tool } : { control: "fog-brush" }), { tool });
+	await page.evaluate(({ tool }) => ui.controls.activate(tool ? { control: "fogBrush", tool } : { control: "fogBrush" }), { tool });
 	await page.waitForTimeout(scaled(400));
 	const r = await page.evaluate(() => ({ active: canvas.activeLayer?.options?.name ?? null, tool: canvas.fogBrush?.activeTool ?? null }));
-	if (r.active !== "fog-brush") throw new Error(`Fog Brush's control did not activate its layer (active layer: ${r.active})`);
+	if (r.active !== "fogBrush") throw new Error(`Fog Brush's control did not activate its layer (active layer: ${r.active})`);
 	if (tool && r.tool !== tool) throw new Error(`Fog Brush's ${tool} tool did not take (active tool: ${r.tool})`);
 }
 
