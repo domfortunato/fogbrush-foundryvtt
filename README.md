@@ -26,6 +26,10 @@ Fog Brush runs on Foundry 14.
   - **Grid**: reveals each grid space you drag across, square or hex.
   - **Room**: reveals a walled room, as far as sight reaches from where you click. Hold Shift to see
     past doors.
+- **Blurred Map** fog, a choice beside the flat colour: the map itself, blurred, wherever there is fog,
+  so players make out its shapes and colours but none of its detail. Only the Scene's background
+  image is blurred; tiles, drawings and tokens stay out. Blur and Darken (how much of the fog
+  colour lies over it) are set in the same window.
 - An image of your choice over the fog colour, for GMs and players.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
   (opaque by default; lower, players see the map faintly through the fog).

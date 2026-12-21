@@ -10,6 +10,13 @@
     </fieldset>
 
     <fieldset>
+        <legend>{{localize 'FOGBRUSH.blurredMapSettings'}}</legend>
+        {{formGroup fields.blurredMap value=blurredMap rootId=rootId localize=true}}
+        {{formGroup fields.blurredMapStrength value=blurredMapStrength rootId=rootId localize=true}}
+        {{formGroup fields.blurredMapDim value=blurredMapDim rootId=rootId localize=true}}
+    </fieldset>
+
+    <fieldset>
         <legend>{{localize 'FOGBRUSH.fogImageOverlaySettings'}}</legend>
         {{formGroup fields.fogImageOverlayFilePath value=fogImageOverlayFilePath rootId=rootId localize=true}}
         {{formGroup fields.fogImageOverlayGMAlpha value=fogImageOverlayGMAlpha rootId=rootId localize=true}}

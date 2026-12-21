@@ -67,6 +67,30 @@ export function registerSettings() {
 				label: "FOGBRUSH.playerFogAlpha",
 				hint: "FOGBRUSH.playerFogAlphaHint"
 			}),
+			// The viewed Level's background, blurred, under the fog colour. Off: the fog is flat colour.
+			blurredMap: new BooleanField({ initial: false, label: "FOGBRUSH.blurredMap", hint: "FOGBRUSH.blurredMapHint" }),
+			blurredMapStrength: new NumberField({
+				required: true,
+				nullable: false,
+				initial: 50,
+				min: 1,
+				max: 100,
+				step: 1,
+				integer: true,
+				label: "FOGBRUSH.blurredMapStrength",
+				hint: "FOGBRUSH.blurredMapStrengthHint"
+			}),
+			blurredMapDim: new NumberField({
+				required: true,
+				nullable: false,
+				initial: 40,
+				min: 0,
+				max: 100,
+				step: 1,
+				integer: true,
+				label: "FOGBRUSH.blurredMapDim",
+				hint: "FOGBRUSH.blurredMapDimHint"
+			}),
 			gmColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.gmColorTint" }),
 			playerColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.playerColorTint" }),
 			fogImageOverlayFilePath: new FilePathField({
@@ -196,16 +220,7 @@ export function registerSettings() {
 	});
 }
 
+/** Preview Player Vision: a GM controlling a player's token sees the fog as players do. */
 export function controlToken(token, active) {
-	if (canvas.fogBrush?.visible) {
-		if (active && token.actor?.hasPlayerOwner) {
-			canvas.fogBrush.fogColorLayer.alpha = canvas.fogBrush.playerFogAlpha();
-			canvas.fogBrush.fogColorLayer.tint = canvas.fogBrush.getSetting("playerColorTint");
-			canvas.fogBrush.fogImageOverlayLayer.alpha = canvas.fogBrush.getSetting("fogImageOverlayPlayerAlpha") / 100;
-		} else {
-			canvas.fogBrush.fogColorLayer.alpha = canvas.fogBrush.fogColorAlpha();
-			canvas.fogBrush.fogColorLayer.tint = canvas.fogBrush.getSetting("gmColorTint");
-			canvas.fogBrush.fogImageOverlayLayer.alpha = canvas.fogBrush.getSetting("fogImageOverlayGMAlpha") / 100;
-		}
-	}
+	if (canvas.fogBrush?.visible) canvas.fogBrush.showFogAs(active && !!token.actor?.hasPlayerOwner);
 }

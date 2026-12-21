@@ -56,6 +56,14 @@
 		"playerFogAlpha": "Player Fog Opacity",
 		"playerFogAlphaHint": "How opaque the fog is on a player's screen, 0 to 100. At 100 players see nothing under fog that is not revealed; lower, they see the map faintly through it, and any token Foundry shows them there too.",
 
+		"blurredMapSettings": "Blurred Map",
+		"blurredMap": "Blurred Map Fog",
+		"blurredMapHint": "Shows the map itself, blurred, wherever there is fog: players make out its shapes and colours but none of its detail. Only the viewed Level's background image is blurred; tiles, drawings and tokens are left out. With no background image the fog is the colour, as when this is off. A moving background is blurred as it stands when the Scene is drawn.",
+		"blurredMapStrength": "Blur",
+		"blurredMapStrengthHint": "How far the blur smears the map, 1 to 100. At 100 it reaches a tenth of the map's longer side; at 50, a twentieth.",
+		"blurredMapDim": "Darken",
+		"blurredMapDimHint": "How much of the fog colour is laid over the blurred map, 0 to 100, so fog stands apart from what is revealed. At 0 the blurred map shows as it is; at 100 the colour hides it. The blurred map itself is drawn at the GM's or the player's fog opacity.",
+
 		"fogImageOverlaySettings": "Overlay Image",
 		"fogImageOverlay": "Image",
 		"fogImageOverlayNotes": "Selected image will display above/below the tint color. This image should be the same height and width of the scene background image.",

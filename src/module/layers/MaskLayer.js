@@ -12,6 +12,14 @@ import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory
 /** How many brush operations go into the mask per render pass when a history is replayed. */
 const REPLAY_CHUNK = 500;
 
+/**
+ * The Blurred Map: how far the blur reaches at the strongest setting, as a share of the map's longer side; the blur
+ * in pixels of the small texture it is drawn into; and that texture's longest side at most.
+ */
+const BLURRED_MAP_REACH = 0.1;
+const BLURRED_MAP_BLUR = 16;
+const BLURRED_MAP_SIDE = 2048;
+
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
 		super();
@@ -137,6 +145,22 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	playerFogAlpha() {
 		return this.getSetting("playerFogAlpha") / 100;
+	}
+
+	/**
+	 * Show the fog as a player sees it, or as this user sees it as a GM: the colour's tint and opacity, the blurred
+	 * map's opacity and the overlay image's. A GM previewing a player's view (Preview Player Vision) gets a player's.
+	 * With the blurred map, the map is drawn at the fog's opacity and the colour over it at that opacity times the
+	 * Darken setting.
+	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does
+	 */
+	showFogAs(asPlayer = !game.user.isGM) {
+		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
+		if (this.blurredMap) this.blurredMap.alpha = alpha;
+		const dim = this.blurredMap ? this.getSetting("blurredMapDim") / 100 : 1;
+		this.fogColorLayer.alpha = alpha * dim;
+		this.fogColorLayer.tint = this.getSetting(asPlayer ? "playerColorTint" : "gmColorTint");
+		this.fogImageOverlayLayer.alpha = this.getSetting(asPlayer ? "fogImageOverlayPlayerAlpha" : "fogImageOverlayGMAlpha") / 100;
 	}
 
 	async setSetting(name, value) {
@@ -430,20 +454,79 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		fog.drawRect(rect.x, s.y, s.x - rect.x, s.height);
 		fog.drawRect(s.right, s.y, rect.right - s.right, s.height);
 		fog.endFill();
-		fog.tint = this.fogColorLayer.tint;
-		fog.alpha = this.fogColorLayer.alpha;
+		// The fog's colour at its full opacity: the padding has no map under it to blur.
+		fog.tint = this.getSetting("playerColorTint");
+		fog.alpha = this.playerFogAlpha();
 		fog.zIndex = 7000;
 		return fog;
 	}
 
+	/**
+	 * The viewed Level's background image, blurred, to lie under the fog colour (the Blurred Map setting). It is
+	 * blurred once, as the canvas draws (a Level change draws it again), into a small texture: a blurred picture needs
+	 * few pixels, so the blur costs one pass over a fraction of the map, and every frame after draws one stretched
+	 * sprite. Only the background: tiles, drawings and tokens stay out of it. The copy takes core's own background
+	 * mesh as placed (its fit, offset, scale and rotation) and the Level's background colour around it.
+	 * @returns {PIXI.Sprite|null}   None when the setting is off or the Level shows no background image
+	 */
+	#drawBlurredMap() {
+		if (!this.getSetting("blurredMap")) return null;
+		const background = canvas.primary.background;
+		const source = background?.texture;
+		if (!background?.visible || !source?.valid || (source === PIXI.Texture.EMPTY)) return null;
+		const r = canvas.dimensions.sceneRect;
+		const side = Math.max(r.width, r.height);
+		const reach = Math.max(1, (this.getSetting("blurredMapStrength") / 100) * BLURRED_MAP_REACH * side);
+		// Small enough that the reach is BLURRED_MAP_BLUR pixels of the texture; never larger than the map itself
+		const scale = Math.min(1, BLURRED_MAP_BLUR / reach, BLURRED_MAP_SIDE / side);
+		const texture = PIXI.RenderTexture.create({
+			width: Math.max(1, Math.ceil(r.width * scale)),
+			height: Math.max(1, Math.ceil(r.height * scale))
+		});
+
+		const copy = new PIXI.Container();
+		copy.scale.set(scale);
+		copy.position.set(-r.x * scale, -r.y * scale);
+		const ground = copy.addChild(new PIXI.Graphics());
+		ground.beginFill(Number(canvas.level?.background?.color ?? 0));
+		ground.drawRect(r.x, r.y, r.width, r.height);
+		ground.endFill();
+		const image = copy.addChild(new PIXI.Sprite(source));
+		image.anchor.copyFrom(background.anchor);
+		image.position.copyFrom(background.position);
+		image.scale.copyFrom(background.scale);
+		image.rotation = background.rotation;
+		image.tint = background.tint;
+		const blur = new PIXI.filters.BlurFilter(Math.min(BLURRED_MAP_BLUR, reach * scale));
+		// The texture's edge repeats outwards, so the map does not fade to nothing at its borders
+		blur.repeatEdgePixels = true;
+		copy.filters = [blur];
+		canvas.app.renderer.render(copy, { renderTexture: texture, clear: true });
+		// The background's texture is core's: only the copy's own objects go
+		copy.destroy({ children: true });
+		blur.destroy();
+
+		const sprite = new PIXI.Sprite(texture);
+		sprite.position.set(r.x, r.y);
+		sprite.width = r.width;
+		sprite.height = r.height;
+		sprite.zIndex = 4900;
+		sprite.mask = this.maskSprite;
+		if (this.getSetting("blurEnable")) sprite.filters = [this.blur];
+		return sprite;
+	}
+
 	async _tearDown(options) {
 		this.#dropFades();
+		const mapTexture = this.blurredMap?.texture;
 		await super._tearDown(options);
 		// Core destroys the layer's children but not their textures, and PIXI never garbage-collects a render
 		// texture: without this, every canvas draw would leave a canvas-sized texture behind on the GPU.
 		this.maskTexture?.destroy(true);
 		this.maskTexture = null;
 		this.maskSprite = null;
+		mapTexture?.destroy(true);
+		this.blurredMap = null;
 		this.#rendered = [];
 	}
 
@@ -475,10 +558,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.#rendered = [];
 		// Core's CanvasLayer#_draw would set this; this layer draws itself
 		this.zIndex = this.getZIndex();
-		const imageAlpha = (game.user.isGM
-			? this.getSetting("fogImageOverlayGMAlpha")
-			: this.getSetting("fogImageOverlayPlayerAlpha")
-		) / 100;
 		// Check if masklayer is flagged visible
 		this.visible = this.getSetting("visible") ?? false;
 
@@ -492,6 +571,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The layer is the primary sprite to be displayed
 		this.fogColorLayer = new FogColorLayer(this.dimensions);
+		this.blurredMap = this.#drawBlurredMap();
 		this.paddingFog = this.#drawPaddingFog();
 
 		// Allow zIndex prop to function for items on this layer
@@ -510,8 +590,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fogImageOverlayLayer.height = height;
 		this.fogImageOverlayLayer.mask = this.maskSprite;
 		this.fogImageOverlayLayer.zIndex = this.getSetting("fogImageOverlayZIndex");
-		this.fogImageOverlayLayer.alpha = imageAlpha;
+		this.showFogAs();
 
+		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
 		this.addChild(this.fogColorLayer.mask);

@@ -12,3 +12,8 @@ Fog Brush's first release.
   fog is on a player's screen. 100 by default; lower, players see the map faintly through fog that is
   not revealed, and any token Foundry shows them there. A GM previewing a player's view (Preview
   Player Vision) sees it the same way.
+- **Blurred Map** in the fog configuration (world defaults and each Scene's), off by default: the
+  viewed Level's background image, blurred, shows under the fog colour wherever there is fog. Blur
+  sets how far it smears (50 by default); Darken, how much of the fog colour lies over it (40 by
+  default). The map is drawn at the GM's or the player's fog opacity. A Level with no background
+  image keeps the flat colour. Tiles, drawings and tokens are never part of it.

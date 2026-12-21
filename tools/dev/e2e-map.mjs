@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+// dev:map: the Blurred Map fog, on a Scene whose Level shows core's setup illustration as its background,
+// part of it revealed, token vision off so a player sees the map:
+// - off (the default), the fog is flat colour: no blurred map, the colour at the player's fog opacity;
+// - on, each client lays a small blurred copy of the background under the fog colour, cut by the same mask, at
+//   the fog opacity (a player's 1, the GM's 0.6), with the colour over it at that opacity times Darken (40%);
+// - on a player's screen, under fog, the map shows with its detail gone (neighbouring pixels differ far less
+//   than on the map itself) and its colours kept; where revealed, exactly what shows with the layer hidden; at
+//   Darken 100, the fog colour alone;
+// - each redraw frees the last blurred copy's texture;
+// - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
+//   their own again on releasing it;
+// - a Level with no background image falls back to the flat colour.
+import { CLEAR, FOG, PROBE_TAG, at, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
+
+const PLAYER = `${PROBE_TAG} Player`;
+const IMAGE = "ui/backgrounds/setup.webp";
+const p = probe("dev:map", { watchdogMs: 360000 });
+
+/** The colours at canvas points, with the view centred on `centre` at scale 1. */
+async function pixels(page, centre, points) {
+	await screenAt(page, centre);
+	await page.waitForTimeout(scaled(400));
+	const out = [];
+	for (const pt of points) out.push(await screenPixel(page, pt));
+	return out;
+}
+
+/** The colours at canvas points with Fog Brush's layer shown, then hidden (on this client only). */
+async function shownAndBare(page, centre, points) {
+	const shown = await pixels(page, centre, points);
+	await page.evaluate(() => canvas.fogBrush.visible = false);
+	await page.waitForTimeout(scaled(400));
+	const bare = await pixels(page, centre, points);
+	await page.evaluate(() => canvas.fogBrush.visible = true);
+	await page.waitForTimeout(scaled(200));
+	return { shown, bare };
+}
+
+/** How much neighbouring pixels along a strip differ, per channel on average: the detail in it. */
+const roughness = (px) => {
+	let sum = 0;
+	let n = 0;
+	for (let i = 1; i < px.length; i++) {
+		for (let c = 0; c < 3; c++) {
+			sum += Math.abs(px[i][c] - px[i - 1][c]);
+			n++;
+		}
+	}
+	return n ? sum / n : 0;
+};
+const mean = (px) => [0, 1, 2].map((c) => px.reduce((s, x) => s + x[c], 0) / px.length);
+const round = (xs) => xs.map((x) => Math.round(x * 100) / 100);
+
+/** What a page's layer shows: the blurred map, if any, and the fog colour's opacity. */
+const look = (page) => page.evaluate(() => {
+	const L = canvas.fogBrush;
+	const m = L.blurredMap;
+	return {
+		map: m ? {
+			alpha: m.alpha, masked: m.mask === L.maskSprite, inLayer: m.parent === L,
+			under: m.zIndex < L.fogColorLayer.zIndex, side: Math.max(m.texture.width, m.texture.height)
+		} : null,
+		color: L.fogColorLayer.alpha
+	};
+});
+
+/** Set Fog Brush flags on the probe Scene (null drops one); the GM's canvas draws again as the window's Save does. */
+const setFlags = (gm, flags) => gm.evaluate(async (flags) => {
+	for (const [key, value] of Object.entries(flags)) if (value === null) flags[key] = _del;
+	await canvas.scene.update({ flags: { "fog-brush": flags } });
+	await canvas.draw();
+}, flags);
+
+/** Wait for a page's canvas to show a blurred map or none, and the colour at an opacity. */
+const untilLook = (page, map, color) => until(page, ({ map, color }) => {
+	const L = canvas.fogBrush;
+	return canvas.ready && L?.fogColorLayer && (Boolean(L.blurredMap) === map)
+		&& (Math.abs(L.fogColorLayer.alpha - color) < 0.01);
+}, { map, color }, { timeout: 20000 });
+
+const near = (a, b, tol = 0.01) => Math.abs(a - b) < tol;
+
+try {
+	const gm = await p.gmPage();
+	await sweep(gm);
+	const playerId = await gm.evaluate(async (name) => {
+		const user = await foundry.documents.User.create({ name, role: 1 });
+		return user.id;
+	}, PLAYER);
+	p.cleanup(() => gm.evaluate(async (name) => game.users.getName(name)?.delete(), PLAYER));
+	const pl = await p.pageAs(PLAYER);
+
+	const sceneId = await probeScene(p, gm, "map");
+	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
+	await until(gm, () => canvas.ready && canvas.scene.tokenVision === false, null, { timeout: 20000 });
+	await gm.evaluate((src) => canvas.level.update({ "background.src": src }), IMAGE);
+	const shows = (page) => until(page, () => canvas.ready && Boolean(canvas.primary.backgroundSource?.src?.includes("setup.webp")),
+		null, { timeout: 30000 });
+	p.check(await shows(gm), "the Scene's Level shows core's setup illustration", IMAGE);
+
+	// Revealed: x 10%-50%, y 20%-80% of the Scene. R is inside it; the strips run through fog right of it.
+	const reveal = await gm.evaluate(async () => {
+		const r = canvas.dimensions.sceneRect;
+		return game.modules.get("fog-brush").api.revealArea({
+			shape: "rectangle", x: r.x + (r.width * 0.1), y: r.y + (r.height * 0.2), width: r.width * 0.4, height: r.height * 0.6
+		});
+	});
+	p.check(reveal?.status === "committed", "a part of the Scene is revealed (through the module's API)", reveal);
+	const C = await at(gm, 0.6, 0.5);
+	const R = await at(gm, 0.4, 0.5);
+	const F = await at(gm, 0.65, 0.5);
+	const strips = [];
+	for (const fy of [0.4, 0.5, 0.6]) {
+		const y = (await at(gm, 0.65, fy)).y;
+		strips.push(Array.from({ length: 12 }, (_, i) => ({ x: F.x + (i * 9), y })));
+	}
+
+	await viewScene(pl, sceneId);
+	p.check(await shows(pl), "the player's canvas shows it too");
+	const masks = { gm: await maskAt(gm, [R, F]), player: await maskAt(pl, [R, F]) };
+	p.check(masks.gm?.join() === `${CLEAR},${FOG}` && masks.player?.join() === `${CLEAR},${FOG}`, "both masks: R revealed, F fogged", masks);
+
+	// Off, the default
+	const off = { gm: await look(gm), player: await look(pl) };
+	p.check(!off.gm.map && !off.player.map && near(off.player.color, 1) && near(off.gm.color, 0.6),
+		"off (the default): no blurred map; the colour at the fog opacity (a player's 1, the GM's 0.6)", off);
+
+	// On, at the defaults: Blur 50, Darken 40
+	await setFlags(gm, { blurredMap: true });
+	p.check(Boolean(await untilLook(pl, true, 0.4)), "switched on for the Scene, the player's canvas draws a blurred map");
+	const on = { gm: await look(gm), player: await look(pl) };
+	const placed = (m) => m && m.masked && m.inLayer && m.under;
+	p.check(placed(on.gm.map) && placed(on.player.map), "the blurred map sits in Fog Brush's layer, under the colour, cut by the same mask", on);
+	const opacities = near(on.player.map?.alpha, 1) && near(on.player.color, 0.4)
+		&& near(on.gm.map?.alpha, 0.6) && near(on.gm.color, 0.24);
+	p.check(opacities,
+		"drawn at the fog opacity, the colour over it at that opacity times Darken 40%", on);
+	p.check(on.player.map?.side <= 400 && on.gm.map?.side === on.player.map?.side,
+		"blurred into a small texture (at most 400px on its longer side at Blur 50)", { gm: on.gm.map?.side, player: on.player.map?.side });
+
+	// Darken 0: under fog the player sees the blurred map as it is. The copy drawn before is freed.
+	await pl.evaluate(() => globalThis.__fbOldMap = canvas.fogBrush.blurredMap.texture);
+	await setFlags(gm, { blurredMapDim: 0 });
+	p.check(Boolean(await untilLook(pl, true, 0)), "at Darken 0 the player's fog colour is drawn at 0");
+	const freed = await pl.evaluate(() => {
+		const old = globalThis.__fbOldMap;
+		return { valid: old?.valid, base: old?.baseTexture ?? null };
+	});
+	p.check(freed.valid === false && freed.base === null, "the canvas drawing again freed the last blurred copy's texture", freed);
+
+	const fog = [];
+	const map = [];
+	for (const strip of strips) {
+		const s = await shownAndBare(pl, C, strip);
+		fog.push(...s.shown);
+		map.push(...s.bare);
+	}
+	const detail = { fog: roughness(fog), map: roughness(map) };
+	const colours = { fog: round(mean(fog)), map: round(mean(map)) };
+	console.log(`  note  player, under fog: detail ${detail.fog.toFixed(2)} (map ${detail.map.toFixed(2)}), mean colour ${colours.fog.join()} (map ${colours.map.join()})`);
+	p.check(detail.map >= 3, "the illustration has detail where the strips run (neighbouring pixels differ)", detail);
+	p.check(detail.fog <= detail.map * 0.35, "under fog the player sees the map with its detail gone", detail);
+	const lit = fog.some((px) => px.some((c) => c > 12));
+	const kept = colours.fog.every((c, i) => Math.abs(c - colours.map[i]) < 60);
+	p.check(lit && kept, "and its colours kept, not the fog colour", { lit, colours });
+	const r = await shownAndBare(pl, C, [R]);
+	p.check(r.shown[0].every((c, i) => Math.abs(c - r.bare[0][i]) <= 3), "where revealed, the player sees the map itself", r);
+
+	// Darken 100: the colour hides the blurred map
+	await setFlags(gm, { blurredMapDim: 100 });
+	p.check(Boolean(await untilLook(pl, true, 1)), "at Darken 100 the player's fog colour is drawn at the fog opacity");
+	const dark = await pixels(pl, C, [F]);
+	p.check(dark[0].every((c) => c <= 3), "and under fog the player sees the fog colour alone (black)", dark);
+
+	// Preview Player Vision, back at Darken 40
+	await setFlags(gm, { blurredMapDim: null });
+	await untilLook(gm, true, 0.24);
+	const tokenId = await gm.evaluate(async ({ name, playerId }) => {
+		const type = game.documentTypes.Actor.find((t) => t !== CONST.BASE_DOCUMENT_TYPE);
+		const ownership = { [playerId]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER };
+		const actor = await foundry.documents.Actor.create({ name, type, ownership });
+		const r = canvas.dimensions.sceneRect;
+		const [token] = await canvas.scene.createEmbeddedDocuments("Token", [{ actorId: actor.id, x: r.x + (r.width * 0.3), y: r.y + (r.height * 0.5) }]);
+		return token.id;
+	}, { name: `${PROBE_TAG} Hero`, playerId });
+	p.cleanup(() => gm.evaluate(async (name) => game.actors.getName(name)?.delete(), `${PROBE_TAG} Hero`));
+	await until(gm, (id) => Boolean(canvas.tokens.get(id)), tokenId, { timeout: 10000 });
+	// Core controls a token only on the active token layer
+	await gm.evaluate((id) => {
+		canvas.tokens.activate();
+		canvas.tokens.get(id).control({ releaseOthers: true });
+	}, tokenId);
+	const preview = await look(gm);
+	await gm.evaluate((id) => canvas.tokens.get(id).release(), tokenId);
+	const own = await look(gm);
+	p.check(near(preview.map?.alpha, 1) && near(preview.color, 0.4),
+		"Preview Player Vision: controlling a player's token, the GM sees the fog at a player's opacities", preview);
+	p.check(near(own.map?.alpha, 0.6) && near(own.color, 0.24), "and at their own again on releasing it", own);
+
+	// No background image: the flat colour
+	await gm.evaluate(() => canvas.level.update({ "background.src": null }));
+	p.check(Boolean(await untilLook(pl, false, 1)), "a Level with no background image falls back to the flat colour", await look(pl));
+} catch(err) {
+	await p.threw(err);
+}
+await p.finish();

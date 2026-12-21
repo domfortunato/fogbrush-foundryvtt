@@ -22,7 +22,8 @@
     "dev:view": "node tools/dev/e2e-view.mjs",
     "dev:doors": "node tools/dev/e2e-doors.mjs",
     "dev:edge": "node tools/dev/e2e-edge.mjs",
-    "dev:lifecycle": "node tools/dev/e2e-lifecycle.mjs"
+    "dev:lifecycle": "node tools/dev/e2e-lifecycle.mjs",
+    "dev:map": "node tools/dev/e2e-map.mjs"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.5",
