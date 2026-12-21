@@ -489,6 +489,20 @@ export async function screenPixel(page, point) {
 }
 
 /**
+ * Hide core's Game Paused banner (`#pause`, a spinning emblem over a dark band across the middle of the screen) on
+ * this page, so screenPixel reads the canvas's own colours there. A world comes up paused. Lasts until a reload.
+ */
+export async function hidePause(page) {
+	await page.evaluate(() => {
+		if (document.getElementById("probe-no-pause")) return;
+		const style = document.createElement("style");
+		style.id = "probe-no-pause";
+		style.textContent = "#pause { display: none !important; }";
+		document.head.append(style);
+	});
+}
+
+/**
  * The first pixel of a PNG, [r, g, b]. The first pixel of the first row has nothing above or to the left, so
  * every PNG row filter leaves it as stored: no unfiltering is needed. 8-bit RGB or RGBA (what Chromium writes).
  */

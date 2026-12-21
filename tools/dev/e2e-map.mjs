@@ -11,14 +11,15 @@
 // - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
 //   their own again on releasing it;
 // - a Level with no background image falls back to the flat colour.
-import { CLEAR, FOG, PROBE_TAG, at, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, hidePause, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const IMAGE = "ui/backgrounds/setup.webp";
 const p = probe("dev:map", { watchdogMs: 360000 });
 
-/** The colours at canvas points, with the view centred on `centre` at scale 1. */
+/** The colours at canvas points, with the view centred on `centre` at scale 1 (under the Game Paused banner, hidden). */
 async function pixels(page, centre, points) {
+	await hidePause(page);
 	await screenAt(page, centre);
 	await page.waitForTimeout(scaled(400));
 	const out = [];
@@ -95,9 +96,15 @@ try {
 	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
 	await until(gm, () => canvas.ready && canvas.scene.tokenVision === false, null, { timeout: 20000 });
 	await gm.evaluate((src) => canvas.level.update({ "background.src": src }), IMAGE);
-	const shows = (page) => until(page, () => canvas.ready && Boolean(canvas.primary.backgroundSource?.src?.includes("setup.webp")),
-		null, { timeout: 30000 });
-	p.check(await shows(gm), "the Scene's Level shows core's setup illustration", IMAGE);
+	// The background texture's URL is on its resource: PIXI loads an image as an ImageBitmap, which carries none.
+	const shows = async (page) => {
+		const ok = await until(page, () => canvas.ready
+			&& Boolean(canvas.primary.background?.texture?.baseTexture?.resource?.src?.includes("setup.webp")), null, { timeout: 30000 });
+		const seen = await page.evaluate(() => canvas.primary.background?.texture?.baseTexture?.resource?.src ?? null);
+		return { ok: Boolean(ok), seen };
+	};
+	const gmShows = await shows(gm);
+	p.check(gmShows.ok, `the Scene's Level shows core's setup illustration (${IMAGE})`, gmShows.seen);
 
 	// Revealed: x 10%-50%, y 20%-80% of the Scene. R is inside it; the strips run through fog right of it.
 	const reveal = await gm.evaluate(async () => {
@@ -117,7 +124,8 @@ try {
 	}
 
 	await viewScene(pl, sceneId);
-	p.check(await shows(pl), "the player's canvas shows it too");
+	const plShows = await shows(pl);
+	p.check(plShows.ok, "the player's canvas shows it too", plShows.seen);
 	const masks = { gm: await maskAt(gm, [R, F]), player: await maskAt(pl, [R, F]) };
 	p.check(masks.gm?.join() === `${CLEAR},${FOG}` && masks.player?.join() === `${CLEAR},${FOG}`, "both masks: R revealed, F fogged", masks);
 
