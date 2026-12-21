@@ -1,0 +1,45 @@
+{
+	"I18N.LANGUAGE": "Español",
+	"I18N.MAINTAINERS": "@Viriato139ac#0342",
+
+	"FOGBRUSH": {
+		"BrushControls": {
+			"label": "Brush Controls",
+			"opacity": "Opacidad del pincel",
+			"size": "Tamaño del pincel",
+			"hide": "Ocultar",
+			"reveal": "Mostrar"
+		},
+
+		"gmFogSettings": "Ajustes de niebla del GM",
+		"gmColorTint": "Color",
+		"gmColorAlpha": "Opacidad",
+
+		"playerColorTint": "Color",
+
+		"fogImageOverlaySettings": "Imagen de superposición de niebla",
+		"fogImageOverlay": "Imagen",
+		"fogImageOverlayNotes": "La imagen seleccionada se mostrará arriba/abajo del color del tinte. Esta imagen debe tener la misma altura y anchura que la imagen de fondo de la escena.",
+		"fogImageOverlayGMAlpha": "Opacidad de imagen GM",
+		"fogImageOverlayPlayerAlpha": "Opacidad de la imagen del jugador",
+		"fogImageOverlayZIndex": "Orden de clasificación de máscaras",
+
+		"blurEnable": "Habilitar Revelar desenfoque",
+		"saveAsDef": "Guardar como por defecto los ajustes actuales",
+		"sf": "Fog Brush",
+		"onoff": "Habilitar/deshabilitar Fog Brush",
+
+		"brushTool": "Herramienta pincel",
+		"gridTool": "Herramienta rejilla",
+		"polygonTool": "Herramienta polígono",
+		"boxTool": "Herramienta rectángulo",
+		"ellipseTool": "Herramienta elipse",
+		"sceneConfig": "Configuración de la escena",
+		"reset": "Reiniciar niebla",
+		"confirmReset": "¿Está seguro? Se reiniciará la niebla de guerra",
+
+		"confirmDisableFog": "¿Estás seguro de que quieres desactivar Fog Brush para esta escena?",
+		"disableFog": "Desactivar niebla"
+
+	}
+}

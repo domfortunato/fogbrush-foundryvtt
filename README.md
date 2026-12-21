@@ -1,0 +1,92 @@
+![GitHub release](https://img.shields.io/github/release-date/domfortunato/fogbrush-foundryvtt)
+
+# Fog Brush
+
+A module for [Foundry Virtual Tabletop](https://foundryvtt.com) that lets a GM draw fog of war by hand.
+
+## Installing
+
+In Foundry's Add-on Modules, choose Install Module and paste this manifest URL:
+
+```
+https://github.com/domfortunato/fogbrush-foundryvtt/releases/latest/download/module.json
+```
+
+Fog Brush runs on Foundry 14.
+
+## Features
+
+- A manual fog of war layer above Foundry's own vision, switched on or off per Scene: use it with
+  token vision, or either one alone.
+- Undo for every change.
+- Drawing tools, each able to reveal or hide:
+  - **Brush**, with `[` and `]` to change its size.
+  - **Rectangle and Ellipse**: hold Shift for equal width and height.
+  - **Polygon**: click the orange handle to finish, or right-click to cancel.
+  - **Grid**: reveals each grid space you drag across, square or hex.
+  - **Room**: reveals a walled room, as far as sight reaches from where you click. Hold Shift to see
+    past doors.
+- An image of your choice over the fog colour, for GMs and players.
+- Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
+  (opaque by default; lower, players see the map faintly through the fog).
+- Works on touch screens: every tool draws where the finger is.
+- Optional, in the module settings:
+  - **Fade Fog Changes**: fog a GM reveals or hides fades in on everyone else's screen.
+  - **Reveal Rooms When a Door Opens**: opening a door reveals the room on each side of it, for play
+    without tokens.
+
+## Fog API
+
+The module exposes `game.modules.get("fog-brush").api`, with GM-only methods to reveal or apply fog
+from a point, on both sides of a door, or over an area. Each request is saved as one undoable change.
+See [the API reference](docs/api.md) for options, return values and examples.
+
+# Building
+
+```bash
+npm ci
+npm run build      # builds into dist/
+npm test           # unit tests, Node 24, no Foundry needed
+npm run lint
+```
+
+`npm run build:watch` rebuilds on every change; `npm run clean` empties `dist`.
+
+To try a build, copy `dist` into `Data/modules/fog-brush` of a Foundry installation. To link it there
+instead, create `foundryconfig.json` with the folder that holds `Data`, then run
+`npm run link-project`:
+
+```json
+{
+  "dataPath": "~/.local/share/FoundryVTT/"
+}
+```
+
+## Browser probes
+
+`tools/dev/e2e-*.mjs` drive a real Foundry world in a browser (Playwright) and check each feature two
+ways: the fog history saved on the Scene, and the fog mask's pixels read back from the GPU. Each probe
+makes its own Scene and never activates it. They run against a test world, never one in play.
+
+## Releasing
+
+Releases are cut from `master` with one command, after writing the version's notes in
+[CHANGELOG.md](CHANGELOG.md) (its `## Unreleased` heading becomes `## X.Y.Z`):
+
+```bash
+npm run release 2.0.0 -- --dry-run   # every check and the notes, nothing written
+npm run release 2.0.0
+```
+
+It bumps `src/module.json`, commits, and pushes an annotated tag `v2.0.0` carrying the notes to
+`origin`. `origin` push-mirrors to GitHub, where the Release workflow
+(`.github/workflows/release.yml`) lints, tests, builds and publishes `module.json` and `module.zip`.
+Never make a tag or a release on GitHub itself: the mirror deletes refs that exist only there.
+
+## Issues
+
+Bugs and feature requests go to the [issue tracker](https://github.com/domfortunato/fogbrush-foundryvtt/issues).
+
+## License
+
+[MIT](LICENSE), and the [Foundry Virtual Tabletop Limited License Agreement for module development](https://foundryvtt.com/article/license/).

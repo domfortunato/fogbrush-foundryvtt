@@ -1,0 +1,41 @@
+{
+	"FOGBRUSH": {
+		"BrushControls": {
+			"opacity": "ブラシの濃度",
+			"size": "ブラシサイズ",
+			"hide": "濃い",
+			"reveal": "薄い"
+		},
+
+		"gmFogSettings": "霧の設定（GM用）",
+		"gmColorTint": "色",
+		"gmColorAlpha": "濃度",
+
+		"playerColorTint": "色",
+
+		"fogImageOverlaySettings": "フォグ オーバーレイ イメージ",
+		"fogImageOverlay": "画像",
+		"fogImageOverlayNotes": "選択した画像は、色合いの上/下に表示されます。 この画像は、シーンの背景画像と同じ高さと幅である必要があります。",
+		"fogImageOverlayGMAlpha": "GM 画像の不透明度",
+		"fogImageOverlayPlayerAlpha": "プレーヤー画像の不透明度",
+		"fogImageOverlayZIndex": "マスクのソート順",
+
+		"blurEnable": "リビールブラーを有効にする",
+		"saveAsDef": "この設定をデフォルトに保存",
+		"sf": "Fog Brush",
+		"onoff": "霧のオン/オフ",
+
+		"brushTool": "ブラシツール",
+		"gridTool": "グリッドツール",
+		"polygonTool": "多角形ツール",
+		"boxTool": "ボックスツール",
+		"ellipseTool": "楕円ツール",
+		"sceneConfig": "シーン設定",
+		"reset": "霧のリセット",
+		"confirmReset": "霧が初期化されます。本当によろしいですか？",
+
+		"confirmDisableFog": "このシーンでFog Brushをオフにしてよろしいですか？",
+		"disableFog": "シンプルフォグを無効にする"
+
+	}
+}

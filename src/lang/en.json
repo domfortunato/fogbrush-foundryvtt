@@ -1,0 +1,119 @@
+{
+	"FOGBRUSH": {
+		"fogConfiguration": "Fog Configuration",
+		"BrushControls": {
+			"label": "Fog Brush Palette",
+			"opacity": "Brush Opacity",
+			"size": "Brush Size",
+			"hide": "Hide",
+			"reveal": "Reveal"
+		},
+		"SETTINGS": {
+			"config": {
+				"name": "Default Fog Configuration",
+				"label": "Configure Fog Configuration",
+				"hint": "Configure settings that get used by all scenes that don't have a specific fog configuration."
+			},
+			"fadeDuration": {
+				"name": "Fade Fog Changes (ms)",
+				"hint": "Fog a GM reveals or hides fades in over this many milliseconds on everyone else's screen, players and other GMs alike. The GM who makes the change sees it at once. 0 shows every change at once."
+			},
+			"revealOnDoorOpen": {
+				"name": "Reveal Rooms When a Door Opens",
+				"hint": "When a door opens on the Scene the active GM is viewing, Fog Brush reveals the room on each side of it, as the Room Tool would. For play without tokens: a GM opening a door shows the room beyond. Undo takes it back."
+			},
+			"confirmFogDisable": {
+				"name": "Confirm Disabling of Scene Fog Brush",
+				"hint": "When enabled, a confirmation dialog will be displayed before Fog Brush can be toggled off for a scene"
+			},
+			"autoEnableSceneFog": {
+				"name": "Auto Enable Scene Fog",
+				"hint": "When enabled, Fog Brush will automatically be enabled for a scene when it is first created."
+			},
+			"previewPlayerVision": {
+				"name": "Preview Player Vision",
+				"hint": "Selecting a player-owned token will preview the canvas as if seen by a player."
+			},
+			"zIndex": {
+				"name": "Z-Index",
+				"hint": "Displays the overlay over specific canvas layers and its objects.",
+				"choices": {
+					"belowTokens": "Under Tokens",
+					"tokens": "Above Tokens",
+					"controls": "Above Controls (e.g. doors, mouse cursors, pings)",
+					"interface": "Above Interfaces, such as scrolling numbers"
+				}
+			}
+		},
+
+		"gmFogSettings": "Fog Settings",
+		"gmColorTint": "GM Background Color",
+		"gmColorAlpha": "GM Background Opacity",
+		"gmColorAlphaHint": "How much fog darkens the map on a GM's screen, 0 to 100, so the GM sees what is under it. Players see it at the Player Fog Opacity. A new Scene starts fogged everywhere, so to a GM the whole map looks darker until fog is revealed; revealed areas look exactly as without Fog Brush.",
+		"assistantColorAlpha": "Assistant GM Background Opacity",
+		"assistantColorAlphaHint": "How opaque the fog is for Assistant GMs, 0 to 100. Leave it blank to use the GM Background Opacity.",
+		"playerColorTint": "Player Background Color",
+		"playerFogAlpha": "Player Fog Opacity",
+		"playerFogAlphaHint": "How opaque the fog is on a player's screen, 0 to 100. At 100 players see nothing under fog that is not revealed; lower, they see the map faintly through it, and any token Foundry shows them there too.",
+
+		"fogImageOverlaySettings": "Overlay Image",
+		"fogImageOverlay": "Image",
+		"fogImageOverlayNotes": "Selected image will display above/below the tint color. This image should be the same height and width of the scene background image.",
+		"fogImageOverlayGMAlpha": "GM Image Opacity",
+		"fogImageOverlayPlayerAlpha": "Player Image Opacity",
+		"fogImageOverlayZIndex": "Mask Sorting Order",
+		"fogImageOverlayZIndexOptions": {
+			"4000": "Color Tint Above Overlay Image",
+			"6000": "Overlay Image Above Color Tint"
+		},
+
+		"blurEnable": "Enable Blur",
+		"saveAsDef": "Save as Default",
+		"sf": "Fog Brush",
+		"onoff": "Enable/Disable Fog Brush",
+
+		"brushTool": "Brush Tool",
+		"gridTool": "Grid Tool",
+		"roomTool": "Room Tool",
+		"polygonTool": "Polygon Tool",
+		"boxTool": "Box Tool",
+		"ellipseTool": "Ellipse Tool",
+		"eraser": "Erase Fog",
+		"expand": "Expand to Room Size",
+		"sceneConfig": "Scene Configuration",
+		"reset": "Reset Fog Brush",
+		"resetAction": "Reset",
+		"blank": "Blank",
+		"confirmReset": "Are you sure? Fog of war will be reset.",
+
+		"confirmDisableFog": "Are you sure you want to toggle off Fog Brush for this scene?",
+		"disableFog": "Disable Fog Brush",
+
+		"KEYBINDINGS": {
+			"swap": {
+				"name": "Swap to Fog Brush's Controls",
+				"hint": "Toggles between the Token and Fog Brush layers."
+			},
+			"opacity": {
+				"name": "Toggle Opacity",
+				"hint": "Toggles the Brush Opacity's bar between Reveal/Hide. Only works while editing Fog Brush's layer."
+			},
+			"brushReduce": {
+				"name": "Reduce Brush Size",
+				"hint": "Only works while the Brush is selected."
+			},
+			"brushIncrease": {
+				"name": "Increase Brush Size",
+				"hint": "Only works while the Brush is selected."
+			},
+			"forceShape": {
+				"name": "Draw Square/Circle Shape (Hold)",
+				"hint": "Forces the width and height of the Rectangle and Ellipse tools to be the same."
+			},
+			"passThroughDoors": {
+				"name": "Pass Through Open Doors (Hold)",
+				"hint": "Room Tool's drawing passes through open doors."
+			}
+		}
+	}
+}

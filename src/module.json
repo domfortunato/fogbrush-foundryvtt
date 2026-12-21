@@ -1,0 +1,49 @@
+{
+	"id": "fog-brush",
+	"title": "Fog Brush",
+	"description": "Fog Brush lets a GM draw fog of war by hand: a brush, boxes, ellipses, polygons, whole grid spaces and whole rooms, to reveal or hide, with Undo. The GM sees through the fog, players see it at an opacity of the GM's choosing, and changes can fade in.",
+	"version": "1.8.0",
+	"authors": [
+		{
+			"name": "domfortunato",
+			"url": "https://github.com/domfortunato"
+		}
+	],
+	"socket": true,
+	"languages": [
+		{
+			"lang": "en",
+			"name": "English",
+			"path": "lang/en.json"
+		},
+		{
+			"lang": "es",
+			"name": "Español",
+			"path": "lang/es.json"
+		},
+		{
+			"lang": "it",
+			"name": "Italiano",
+			"path": "lang/it.json"
+		},
+		{
+			"lang": "ja",
+			"name": "日本語 (Japanese)",
+			"path": "lang/ja.json"
+		}
+	],
+	"esmodules": ["module/fog-brush.js"],
+	"styles": ["styles/fog-brush.css"],
+	"compatibility": {
+		"minimum": "14",
+		"verified": "14",
+		"maximum": "14"
+	},
+	"url": "https://github.com/domfortunato/fogbrush-foundryvtt",
+	"bugs": "https://github.com/domfortunato/fogbrush-foundryvtt/issues",
+	"license": "LICENSE",
+	"readme": "https://github.com/domfortunato/fogbrush-foundryvtt/blob/master/README.md",
+	"changelog": "https://github.com/domfortunato/fogbrush-foundryvtt/blob/master/CHANGELOG.md",
+	"manifest": "https://github.com/domfortunato/fogbrush-foundryvtt/releases/latest/download/module.json",
+	"download": "https://github.com/domfortunato/fogbrush-foundryvtt/releases/latest/download/module.zip"
+}

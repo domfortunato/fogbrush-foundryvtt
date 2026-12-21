@@ -1,0 +1,19 @@
+#fog-brush-filter-config .brush-opacity .visibility-labels a:nth-child(2),
+#fog-brush-palette .brush-opacity .visibility-labels a:nth-child(2) {
+	text-align: right;
+}
+
+#fog-brush-filter-config .brush-opacity .visibility-labels .spacer,
+#fog-brush-palette .brush-opacity .visibility-labels .spacer {
+	flex: 10;
+}
+
+#fog-brush-filter-config-list .flexrow,
+#fog-brush-palette-list .flexrow {
+	gap: 0.5em;
+}
+
+#fog-brush-filter-config .range-value,
+#fog-brush-palette .range-value {
+	flex: 0 0 38px;
+}
