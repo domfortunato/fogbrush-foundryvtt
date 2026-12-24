@@ -39,7 +39,7 @@ Hooks.once("init", async () => {
 		],
 		onDown: () => {
 			if (isActiveControl()) {
-				canvas.fogBrush.toggleEraser(canvas.fogBrush.brushOpacity === "0xffffff");
+				canvas.fogBrush.toggleEraser(canvas.fogBrush.brushOpacityPercent === 100);
 				return true;
 			}
 		},

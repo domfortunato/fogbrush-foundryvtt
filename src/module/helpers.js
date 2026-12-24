@@ -3,24 +3,6 @@
 // =======================================
 
 /**
- * Converts a base16 color into a web color
- * @param n {Hex}               Base 16 Color, f.x. 0xFF0000
- * @return {Hex}                Web format color, f.x. #FF0000
- */
-export function hexToWeb(n) {
-	return `${n}`.replace("0x", "#");
-}
-
-/**
- * Converts a hexadecimal color to an integer percentage
- * @param n {Hex}               Base 16 Color, f.x. 0x000000
- * @return {Integer}             f.x 0
- */
-export function hexToPercent(n) {
-	return Math.ceil((n / 0xffffff) * 100);
-}
-
-/**
  * Converts an integer percent (0-100) to a hexadecimal greyscale color
  * @param n {Number}            0-100 numeric input
  * @return {Hex}                Base 16 format color, f.x. 0xFFFFFF

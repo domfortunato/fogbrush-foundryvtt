@@ -7,7 +7,7 @@ import FogBrushConfig from "../apps/FogBrushConfig.js";
 import FogBrushPalette from "../apps/FogBrushPalette.js";
 import { getRoomVertices } from "../roomGeometry.js";
 import { historySources, onlyHistoryChanged } from "../history.js";
-import { closedPolygonPoints, hexToPercent, percentToHex } from "../helpers.js";
+import { closedPolygonPoints, percentToHex } from "../helpers.js";
 import BrushPreview from "./BrushPreview.js";
 import MaskLayer from "./MaskLayer.js";
 
@@ -284,7 +284,7 @@ export default class FogBrushLayer extends MaskLayer {
 					visible: canvas.fogBrush?.visible,
 					order: 2,
 					onChange: (event, active) => canvas.fogBrush.toggleEraser(active),
-					active: canvas.fogBrush?.brushOpacity === "0x000000",
+					active: canvas.fogBrush?.brushOpacityPercent === 0,
 					toggle: true,
 				},
 				expand: {
@@ -460,9 +460,8 @@ export default class FogBrushLayer extends MaskLayer {
 	}
 
 	setPreviewTint() {
-		const bo = hexToPercent(this.brushOpacity) / 100;
-		this.#previewTint = 0xff0000;
-		if (bo < 1) this.#previewTint = 0x00ff00;
+		// Red while the brush hides fully, green while it reveals, even in part
+		this.#previewTint = this.#brushOpacityPercent < 100 ? 0x00ff00 : 0xff0000;
 		if (!this.#previewsReady) return;
 		this.ellipsePreview.tint = this.#previewTint;
 		this.boxPreview.tint = this.#previewTint;

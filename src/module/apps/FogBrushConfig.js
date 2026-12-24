@@ -1,4 +1,3 @@
-import { hexToWeb } from "../helpers.js";
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 export default class FogBrushConfig extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -92,8 +91,8 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			fields: game.settings.settings.get("fog-brush.config").type.fields,
 			gmColorAlpha: Math.round(get("gmColorAlpha")),
 			assistantColorAlpha: Number.isFinite(get("assistantColorAlpha")) ? Math.round(get("assistantColorAlpha")) : null,
-			gmColorTint: hexToWeb(get("gmColorTint")),
-			playerColorTint: hexToWeb(get("playerColorTint")),
+			gmColorTint: foundry.utils.Color.from(get("gmColorTint")).css,
+			playerColorTint: foundry.utils.Color.from(get("playerColorTint")).css,
 			playerFogAlpha: Math.round(get("playerFogAlpha")),
 			blurEnable: get("blurEnable"),
 			blurredMap: get("blurredMap"),
