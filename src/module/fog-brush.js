@@ -45,77 +45,39 @@ Hooks.once("init", async () => {
 		},
 		restricted: true,
 	});
-	game.keybindings.register("fog-brush", "brushReduce", {
-		name: "FOGBRUSH.KEYBINDINGS.brushReduce.name",
-		hint: "FOGBRUSH.KEYBINDINGS.brushReduce.hint",
-		editable: [
-			{
-				key: "BracketLeft"
-			}
-		],
-		onDown: (context) => {
-			if (isActiveControl() && canvas.fogBrush.activeTool === "brush") {
-				const size = context.isShift ? 10 : Number(canvas.fogBrush.brushSize) * 0.8;
-				const brushSize = Math.max(size, 10).toNearest(10, "floor");
+	// [ and ]: the brush 20% smaller or 25% larger, in steps of 10 px from 10 to 500; with Shift, straight to the end.
+	for (const [action, key, grow] of [["brushReduce", "BracketLeft", false], ["brushIncrease", "BracketRight", true]]) {
+		game.keybindings.register("fog-brush", action, {
+			name: `FOGBRUSH.KEYBINDINGS.${action}.name`,
+			hint: `FOGBRUSH.KEYBINDINGS.${action}.hint`,
+			editable: [{ key }],
+			onDown: (context) => {
+				if (!isActiveControl() || (canvas.fogBrush.activeTool !== "brush")) return;
+				const current = Number(canvas.fogBrush.brushSize);
+				const size = context.isShift ? (grow ? 500 : 10) : current * (grow ? 1.25 : 0.8);
+				const brushSize = grow ? Math.min(size, 500).toNearest(10, "ceil") : Math.max(size, 10).toNearest(10, "floor");
 				canvas.fogBrush.setBrushSize(brushSize);
 				return true;
-			}
-		},
-		reservedModifiers: [SHIFT],
-		repeat: true,
-		restricted: true,
-	});
-	game.keybindings.register("fog-brush", "brushIncrease", {
-		name: "FOGBRUSH.KEYBINDINGS.brushIncrease.name",
-		hint: "FOGBRUSH.KEYBINDINGS.brushIncrease.hint",
-		editable: [
-			{
-				key: "BracketRight"
-			}
-		],
-		onDown: (context) => {
-			if (isActiveControl() && canvas.fogBrush.activeTool === "brush") {
-				const size = context.isShift ? 500 : Number(canvas.fogBrush.brushSize) * 1.25;
-				const brushSize = Math.min(size, 500).toNearest(10, "ceil");
-				canvas.fogBrush.setBrushSize(brushSize);
-				return true;
-			}
-		},
-		reservedModifiers: [SHIFT],
-		repeat: true,
-		restricted: true,
-	});
-	game.keybindings.register("fog-brush", "forceShape", {
-		name: "FOGBRUSH.KEYBINDINGS.forceShape.name",
-		hint: "FOGBRUSH.KEYBINDINGS.forceShape.hint",
-		uneditable: [
-			{
-				key: "Shift"
-			}
-		],
-		repeat: true,
-		restricted: true,
-		precedence: CONST.KEYBINDING_PRECEDENCE.DEFERRED
-	});
-	game.keybindings.register("fog-brush", "passThroughDoors", {
-		name: "FOGBRUSH.KEYBINDINGS.passThroughDoors.name",
-		hint: "FOGBRUSH.KEYBINDINGS.passThroughDoors.hint",
-		uneditable: [
-			{
-				key: "Shift"
-			}
-		],
-		repeat: true,
-		restricted: true,
-		precedence: CONST.KEYBINDING_PRECEDENCE.DEFERRED
-	});
-});
-
-Hooks.once("ready", async () => {
-	if (game.settings.get("fog-brush", "previewPlayerVision") && game.user.isGM) {
-		Hooks.on("controlToken", controlToken);
+			},
+			reservedModifiers: [SHIFT],
+			repeat: true,
+			restricted: true,
+		});
+	}
+	// Shift held: shown in the keybinding list only, read by the tools as the pointer moves.
+	for (const action of ["forceShape", "passThroughDoors"]) {
+		game.keybindings.register("fog-brush", action, {
+			name: `FOGBRUSH.KEYBINDINGS.${action}.name`,
+			hint: `FOGBRUSH.KEYBINDINGS.${action}.hint`,
+			uneditable: [{ key: "Shift" }],
+			repeat: true,
+			restricted: true,
+			precedence: CONST.KEYBINDING_PRECEDENCE.DEFERRED
+		});
 	}
 });
+
+Hooks.on("controlToken", controlToken);
 
 // preCreate runs only on the client creating the Scene, so the flag goes in with the creation itself.
 // (createScene runs on every connected client, and a player's setFlag there is refused by the server.)

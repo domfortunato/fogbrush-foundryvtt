@@ -1,5 +1,18 @@
 import FogBrushConfig from "./apps/FogBrushConfig.js";
 
+/**
+ * A whole-number percentage, `min` (0) to 100. A label or hint is passed only when given: DataField takes an
+ * option set to undefined over its own default ("").
+ * @param {number|null} initial
+ * @param {{min?: number, nullable?: boolean, label?: string, hint?: string}} [options]
+ */
+function percent(initial, { min = 0, nullable = false, label, hint } = {}) {
+	const options = { required: !nullable, nullable, initial, min, max: 100, step: 1, integer: true };
+	if (label) options.label = label;
+	if (hint) options.hint = hint;
+	return new foundry.data.fields.NumberField(options);
+}
+
 export function registerSettings() {
 	const { BooleanField, ColorField, FilePathField, NumberField, SchemaField } = foundry.data.fields;
 	// Register global config settings
@@ -18,79 +31,27 @@ export function registerSettings() {
 		scope: "world",
 		config: true,
 		default: true,
-		type: Boolean,
-		onChange: (v) => {
-			if (game.user.isGM) {
-				if (v) Hooks.on("controlToken", controlToken);
-				else Hooks.off("controlToken", controlToken);
-			}
-		}
+		type: Boolean
 	});
 	game.settings.register("fog-brush", "config", {
 		scope: "world",
 		config: false,
 		type: new SchemaField({
 			blurEnable: new BooleanField({ initial: true, label: "FOGBRUSH.blurEnable" }),
-			gmColorAlpha: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 60,
-				min: 0,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.gmColorAlpha",
-				hint: "FOGBRUSH.gmColorAlphaHint"
-			}),
+			gmColorAlpha: percent(60, { label: "FOGBRUSH.gmColorAlpha", hint: "FOGBRUSH.gmColorAlphaHint" }),
 			// Blank (null): an Assistant GM sees the fog at the GM opacity, as before this setting existed.
-			assistantColorAlpha: new NumberField({
-				required: false,
-				nullable: true,
-				initial: null,
-				min: 0,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.assistantColorAlpha",
-				hint: "FOGBRUSH.assistantColorAlphaHint"
+			assistantColorAlpha: percent(null, {
+				nullable: true, label: "FOGBRUSH.assistantColorAlpha", hint: "FOGBRUSH.assistantColorAlphaHint"
 			}),
 			// 100 (opaque) is how players have always seen the fog. Not named `playerColorAlpha`, a key that
 			// older Scenes may still carry with a value nobody set for this setting.
-			playerFogAlpha: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 100,
-				min: 0,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.playerFogAlpha",
-				hint: "FOGBRUSH.playerFogAlphaHint"
-			}),
+			playerFogAlpha: percent(100, { label: "FOGBRUSH.playerFogAlpha", hint: "FOGBRUSH.playerFogAlphaHint" }),
 			// The viewed Level's background, blurred, under the fog colour. Off: the fog is flat colour.
 			blurredMap: new BooleanField({ initial: false, label: "FOGBRUSH.blurredMap", hint: "FOGBRUSH.blurredMapHint" }),
-			blurredMapStrength: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 50,
-				min: 1,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.blurredMapStrength",
-				hint: "FOGBRUSH.blurredMapStrengthHint"
+			blurredMapStrength: percent(50, {
+				min: 1, label: "FOGBRUSH.blurredMapStrength", hint: "FOGBRUSH.blurredMapStrengthHint"
 			}),
-			blurredMapDim: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 40,
-				min: 0,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.blurredMapDim",
-				hint: "FOGBRUSH.blurredMapDimHint"
-			}),
+			blurredMapDim: percent(40, { label: "FOGBRUSH.blurredMapDim", hint: "FOGBRUSH.blurredMapDimHint" }),
 			gmColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.gmColorTint" }),
 			playerColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.playerColorTint" }),
 			fogImageOverlayFilePath: new FilePathField({
@@ -103,26 +64,8 @@ export function registerSettings() {
 				label: "FOGBRUSH.fogImageOverlay",
 				hint: "FOGBRUSH.fogImageOverlayNotes",
 			}),
-			fogImageOverlayGMAlpha: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 60,
-				min: 0,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.fogImageOverlayGMAlpha"
-			}),
-			fogImageOverlayPlayerAlpha: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 60,
-				min: 0,
-				max: 100,
-				step: 1,
-				integer: true,
-				label: "FOGBRUSH.fogImageOverlayPlayerAlpha"
-			}),
+			fogImageOverlayGMAlpha: percent(60, { label: "FOGBRUSH.fogImageOverlayGMAlpha" }),
+			fogImageOverlayPlayerAlpha: percent(60, { label: "FOGBRUSH.fogImageOverlayPlayerAlpha" }),
 			fogImageOverlayZIndex: new NumberField({
 				required: true,
 				nullable: false,
@@ -147,15 +90,7 @@ export function registerSettings() {
 	game.settings.register("fog-brush", "brushOpacity", {
 		scope: "client",
 		config: false,
-		type: new NumberField({
-			required: true,
-			nullable: false,
-			initial: 0,
-			min: 0,
-			max: 100,
-			step: 1,
-			integer: true
-		})
+		type: percent(0)
 	});
 	game.settings.register("fog-brush", "fadeDuration", {
 		name: "FOGBRUSH.SETTINGS.fadeDuration.name",
@@ -220,7 +155,11 @@ export function registerSettings() {
 	});
 }
 
-/** Preview Player Vision: a GM controlling a player's token sees the fog as players do. */
+/**
+ * Preview Player Vision: a GM controlling a player's token sees the fog as players do, while the world setting is on.
+ * Hooked once at load; the setting is read each time, so switching it needs no hook added or removed.
+ */
 export function controlToken(token, active) {
+	if (!game.user.isGM || !game.settings.get("fog-brush", "previewPlayerVision")) return;
 	if (canvas.fogBrush?.visible) canvas.fogBrush.showFogAs(active && !!token.actor?.hasPlayerOwner);
 }
