@@ -226,74 +226,72 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * Save what has been drawn since the last save as one undoable batch, to the Scene and level the operation
 	 * began on. The Scene update draws it (again, to the same result) and tells every other client.
 	 */
-	async commitHistory() {
-		// Do nothing if no history to be committed, otherwise get history
-		if (this.historyBuffer.length === 0) return;
-		if (this.lock) return;
+	/**
+	 * Hold the history lock while `write` runs, so no two history writes interleave, and release it however
+	 * `write` ends. Each caller checks the lock is free first and decides what busy means for it.
+	 * @param {() => Promise<*>} write
+	 */
+	async #holdLock(write) {
 		this.lock = true;
-		const count = this.historyBuffer.length;
-		const context = this._strokeContext ?? this._getHistoryContext();
 		try {
-			await appendHistory(context.scene, context.historyKey, this.historyBuffer.slice(0, count));
-			this.historyBuffer.splice(0, count);
-			if (!this.historyBuffer.length) this._strokeContext = null;
+			return await write();
 		} finally {
 			this.lock = false;
 		}
+	}
+
+	async commitHistory() {
+		// Nothing drawn since the last save, or a save in flight: nothing to do yet
+		if ((this.historyBuffer.length === 0) || this.lock) return;
+		await this.#holdLock(async () => {
+			const count = this.historyBuffer.length;
+			const context = this._strokeContext ?? this._getHistoryContext();
+			await appendHistory(context.scene, context.historyKey, this.historyBuffer.slice(0, count));
+			this.historyBuffer.splice(0, count);
+			if (!this.historyBuffer.length) this._strokeContext = null;
+		});
 	}
 
 	/** Save an API batch independently of the manual drawing buffer. */
 	async commitHistoryBatch(events, { scene, historyKey }, isCurrent) {
 		if (this.lock) throw new Error("Fog Brush history is busy.");
-		this.lock = true;
-		try {
+		await this.#holdLock(async () => {
 			await appendHistory(scene, historyKey, events);
 			// The Scene update has drawn it already, unless the canvas moved on meanwhile
 			if (isCurrent()) this.renderHistory();
-		} finally {
-			this.lock = false;
-		}
+		});
 	}
 
 	/** Reset this level's fog: its history emptied, the whole Scene fogged again. */
 	async resetMask() {
 		if (this.lock) return;
-		this.lock = true;
-		const context = this._getHistoryContext();
-		try {
+		await this.#holdLock(async () => {
+			const context = this._getHistoryContext();
 			await replaceHistory(context.scene, context.historyKey);
 			if (this._isHistoryContextCurrent(context)) this.renderHistory();
-		} finally {
-			this.lock = false;
-		}
+		});
 	}
 
 	/** Reveal the whole Scene: a history of one batch, a box over it. */
 	async blankMask() {
 		if (this.lock) return;
-		this.lock = true;
-		const context = this._getHistoryContext();
-		try {
+		await this.#holdLock(async () => {
+			const context = this._getHistoryContext();
 			const { x, y, width, height } = this.dimensions;
 			const box = { shape: this.BRUSH_TYPES.BOX, fill: 0x000000, x, y, width, height };
 			await replaceHistory(context.scene, context.historyKey, [box]);
 			if (this._isHistoryContextCurrent(context)) this.renderHistory();
-		} finally {
-			this.lock = false;
-		}
+		});
 	}
 
 	async _onUndoKey() {
 		if (this.lock || this.historyBuffer.length || this.op) return false;
-		this.lock = true;
-		const context = this._getHistoryContext();
-		try {
+		return this.#holdLock(async () => {
+			const context = this._getHistoryContext();
 			const undone = await undoHistory(context.scene, context.historyKey);
 			if (undone && this._isHistoryContextCurrent(context)) this.renderHistory();
 			return true;
-		} finally {
-			this.lock = false;
-		}
+		});
 	}
 
 	/* -------------------------------------------- */
