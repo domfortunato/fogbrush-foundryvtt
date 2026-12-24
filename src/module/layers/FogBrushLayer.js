@@ -39,7 +39,7 @@ export default class FogBrushLayer extends MaskLayer {
 		return this.#paletteOpen;
 	}
 
-  	#paletteOpen = false;
+	#paletteOpen = false;
 
 	async togglePlaceablePalette(toggle) {
 		await this.palette?.close({ animate: false });
@@ -85,15 +85,8 @@ export default class FogBrushLayer extends MaskLayer {
 		});
 	}
 
-	get activeTool() {
-		return this.#activeTool;
-	}
-
-	set activeTool(tool) {
-		this.#activeTool = tool;
-	}
-
-	#activeTool;
+	/** The drawing tool chosen in the scene controls: "brush", "grid", "room", "polygon", "box" or "ellipse". */
+	activeTool;
 
 	#lastPosition;
 
@@ -104,6 +97,30 @@ export default class FogBrushLayer extends MaskLayer {
 
 	#rightclick;
 
+	/**
+	 * What each drawing tool does with the pointer, given the canvas point and the event: `down` when a press
+	 * starts an operation, `move` at every move, and `up` when the operation it began (`op` set to its name) is
+	 * released. A brush stroke's `op` is true instead: #endOperation ends it.
+	 */
+	#tools = {
+		brush: { down: (p) => this._pointerDownBrush(p), move: (p) => this._pointerMoveBrush(p) },
+		grid: { down: () => this._pointerDownGrid(), move: (p) => this._pointerMoveGrid(p) },
+		room: {
+			down: (p, e) => this._pointerDownRoom(p, e),
+			move: (p, e) => this._pointerMoveRoom(p, e),
+			up: (p, e) => this._pointerUpRoom(p, e)
+		},
+		polygon: {
+			down: (p) => this._pointerDownPolygon(p),
+			move: (p) => {
+				this._pointerMovePolygon(p);
+				this.#rightclick = false;
+			}
+		},
+		box: this.#dragShape({ tool: "box", shape: this.BRUSH_TYPES.BOX, preview: "boxPreview" }),
+		ellipse: this.#dragShape({ tool: "ellipse", shape: this.BRUSH_TYPES.ELLIPSE, preview: "ellipsePreview", centred: true })
+	};
+
 	/* -------------------------------------------- */
 
 	/** Whether the tools' preview shapes exist: made at the first activation after each canvas draw. */
@@ -112,45 +129,18 @@ export default class FogBrushLayer extends MaskLayer {
 	}
 
 	#makePreviews() {
-		this.boxPreview = new BrushPreview({
-			shape: this.BRUSH_TYPES.BOX,
-			alpha: 0.4,
-			visible: false
-		});
-		this.ellipsePreview = new BrushPreview({
-			shape: this.BRUSH_TYPES.ELLIPSE,
-			alpha: 0.4,
-			visible: false
-		});
-		this.polygonPreview = new BrushPreview({
-			shape: this.BRUSH_TYPES.POLYGON,
-			alpha: 0.4,
-			visible: false
-		});
-		this.polygonHandle = new BrushPreview({
-			shape: this.BRUSH_TYPES.BOX,
-			fill: 0xff6400,
-			width: this.DEFAULTS.handlesize * 2,
-			height: this.DEFAULTS.handlesize * 2,
-			alpha: 0.4,
-			visible: false,
-			zIndex: 15,
-		});
+		const { BOX, ELLIPSE, POLYGON } = this.BRUSH_TYPES;
+		const handle = this.DEFAULTS.handlesize;
+		const preview = (shape, more) => this.addChild(
+			new BrushPreview({ shape, alpha: 0.4, visible: false, ...more })
+		);
+		this.boxPreview = preview(BOX);
+		this.ellipsePreview = preview(ELLIPSE);
+		this.polygonPreview = preview(POLYGON);
+		// The polygon's first corner: a press near it closes the shape
+		this.polygonHandle = preview(BOX, { fill: 0xff6400, width: handle * 2, height: handle * 2, zIndex: 15 });
 		// Pointer used for Polygon, Box and Ellipse tools
-		this.genericPointer = new BrushPreview({
-			shape: this.BRUSH_TYPES.ELLIPSE,
-			width: this.DEFAULTS.handlesize / 2,
-			height: this.DEFAULTS.handlesize / 2,
-			alpha: 0.4,
-			visible: false,
-			zIndex: 15
-		});
-
-		this.addChild(this.boxPreview);
-		this.addChild(this.ellipsePreview);
-		this.addChild(this.polygonPreview);
-		this.addChild(this.polygonHandle);
-		this.addChild(this.genericPointer);
+		this.genericPointer = preview(ELLIPSE, { width: handle / 2, height: handle / 2, zIndex: 15 });
 	}
 
 	_activate() {
@@ -181,22 +171,19 @@ export default class FogBrushLayer extends MaskLayer {
 		this.clearActiveTool();
 		this.activeTool = tool;
 		this.setPreviewTint();
-		if (this.activeTool === "brush") {
-			this.ellipsePreview.visible = true;
-			this._pointerMoveBrush(canvas.mousePosition);
-		} else if (this.activeTool === "grid") {
-			this._initGrid();
-			this._pointerMoveGrid(canvas.mousePosition);
-		} else if (this.activeTool === "room") {
-			this._pointerMoveRoom(canvas.mousePosition);
-			canvas.walls.objects.visible = true;
-			canvas.walls.placeables.forEach((l) => l.renderFlags.set({ refreshState: true }));
-		}
+		if (tool === "grid") this._initGrid();
+		if (tool === "room") this.#showWalls(true);
+		// The brush, a grid space and a room show where they would draw before the pointer first moves
+		if (["brush", "grid", "room"].includes(tool)) this.#tools[tool].move(canvas.mousePosition);
 		this.palette?.render({ force: true });
 		ui.controls.render({ reset: true });
 	}
 
 	static prepareSceneControls() {
+		const fog = canvas.fogBrush;
+		const shown = fog?.visible;
+		// A tool shows with the fog and comes after the brush, unless `more` says otherwise
+		const tool = (name, title, icon, more) => [name, { name, title, icon, visible: shown, order: 2, ...more }];
 		return {
 			name: "fogBrush",
 			title: "FOGBRUSH.controlTitle",
@@ -208,164 +195,74 @@ export default class FogBrushLayer extends MaskLayer {
 			onChange: (event, active) => {
 				if ( active ) canvas.fogBrush.activate();
 			},
-			onToolChange: (event, tool, active) => {
-				if ( active ) canvas.fogBrush._changeTool(tool.name);
+			onToolChange: (event, { name }, active) => {
+				if ( active ) canvas.fogBrush._changeTool(name);
 			},
 			activeTool: "brush",
-			tools: {
-				fogBrushToggle: {
-					name: "fogBrushToggle",
-					icon: "fas fa-eye",
-					visible: true,
-					order: 0,
-					onChange: async (event, active) => {
-						if (game.settings.get("fog-brush", "confirmFogDisable") && canvas.fogBrush.getSetting("visible")) {
-							const confirmed = await foundry.applications.api.DialogV2.confirm({
-								window: {
-									title: game.i18n.localize("FOGBRUSH.disableFog")
-								},
-								content: game.i18n.localize("FOGBRUSH.confirmDisableFog")
-							});
-							// SceneControls has already shown the button as pressed: put it back
-							if (!confirmed) return ui.controls.render({ reset: true });
-						}
-						return canvas.fogBrush.toggle();
-					},
-					title: "FOGBRUSH.onoff",
-					active: canvas.fogBrush?.visible,
-					toggle: true,
-				},
-				brush: {
-					name: "brush",
-					title: "FOGBRUSH.brushTool",
-					icon: "fas fa-paint-brush",
-					visible: canvas.fogBrush?.visible,
-					order: 1
-				},
-				grid: {
-					name: "grid",
-					title: "FOGBRUSH.gridTool",
-					icon: "fas fa-grid",
-					visible: canvas.grid?.type !== 0 && canvas.fogBrush?.visible,
-					order: 1
-				},
-				room: {
-					name: "room",
-					title: "FOGBRUSH.roomTool",
-					icon: "fas fa-block-brick",
-					visible: canvas.fogBrush?.visible,
-					order: 2
-				},
-				polygon: {
-					name: "polygon",
-					title: "FOGBRUSH.polygonTool",
-					icon: "fas fa-draw-polygon",
-					visible: canvas.fogBrush?.visible,
-					order: 2
-				},
-				box: {
-					name: "box",
-					title: "FOGBRUSH.boxTool",
-					icon: "fas icon-fa-rectangle",
-					visible: canvas.fogBrush?.visible,
-					order: 2
-				},
-				ellipse: {
-					name: "ellipse",
-					title: "FOGBRUSH.ellipseTool",
-					icon: "fas icon-fa-ellipse",
-					visible: canvas.fogBrush?.visible,
-					order: 2
-				},
-				eraser: {
-					name: "eraser",
-					title: "FOGBRUSH.eraser",
-					icon: "fas fa-eraser",
-					visible: canvas.fogBrush?.visible,
-					order: 2,
-					onChange: (event, active) => canvas.fogBrush.toggleEraser(active),
-					active: canvas.fogBrush?.brushOpacityPercent === 0,
-					toggle: true,
-				},
-				expand: {
-					name: "expand",
-					title: "FOGBRUSH.expand",
-					icon: "fas fa-up-right-and-down-left-from-center",
-					visible: canvas.fogBrush?.activeTool === "room",
-					order: 2,
-					onChange: (event, active) => canvas.fogBrush.roomExpand = active,
-					active: canvas.fogBrush?.roomExpand ?? false,
-					toggle: true
-				},
-				snap: {
-					name: "snap",
-					title: "CONTROLS.CommonForceSnap",
-					icon: "fa-solid fa-plus",
-					visible: !canvas.grid?.isGridless && ["box", "ellipse", "polygon"].includes(canvas.fogBrush?.activeTool),
-					order: 2,
-					onChange: (event, toggled) => canvas.forceSnapVertices = toggled,
-					active: canvas.forceSnapVertices,
-					toggle: true
-				},
-				togglePalette2: {
-					name: "togglePalette2",
-					title: "CONTROLS.Palette",
-					icon: "fa-solid fa-palette",
-					visible: canvas.fogBrush?.visible,
-					active: !!canvas.fogBrush?.paletteOpen,
-					toggle: true,
-					order: 2,
+			tools: Object.fromEntries([
+				tool("fogBrushToggle", "FOGBRUSH.onoff", "fas fa-eye", {
+					visible: true, order: 0, toggle: true, active: shown,
+					onChange: () => canvas.fogBrush.#toggleFromControls()
+				}),
+				tool("brush", "FOGBRUSH.brushTool", "fas fa-paint-brush", { order: 1 }),
+				tool("grid", "FOGBRUSH.gridTool", "fas fa-grid", { visible: canvas.grid?.type !== 0 && shown, order: 1 }),
+				tool("room", "FOGBRUSH.roomTool", "fas fa-block-brick"),
+				tool("polygon", "FOGBRUSH.polygonTool", "fas fa-draw-polygon"),
+				tool("box", "FOGBRUSH.boxTool", "fas icon-fa-rectangle"),
+				tool("ellipse", "FOGBRUSH.ellipseTool", "fas icon-fa-ellipse"),
+				tool("eraser", "FOGBRUSH.eraser", "fas fa-eraser", {
+					toggle: true, active: fog?.brushOpacityPercent === 0,
+					onChange: (event, active) => canvas.fogBrush.toggleEraser(active)
+				}),
+				tool("expand", "FOGBRUSH.expand", "fas fa-up-right-and-down-left-from-center", {
+					visible: fog?.activeTool === "room", toggle: true, active: fog?.roomExpand ?? false,
+					onChange: (event, active) => canvas.fogBrush.roomExpand = active
+				}),
+				tool("snap", "CONTROLS.CommonForceSnap", "fa-solid fa-plus", {
+					visible: !canvas.grid?.isGridless && ["box", "ellipse", "polygon"].includes(fog?.activeTool),
+					toggle: true, active: canvas.forceSnapVertices,
+					onChange: (event, toggled) => canvas.forceSnapVertices = toggled
+				}),
+				tool("togglePalette2", "CONTROLS.Palette", "fa-solid fa-palette", {
+					toggle: true, active: !!fog?.paletteOpen,
 					onChange: (event, toggled) => canvas.fogBrush.togglePlaceablePalette(toggled)
-				},
-				sceneConfig: {
-					name: "sceneConfig",
-					title: "FOGBRUSH.sceneConfig",
-					icon: "fas fa-cog",
-					visible: canvas.fogBrush?.visible,
-					order: 2,
-					onChange: () => FogBrushConfig.open(canvas.scene),
-					button: true
-				},
-				reset: {
-					name: "reset",
-					title: "FOGBRUSH.reset",
-					icon: "fas fa-trash",
-					visible: canvas.fogBrush?.visible,
-					order: 2,
-					onChange: () => {
-						// The dialog acts on the Scene it was opened for, and only while that Scene is viewed
-						const scene = canvas.scene;
-						const onScene = (act) => () => (canvas.scene === scene ? act() : undefined);
-						foundry.applications.api.DialogV2.wait({
-							window: { title: game.i18n.localize("FOGBRUSH.reset") },
-							content: game.i18n.localize("FOGBRUSH.confirmReset"),
-							buttons: [
-								{
-									label: "FOGBRUSH.resetAction",
-									action: "reset",
-									callback: onScene(() => canvas.fogBrush.resetMask()),
-									icon: "fas fa-trash",
-								},
-								{
-									label: "FOGBRUSH.blank",
-									action: "blank",
-									callback: onScene(() => canvas.fogBrush.blankMask()),
-									icon: "fas fa-eye",
-								},
-								{
-									label: "COMMON.Cancel",
-									action: "cancel",
-									icon: "fas fa-times",
-									// Enter cancels: the other two replace the Scene's fog history
-									default: true
-								}
-							]
-						});
-					},
-					button: true
-				}
-			},
+				}),
+				tool("sceneConfig", "FOGBRUSH.sceneConfig", "fas fa-cog", {
+					button: true, onChange: () => FogBrushConfig.open(canvas.scene)
+				}),
+				tool("reset", "FOGBRUSH.reset", "fas fa-trash", { button: true, onChange: () => canvas.fogBrush.#confirmReset() })
+			])
 		};
+	}
+
+	/** The eye button: switch the fog off (asking first, if the world wants that) or on. */
+	async #toggleFromControls() {
+		if (game.settings.get("fog-brush", "confirmFogDisable") && this.getSetting("visible")) {
+			const confirmed = await foundry.applications.api.DialogV2.confirm({
+				window: { title: game.i18n.localize("FOGBRUSH.disableFog") },
+				content: game.i18n.localize("FOGBRUSH.confirmDisableFog")
+			});
+			// SceneControls has already shown the button as pressed: put it back
+			if (!confirmed) return ui.controls.render({ reset: true });
+		}
+		return this.toggle();
+	}
+
+	/** The Reset button: ask whether to reset the Scene's fog or blank it. */
+	#confirmReset() {
+		// The dialog acts on the Scene it was opened for, and only while that Scene is viewed
+		const scene = canvas.scene;
+		const onScene = (act) => () => (canvas.scene === scene ? act() : undefined);
+		return foundry.applications.api.DialogV2.wait({
+			window: { title: game.i18n.localize("FOGBRUSH.reset") },
+			content: game.i18n.localize("FOGBRUSH.confirmReset"),
+			buttons: [
+				{ label: "FOGBRUSH.resetAction", action: "reset", icon: "fas fa-trash", callback: onScene(() => this.resetMask()) },
+				{ label: "FOGBRUSH.blank", action: "blank", icon: "fas fa-eye", callback: onScene(() => this.blankMask()) },
+				// Enter cancels: the other two replace the Scene's fog history
+				{ label: "COMMON.Cancel", action: "cancel", icon: "fas fa-times", default: true }
+			]
+		});
 	}
 
 	async toggle() {
@@ -463,10 +360,8 @@ export default class FogBrushLayer extends MaskLayer {
 		// Red while the brush hides fully, green while it reveals, even in part
 		this.#previewTint = this.#brushOpacityPercent < 100 ? 0x00ff00 : 0xff0000;
 		if (!this.#previewsReady) return;
-		this.ellipsePreview.tint = this.#previewTint;
-		this.boxPreview.tint = this.#previewTint;
-		this.polygonPreview.tint = this.#previewTint;
-		this.genericPointer.tint = this.#previewTint;
+		const previews = [this.ellipsePreview, this.boxPreview, this.polygonPreview, this.genericPointer];
+		for (const preview of previews) preview.tint = this.#previewTint;
 		if (this.activeTool === "grid" && this.#lastPosition) {
 			const { x, y } = this.#lastPosition;
 			canvas.interface.grid.clearHighlightLayer("fogBrush");
@@ -493,23 +388,32 @@ export default class FogBrushLayer extends MaskLayer {
 	clearActiveTool() {
 		canvas.interface.grid.clearHighlightLayer("fogBrush");
 		if (!this.#previewsReady) return;
-		// Box preview
-		this.boxPreview.visible = false;
-		// Ellipse Preview
-		this.ellipsePreview.visible = false;
-		this.polygonPreview.clear();
-		this.polygonPreview.visible = false;
-		this.polygonHandle.visible = false;
-		this.genericPointer.visible = false;
+		for (const preview of [this.boxPreview, this.ellipsePreview, this.polygonHandle, this.genericPointer]) {
+			preview.visible = false;
+		}
+		this.#hidePolygonPreview();
 		this.polygon = [];
 		// Cancel op flag only if not in a brush operation
-		if (this.activeTool !== "brush") {
-			this.op = false;
-		}
-		if (this.activeTool === "room") {
-			canvas.walls.objects.visible = false;
-			canvas.walls.placeables.forEach((l) => l.renderFlags.set({ refreshState: true }));
-		}
+		if (this.activeTool !== "brush") this.op = false;
+		if (this.activeTool === "room") this.#showWalls(false);
+	}
+
+	/** Show the small pointer the Polygon, Box, Ellipse and Room tools draw from, at a point. */
+	#showPointer({ x, y }) {
+		this.genericPointer.visible = true;
+		this.genericPointer.x = x;
+		this.genericPointer.y = y;
+	}
+
+	#hidePolygonPreview() {
+		this.polygonPreview.clear();
+		this.polygonPreview.visible = false;
+	}
+
+	/** Show the walls while the Room tool is chosen (it fills the space they enclose), and hide them after. */
+	#showWalls(shown) {
+		canvas.walls.objects.visible = shown;
+		canvas.walls.placeables.forEach((l) => l.renderFlags.set({ refreshState: true }));
 	}
 
 	/**
@@ -525,37 +429,24 @@ export default class FogBrushLayer extends MaskLayer {
 		return { x: Math.round(p.x), y: Math.round(p.y) };
 	}
 
-	_onClickLeft(e) {
-		// Don't allow new action if history push still in progress
-		if (this.lock || this.historyBuffer.length > 0) return;
+	/**
+	 * Where a press lands, if it may start an operation: not while the last one is still being saved, and only on
+	 * the Scene. What the operation draws is saved where it began, whatever the canvas shows by the time it ends.
+	 * @returns {{x: number, y: number}|null}
+	 */
+	#pressPoint(e) {
+		if (this.lock || this.historyBuffer.length > 0) return null;
 		const p = this.#eventPoint(e);
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		this.op = true;
-		// What this operation draws is saved where it began, whatever the canvas shows by the time it ends
+		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return null;
 		this._strokeContext = this._getHistoryContext();
-		// Check active tool
-		switch (this.activeTool) {
-			case "brush":
-				this._pointerDownBrush(p);
-				break;
-			case "grid":
-				this._pointerDownGrid();
-				break;
-			case "box":
-				this._pointerDownBox(p);
-				break;
-			case "ellipse":
-				this._pointerDownEllipse(p);
-				break;
-			case "polygon":
-				this._pointerDownPolygon(p);
-				break;
-			case "room":
-				this._pointerDownRoom(p, e);
-				break;
-			default: // Do nothing
-				break;
-		}
+		return p;
+	}
+
+	_onClickLeft(e) {
+		const p = this.#pressPoint(e);
+		if (!p) return;
+		this.op = true;
+		this.#tools[this.activeTool]?.down(p, e);
 		// Call _pointermove so single click will still draw brush if mouse does not move
 		this._pointerMove(e);
 	}
@@ -564,12 +455,8 @@ export default class FogBrushLayer extends MaskLayer {
 		// Core sends a second press within 250 ms here instead of to _onClickLeft: only the polygon tool takes it
 		// as a double-click (closing the shape); for every other tool it is a click like any other.
 		if (this.activeTool !== "polygon") return this._onClickLeft(e);
-		// Don't allow new action if history push still in progress
-		if (this.lock || this.historyBuffer.length > 0) return;
-		const p = this.#eventPoint(e);
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		this._strokeContext = this._getHistoryContext();
-		this._pointerDown2Polygon(p);
+		if (!this.#pressPoint(e)) return;
+		this._pointerDown2Polygon();
 		this._pointerMove(e);
 	}
 
@@ -582,30 +469,7 @@ export default class FogBrushLayer extends MaskLayer {
 	}
 
 	_pointerMove(e) {
-		const p = this.#eventPoint(e);
-		switch (this.activeTool) {
-			case "brush":
-				this._pointerMoveBrush(p);
-				break;
-			case "box":
-				this._pointerMoveBox(p, e);
-				break;
-			case "grid":
-				this._pointerMoveGrid(p);
-				break;
-			case "ellipse":
-				this._pointerMoveEllipse(p, e);
-				break;
-			case "polygon":
-				this._pointerMovePolygon(p);
-				this.#rightclick = false;
-				break;
-			case "room":
-				this._pointerMoveRoom(p, e);
-				break;
-			default:
-				break;
-		}
+		this.#tools[this.activeTool]?.move(this.#eventPoint(e), e);
 	}
 
 	async _pointerUp(e) {
@@ -646,29 +510,13 @@ export default class FogBrushLayer extends MaskLayer {
 			if (this.#previewsReady) {
 				this.boxPreview.visible = false;
 				if (op === "ellipse") this.ellipsePreview.visible = false;
-				if (op === "room") {
-					this.polygonPreview.clear();
-					this.polygonPreview.visible = false;
-				}
+				if (op === "room") this.#hidePolygonPreview();
 			}
 		} else if (e) {
 			const p = this.#eventPoint(e);
-			switch (op) {
-				case "box":
-					this._pointerUpBox(p, e);
-					break;
-				case "ellipse":
-					this._pointerUpEllipse(p, e);
-					break;
-				case "room":
-					this._pointerUpRoom(p, e);
-					break;
-				case true:
-					if (this.activeTool === "brush") this.#finishBrush(p);
-					break;
-				default: // Do nothing
-					break;
-			}
+			if (op !== true) this.#tools[op]?.up?.(p, e);
+			// A stroke's op is true: its last dab goes where it was released
+			else if (this.activeTool === "brush") this.#finishBrush(p);
 		}
 		this.#brushPrev = null;
 		// Wait for a save in progress, then save anything drawn since
@@ -747,91 +595,43 @@ export default class FogBrushLayer extends MaskLayer {
 		return last;
 	}
 
-	/*
-   * Box Tool
-   */
-	_pointerDownBox(p) {
-		const { x, y } = this.getPositions(p);
-		// Set active drag operation
-		this.op = "box";
-		// Set drag start coords
-		this.dragStart.x = x;
-		this.dragStart.y = y;
-		// Reveal the preview shape
-		this.boxPreview.visible = true;
-		this.boxPreview.x = x;
-		this.boxPreview.y = y;
-	}
-
-	_pointerMoveBox(p, e) {
-		if (!this.op) {
-			const { x, y } = this.getPositions(p);
-			this.genericPointer.visible = true;
-			this.genericPointer.x = x;
-			this.genericPointer.y = y;
-			return;
-		}
-		this.genericPointer.visible = false;
-		const d = this._getDragBounds(this.getPositions(p), e);
-		this.boxPreview.visible = true;
-		this.boxPreview.width = d.w;
-		this.boxPreview.height = d.h;
-	}
-
-	_pointerUpBox(p, e) {
-		const d = this._getDragBounds(this.getPositions(p), e);
-		this.renderBrush({
-			shape: this.BRUSH_TYPES.BOX,
-			x: this.dragStart.x,
-			y: this.dragStart.y,
-			width: d.w,
-			height: d.h,
-			fill: this.brushOpacity,
-		});
-		this.boxPreview.visible = false;
-	}
-
-	/*
-   * Ellipse Tool
-   */
-	_pointerDownEllipse(p) {
-		const { x, y } = this.getPositions(p);
-		// Set active drag operation
-		this.op = "ellipse";
-		// Set drag start coords
-		this.dragStart.x = x;
-		this.dragStart.y = y;
-		// Reveal the preview shape
-		this.ellipsePreview.x = x;
-		this.ellipsePreview.y = y;
-		this.ellipsePreview.visible = true;
-	}
-
-	_pointerMoveEllipse(p, e) {
-		if (!this.op) {
-			const { x, y } = this.getPositions(p);
-			this.genericPointer.visible = true;
-			this.genericPointer.x = x;
-			this.genericPointer.y = y;
-			return;
-		}
-		this.genericPointer.visible = false;
-		const d = this._getDragBounds(this.getPositions(p), e);
-		this.ellipsePreview.width = d.w * 2;
-		this.ellipsePreview.height = d.h * 2;
-	}
-
-	_pointerUpEllipse(p, e) {
-		const d = this._getDragBounds(this.getPositions(p), e);
-		this.renderBrush({
-			shape: this.BRUSH_TYPES.ELLIPSE,
-			x: this.dragStart.x,
-			y: this.dragStart.y,
-			width: Math.abs(d.w),
-			height: Math.abs(d.h),
-			fill: this.brushOpacity,
-		});
-		this.ellipsePreview.visible = false;
+	/**
+	 * The Box and Ellipse tools: press, drag, release to draw. A box is drawn from the corner pressed, its sides
+	 * negative when dragged up or left; an ellipse from its centre, the drag its radii (its preview twice that).
+	 * Before a press, and while another operation goes on, the pointer shows where the shape would start.
+	 */
+	#dragShape({ tool, shape, preview, centred = false }) {
+		const scale = centred ? 2 : 1;
+		const side = centred ? Math.abs : (v) => v;
+		return {
+			down: (p) => {
+				const { x, y } = this.getPositions(p);
+				this.op = tool;
+				this.dragStart.x = x;
+				this.dragStart.y = y;
+				this[preview].x = x;
+				this[preview].y = y;
+				this[preview].visible = true;
+			},
+			move: (p, e) => {
+				const point = this.getPositions(p);
+				if (this.op !== tool) {
+					this.#showPointer(point);
+					return;
+				}
+				this.genericPointer.visible = false;
+				const d = this._getDragBounds(point, e);
+				this[preview].visible = true;
+				this[preview].width = d.w * scale;
+				this[preview].height = d.h * scale;
+			},
+			up: (p, e) => {
+				const d = this._getDragBounds(this.getPositions(p), e);
+				const { x, y } = this.dragStart;
+				this.renderBrush({ shape, x, y, width: side(d.w), height: side(d.h), fill: this.brushOpacity });
+				this[preview].visible = false;
+			}
+		};
 	}
 
 	/*
@@ -874,8 +674,7 @@ export default class FogBrushLayer extends MaskLayer {
 			fill: this.brushOpacity,
 		});
 		// Reset the preview shape
-		this.polygonPreview.clear();
-		this.polygonPreview.visible = false;
+		this.#hidePolygonPreview();
 		this.polygonHandle.visible = false;
 		this.polygon = [];
 		return true;
@@ -921,9 +720,7 @@ export default class FogBrushLayer extends MaskLayer {
 	_pointerMovePolygon(p) {
 		// Show preview with ghost line from last vertex to cursor
 		const { x, y } = this.getPositions(p);
-		this.genericPointer.visible = true;
-		this.genericPointer.x = x;
-		this.genericPointer.y = y;
+		this.#showPointer({ x, y });
 
 		if (!this.polygon || this.polygon.length === 0) return;
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) {
@@ -944,12 +741,9 @@ export default class FogBrushLayer extends MaskLayer {
 
 	_pointerUpRoom(p, e) {
 		if (this.roomExpand) return;
-		this.genericPointer.visible = true;
-		this.genericPointer.x = p.x;
-		this.genericPointer.y = p.y;
+		this.#showPointer(p);
 		this._drawRoom(p, e);
-		this.polygonPreview.clear();
-		this.polygonPreview.visible = false;
+		this.#hidePolygonPreview();
 	}
 
 	_pointerDownRoom(p, e) {
