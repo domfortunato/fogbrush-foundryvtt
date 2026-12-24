@@ -11,32 +11,11 @@
 // - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
 //   their own again on releasing it;
 // - a Level with no background image falls back to the flat colour.
-import { CLEAR, FOG, PROBE_TAG, at, hidePause, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, maskAt, pixels, probe, probeScene, revealFrac, shownAndBare, sweep, until, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const IMAGE = "ui/backgrounds/setup.webp";
 const p = probe("dev:map", { watchdogMs: 360000 });
-
-/** The colours at canvas points, with the view centred on `centre` at scale 1 (under the Game Paused banner, hidden). */
-async function pixels(page, centre, points) {
-	await hidePause(page);
-	await screenAt(page, centre);
-	await page.waitForTimeout(scaled(400));
-	const out = [];
-	for (const pt of points) out.push(await screenPixel(page, pt));
-	return out;
-}
-
-/** The colours at canvas points with Fog Brush's layer shown, then hidden (on this client only). */
-async function shownAndBare(page, centre, points) {
-	const shown = await pixels(page, centre, points);
-	await page.evaluate(() => canvas.fogBrush.visible = false);
-	await page.waitForTimeout(scaled(400));
-	const bare = await pixels(page, centre, points);
-	await page.evaluate(() => canvas.fogBrush.visible = true);
-	await page.waitForTimeout(scaled(200));
-	return { shown, bare };
-}
 
 /** How much neighbouring pixels along a strip differ, per channel on average: the detail in it. */
 const roughness = (px) => {
@@ -85,11 +64,7 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) < tol;
 try {
 	const gm = await p.gmPage();
 	await sweep(gm);
-	const playerId = await gm.evaluate(async (name) => {
-		const user = await foundry.documents.User.create({ name, role: 1 });
-		return user.id;
-	}, PLAYER);
-	p.cleanup(() => gm.evaluate(async (name) => game.users.getName(name)?.delete(), PLAYER));
+	const [playerId] = await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
 	const pl = await p.pageAs(PLAYER);
 
 	const sceneId = await probeScene(p, gm, "map");
@@ -107,12 +82,7 @@ try {
 	p.check(gmShows.ok, `the Scene's Level shows core's setup illustration (${IMAGE})`, gmShows.seen);
 
 	// Revealed: x 10%-50%, y 20%-80% of the Scene. R is inside it; the strips run through fog right of it.
-	const reveal = await gm.evaluate(async () => {
-		const r = canvas.dimensions.sceneRect;
-		return game.modules.get("fog-brush").api.revealArea({
-			shape: "rectangle", x: r.x + (r.width * 0.1), y: r.y + (r.height * 0.2), width: r.width * 0.4, height: r.height * 0.6
-		});
-	});
+	const reveal = await revealFrac(gm, 0.1, 0.2, 0.4, 0.6);
 	p.check(reveal?.status === "committed", "a part of the Scene is revealed (through the module's API)", reveal);
 	const C = await at(gm, 0.6, 0.5);
 	const R = await at(gm, 0.4, 0.5);
@@ -160,7 +130,7 @@ try {
 	const fog = [];
 	const map = [];
 	for (const strip of strips) {
-		const s = await shownAndBare(pl, C, strip);
+		const s = await shownAndBare(pl, C, strip, { hidePause: true });
 		fog.push(...s.shown);
 		map.push(...s.bare);
 	}
@@ -172,13 +142,13 @@ try {
 	const lit = fog.some((px) => px.some((c) => c > 12));
 	const kept = colours.fog.every((c, i) => Math.abs(c - colours.map[i]) < 60);
 	p.check(lit && kept, "and its colours kept, not the fog colour", { lit, colours });
-	const r = await shownAndBare(pl, C, [R]);
+	const r = await shownAndBare(pl, C, [R], { hidePause: true });
 	p.check(r.shown[0].every((c, i) => Math.abs(c - r.bare[0][i]) <= 3), "where revealed, the player sees the map itself", r);
 
 	// Darken 100: the colour hides the blurred map
 	await setFlags(gm, { blurredMapDim: 100 });
 	p.check(Boolean(await untilLook(pl, true, 1)), "at Darken 100 the player's fog colour is drawn at the fog opacity");
-	const dark = await pixels(pl, C, [F]);
+	const dark = await pixels(pl, C, [F], { hidePause: true });
 	p.check(dark[0].every((c) => c <= 3), "and under fog the player sees the fog colour alone (black)", dark);
 
 	// Preview Player Vision, back at Darken 40

@@ -8,17 +8,9 @@
 // - Ctrl+Z steps the history back one event, and the mask follows;
 // - Reset puts fog everywhere with an empty history, Blank reveals the whole Scene;
 // - the eye toggle switches the fog off (after its confirmation) and on again.
-import { CLEAR, FOG, at, clickAt, clickTool, dragThrough, fogControl, fogState, maskAt, probe, probeScene, reload, sweep, untilEvents, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, at, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, maskAt, probe, probeScene, reload, sweep, untilEvents, viewScene } from "./lib.mjs";
 
 const p = probe("dev:draw", { watchdogMs: 360000 });
-/** Click a button in the newest dialog window (DialogV2), by its data-action. */
-const dialogButton = async (page, action) => {
-	const button = page.locator(`.application.dialog button[data-action="${action}"]`).last();
-	await button.waitFor({ state: "visible", timeout: 10000 });
-	await button.click();
-	await page.waitForTimeout(600);
-};
-
 try {
 	const page = await p.gmPage();
 	await sweep(page);

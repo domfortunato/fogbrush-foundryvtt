@@ -10,7 +10,7 @@
 // - a player sees the fog at the Player Fog Opacity set on the Scene, and opaque again without one;
 // - with a fade time set, a change the Gamemaster makes fades in on the player's screen, while the
 //   Gamemaster sees it at once; with none, it shows at once.
-import { CLEAR, FOG, PROBE_TAG, at, fogState, maskAt, probe, probeScene, reload, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac, scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const ASSISTANT = `${PROBE_TAG} Assistant`;
@@ -18,40 +18,12 @@ const p = probe("dev:view", { watchdogMs: 420000 });
 
 const close = (a, b, tol) => Array.isArray(a) && Array.isArray(b) && a.every((x, i) => Math.abs(x - b[i]) <= tol);
 
-/** The colours at canvas points, with the view centred on `centre` at scale 1. */
-async function pixels(page, centre, points) {
-	await screenAt(page, centre);
-	await page.waitForTimeout(scaled(400));
-	const out = [];
-	for (const pt of points) out.push(await screenPixel(page, pt));
-	return out;
-}
-
-/** The colours at canvas points with Fog Brush's layer shown, then hidden (on this client only). */
-async function shownAndBare(page, centre, points) {
-	const shown = await pixels(page, centre, points);
-	await page.evaluate(() => canvas.fogBrush.visible = false);
-	await page.waitForTimeout(scaled(400));
-	const bare = await pixels(page, centre, points);
-	await page.evaluate(() => canvas.fogBrush.visible = true);
-	await page.waitForTimeout(scaled(200));
-	return { shown, bare };
-}
-
 /** Switch Fog Brush on or off in the world's module configuration (pages take it on their next load). */
 const setModule = (page, on) => page.evaluate(async (on) => {
 	const key = foundry.applications.sidebar.apps.ModuleManagement?.SETTING ?? "moduleConfiguration";
 	const config = { ...game.settings.get("core", key), "fog-brush": on };
 	await game.settings.set("core", key, config);
 }, on);
-
-/** Reveal a rectangle given as fractions of the Scene, through the module's API. */
-const revealFrac = (page, fx, fy, fw, fh) => page.evaluate(async ({ fx, fy, fw, fh }) => {
-	const r = canvas.dimensions.sceneRect;
-	return game.modules.get("fog-brush").api.revealArea({
-		shape: "rectangle", x: r.x + (r.width * fx), y: r.y + (r.height * fy), width: r.width * fw, height: r.height * fh
-	});
-}, { fx, fy, fw, fh });
 
 /**
  * From the next Fog Brush change this page receives, read its mask at a point: once in the updateScene hook
@@ -79,12 +51,7 @@ const fadeSamples = (page) => page.evaluate(() => globalThis.__fbSamples);
 try {
 	const gm = await p.gmPage();
 	await sweep(gm);
-	await gm.evaluate(async ({ PLAYER, ASSISTANT }) => {
-		await foundry.documents.User.create([{ name: PLAYER, role: 1 }, { name: ASSISTANT, role: 3 }]);
-	}, { PLAYER, ASSISTANT });
-	p.cleanup(() => gm.evaluate(async (names) => {
-		for (const n of names) await game.users.getName(n)?.delete();
-	}, [PLAYER, ASSISTANT]));
+	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }, { name: ASSISTANT, role: 3 }]);
 	const pl = await p.pageAs(PLAYER);
 
 	const sceneId = await probeScene(p, gm, "view");
@@ -100,11 +67,8 @@ try {
 	const C = await at(gm, 0.5, 0.5);
 
 	await viewScene(pl, sceneId);
-	const reached = await until(pl, (pt) => {
-		const tex = canvas.fogBrush?.maskTexture;
-		return tex && canvas.app.renderer.extract.pixels(tex, new PIXI.Rectangle(pt.x, pt.y, 1, 1))[0] === 0;
-	}, R, { timeout: 20000 });
-	p.check(Boolean(reached), "the reveal reaches the player");
+	const reached = await untilMask(pl, R, CLEAR, { timeout: 20000 });
+	p.check(reached === CLEAR, "the reveal reaches the player");
 	const state = async (page) => ({ mask: await maskAt(page, [R, F]), ...(await fogState(page)) });
 	const before = { gm: await state(gm), player: await state(pl) };
 	p.check(before.gm.mask?.join() === `${CLEAR},${FOG}` && before.player.mask?.join() === `${CLEAR},${FOG}`,
@@ -168,15 +132,14 @@ try {
 	console.log(`  note  Assistant GM: revealed ${s.shown[0]} (layer hidden ${s.bare[0]}), fogged ${s.shown[1]} (layer hidden ${s.bare[1]})`);
 	p.check(close(s.shown[1], dimmedA, 8) && close(s.shown[0], s.bare[0], 3), "on the Assistant GM's screen the fog darkens the map by 25%, and revealed fog not at all", { shown: s.shown, expected: [s.bare[0], dimmedA] });
 	await gm.evaluate(() => canvas.scene.unsetFlag("fog-brush", "assistantColorAlpha"));
-	const back = await until(as, (want) => canvas.ready && Math.abs((canvas.fogBrush.fogColorLayer?.alpha ?? 0) - want) < 0.01, alpha, { timeout: 20000 });
+	const back = await untilFogAlpha(as, alpha);
 	a = await alphas();
 	p.check(Boolean(back), "with no Assistant GM opacity set, an Assistant GM sees the fog at the GM opacity", a);
 
 	// A player's fog opacity, set on this Scene, then taken off again.
 	const plAlpha = () => pl.evaluate(() => canvas.fogBrush.fogColorLayer?.alpha);
 	await gm.evaluate(() => canvas.scene.setFlag("fog-brush", "playerFogAlpha", 40));
-	const seeThrough = await until(pl, () => canvas.ready
-		&& Math.abs((canvas.fogBrush.fogColorLayer?.alpha ?? 0) - 0.4) < 0.01, null, { timeout: 20000 });
+	const seeThrough = await untilFogAlpha(pl, 0.4);
 	p.check(Boolean(seeThrough), "a player sees the fog at the Player Fog Opacity set on the Scene", { player: await plAlpha() });
 	const ps = await shownAndBare(pl, C, [R, F]);
 	const dimmedP = ps.bare[1].map((x) => Math.round(x * 0.6));
@@ -186,8 +149,7 @@ try {
 		"on the player's screen fog at 40% darkens the map by 40%, and revealed fog not at all",
 		{ shown: ps.shown, expected: [ps.bare[0], dimmedP] });
 	await gm.evaluate(() => canvas.scene.unsetFlag("fog-brush", "playerFogAlpha"));
-	const opaque = await until(pl, () => canvas.ready && (canvas.fogBrush.fogColorLayer?.alpha === 1), null,
-		{ timeout: 20000 });
+	const opaque = await untilFogAlpha(pl, 1);
 	p.check(Boolean(opaque), "with none set on the Scene, a player's fog is opaque again", { player: await plAlpha() });
 
 	// A fade time set for the world, then none.

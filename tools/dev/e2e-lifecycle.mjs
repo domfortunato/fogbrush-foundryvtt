@@ -18,7 +18,7 @@
 // - a Scene made with the fog off stays off;
 // - Force Snap puts a box's corners on grid vertices.
 // Every setting the probe changes is put back as it was found.
-import { CLEAR, FOG, PROBE_TAG, at, clickAt, clickTool, fogControl, fogState, maskAt, onProbeScene, probe, probeScene, scaled, screenAt, sweep, until, untilEvents, viewScene, dragThrough } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, maskAt, onProbeScene, probe, probeScene, scaled, screenAt, sweep, until, untilEvents, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Lifecycle Player`;
 const PALETTE = "#fog-brush-palette";
@@ -39,25 +39,12 @@ const redrawn = async (page, fn, arg) => {
 	return Boolean(ok);
 };
 
-/** Click a button in the newest dialog window (DialogV2), by its data-action. */
-const dialogButton = async (page, action) => {
-	const button = page.locator(`.application.dialog button[data-action="${action}"]`).last();
-	await button.waitFor({ state: "visible", timeout: scaled(10000) });
-	await button.click();
-	await page.waitForTimeout(scaled(600));
-};
-
 const dialogCount = (page) => page.evaluate(() => document.querySelectorAll(".application.dialog").length);
 
 try {
 	const gm = await p.gmPage();
 	await sweep(gm);
-	await gm.evaluate(async (name) => {
-		await foundry.documents.User.create({ name, role: 1 });
-	}, PLAYER);
-	p.cleanup(() => gm.evaluate(async (name) => {
-		await game.users.getName(name)?.delete();
-	}, PLAYER));
+	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
 	const pl = await p.pageAs(PLAYER);
 
 	const found = await gm.evaluate(() => ({

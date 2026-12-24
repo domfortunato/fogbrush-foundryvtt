@@ -11,7 +11,7 @@
 // - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
 // The world setting is put back as it was found.
-import { PROBE_TAG, clickTool, fogControl, probe, probeScene, sweep, until, viewScene } from "./lib.mjs";
+import { PROBE_TAG, clickTool, fogControl, probe, probeScene, sweep, until, untilFogAlpha, viewScene } from "./lib.mjs";
 
 const p = probe("dev:config", { watchdogMs: 240000 });
 
@@ -86,7 +86,7 @@ try {
 	p.check(flags && !("gmColorTint" in flags) && !("blurEnable" in flags), "values equal to the world's defaults are not stored on the Scene", flags && Object.keys(flags));
 	const after = await page.evaluate(() => game.settings.get("fog-brush", "config").gmColorAlpha);
 	p.check(after === world.gmColorAlpha, "the world setting is unchanged", after);
-	const alpha = await until(page, () => canvas.ready && Math.abs((canvas.fogBrush.fogColorLayer?.alpha ?? 0) - 0.3) < 0.01 && canvas.fogBrush.fogColorLayer.alpha, null, { timeout: 20000 });
+	const alpha = await untilFogAlpha(page, 0.3);
 	p.check(Math.abs((alpha || 0) - 0.3) < 0.01, "the fog is redrawn at the Scene's 30% GM alpha", alpha);
 	// The window redraws the canvas after its last write, so every update has landed by now.
 	const saves = await updates(page);
@@ -135,7 +135,7 @@ try {
 		return !("gmColorAlpha" in f) && !("playerColorTint" in f) ? f : null;
 	}, null, { timeout: 15000 });
 	p.check(Boolean(cleared), "Reset drops the Scene's GM alpha and player tint", cleared);
-	const back = await until(page, () => canvas.ready && Math.abs((canvas.fogBrush.fogColorLayer?.alpha ?? 0) - 0.6) < 0.01 && canvas.fogBrush.fogColorLayer.alpha, null, { timeout: 20000 });
+	const back = await untilFogAlpha(page, 0.6);
 	p.check(Math.abs((back || 0) - 0.6) < 0.01, "after Reset the fog is drawn at the world's 60% GM alpha again", back);
 	const resets = await updates(page);
 	p.check(resets === 1, "Reset in the Scene's fog window is one Scene update", resets);

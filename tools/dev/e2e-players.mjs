@@ -6,33 +6,16 @@
 //   and no Fog Brush control;
 // - a box and a brush stroke the Gamemaster reveals, and a box hidden again, reach the player's mask
 //   without a reload, and a reload of the player's page shows the same.
-import { CLEAR, FOG, PROBE_TAG, at, dragThrough, fogControl, maskAt, probe, probeScene, reload, scaled, sweep, untilEvents, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, dragThrough, fogControl, maskAt, probe, probeScene, reload, scaled, sweep, untilEvents, untilMask, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const p = probe("dev:players", { watchdogMs: 300000 });
 const playerErrors = [];
 
-/** Poll the player's mask at one canvas point until it reads `want`; returns what it read last. */
-const playerSees = async (pl, point, want) => {
-	let v;
-	const end = Date.now() + scaled(15000);
-	do {
-		v = (await maskAt(pl, [point]))?.[0];
-		if (v === want) return v;
-		await pl.waitForTimeout(250);
-	} while (Date.now() < end);
-	return v;
-};
-
 try {
 	const gm = await p.gmPage();
 	await sweep(gm);
-	await gm.evaluate(async (name) => {
-		await foundry.documents.User.create({ name, role: 1 });
-	}, PLAYER);
-	p.cleanup(() => gm.evaluate(async (name) => {
-		await game.users.getName(name)?.delete();
-	}, PLAYER));
+	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
 	const pl = await p.pageAs(PLAYER, { errorsOut: playerErrors });
 
 	// The Scene is made while the player is connected.
@@ -63,20 +46,20 @@ try {
 	await fogControl(gm, "box");
 	await dragThrough(gm, [await P(0.1, 0.1), await P(0.3, 0.3)]);
 	await untilEvents(gm, 1);
-	p.check(await playerSees(pl, await P(0.2, 0.2), CLEAR) === CLEAR, "a box the Gamemaster reveals reaches the player's mask without a reload");
+	p.check(await untilMask(pl, await P(0.2, 0.2), CLEAR) === CLEAR, "a box the Gamemaster reveals reaches the player's mask without a reload");
 	p.check((await maskAt(pl, [await P(0.5, 0.5)]))?.[0] === FOG, "the rest of the player's Scene stays fogged");
 
 	await fogControl(gm, "brush");
 	await dragThrough(gm, [await P(0.5, 0.6), await P(0.6, 0.6), await P(0.7, 0.6)]);
 	await untilEvents(gm, 2);
-	p.check(await playerSees(pl, await P(0.6, 0.6), CLEAR) === CLEAR, "a brush stroke the Gamemaster reveals reaches the player's mask without a reload");
+	p.check(await untilMask(pl, await P(0.6, 0.6), CLEAR) === CLEAR, "a brush stroke the Gamemaster reveals reaches the player's mask without a reload");
 
 	// Hidden again inside the box, while the player watches.
 	await gm.evaluate(() => canvas.fogBrush.toggleEraser(false));
 	await fogControl(gm, "box");
 	await dragThrough(gm, [await P(0.15, 0.15), await P(0.25, 0.25)]);
 	await untilEvents(gm, 3);
-	p.check(await playerSees(pl, await P(0.2, 0.2), FOG) === FOG, "a box the Gamemaster hides again reaches the player's mask without a reload");
+	p.check(await untilMask(pl, await P(0.2, 0.2), FOG) === FOG, "a box the Gamemaster hides again reaches the player's mask without a reload");
 	await gm.evaluate(() => canvas.fogBrush.toggleEraser(true));
 
 	// The player's reload replays the same.

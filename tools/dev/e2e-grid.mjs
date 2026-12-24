@@ -11,9 +11,6 @@ import { CLEAR, FOG, clickAt, dragThrough, fogControl, lastEventOps, maskAt, pro
 const p = probe("dev:grid", { watchdogMs: 300000 });
 const SIZE = 100;
 
-/** The newest saved event's operations, as saved. */
-const lastOps = lastEventOps;
-
 try {
 	const page = await p.gmPage();
 	await sweep(page);
@@ -43,7 +40,7 @@ try {
 	});
 	await dragThrough(page, sq.centers);
 	let s = await untilEvents(page, 1);
-	const ops = await lastOps(page);
+	const ops = await lastEventOps(page);
 	p.check(s.events === 1 && ops.length === 3 && ops.every((o) => o.shape === 1), "a drag across three square cells saves one event of three BOXes", { events: s.events, ops: ops.map((o) => ({ shape: o.shape, x: o.x, y: o.y, w: o.width })) });
 	const placed = ops.map((o) => `${o.x},${o.y},${o.width}x${o.height}`).sort();
 	const want = sq.corners.map((c) => `${c.x},${c.y},${SIZE}x${SIZE}`).sort();
@@ -69,7 +66,7 @@ try {
 		});
 		await clickAt(page, hex.center);
 		s = await untilEvents(page, 1);
-		const hops = await lastOps(page);
+		const hops = await lastEventOps(page);
 		p.check(s.events === 1 && hops.length === 1 && hops[0]?.shape === 3, `${label}: a click saves one event of one POLYGON`, { events: s.events, ops: hops.map((o) => o.shape) });
 		const verts = [];
 		for (let k = 0; k + 1 < (hops[0]?.vertices?.length ?? 0); k += 2) verts.push({ x: hops[0].vertices[k], y: hops[0].vertices[k + 1] });

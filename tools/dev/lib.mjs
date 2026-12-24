@@ -152,6 +152,19 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 			});
 			return page;
 		},
+		/**
+		 * Users made for this probe by the GM's page, deleted however it ends; returns their ids. Make them before
+		 * opening a page as one: pageAs's logout cleanup is then registered after this delete, so it runs first.
+		 * @param {Page} gm
+		 * @param {{name: string, role: number}[]} users
+		 */
+		async tempUsers(gm, users) {
+			const ids = await gm.evaluate(async (data) => (await foundry.documents.User.create(data)).map((u) => u.id), users);
+			cleanups.push(() => gm.evaluate(async (names) => {
+				for (const n of names) await game.users.getName(n)?.delete();
+			}, users.map((u) => u.name)));
+			return ids;
+		},
 		/** A screenshot into SHOTS, named for the probe; never fails the probe. */
 		async shot(page, name) {
 			try {
@@ -395,6 +408,14 @@ export async function clickTool(page, name) {
 	await page.waitForTimeout(scaled(400));
 }
 
+/** Click a button in the newest dialog window (DialogV2), by its data-action. */
+export async function dialogButton(page, action) {
+	const button = page.locator(`.application.dialog button[data-action="${action}"]`).last();
+	await button.waitFor({ state: "visible", timeout: scaled(10000) });
+	await button.click();
+	await page.waitForTimeout(scaled(600));
+}
+
 /** Pan the view (scale 1) so a canvas point is on screen, and hand back where it is. */
 export async function screenAt(page, point) {
 	await page.evaluate((p) => canvas.pan({ x: p.x, y: p.y, scale: 1 }), point);
@@ -503,6 +524,30 @@ export async function hidePause(page) {
 }
 
 /**
+ * The colours at canvas points, with the view centred on `centre` at scale 1. `hidePause` hides the Game Paused
+ * banner first, for a probe that reads points under it.
+ */
+export async function pixels(page, centre, points, { hidePause: hide = false } = {}) {
+	if (hide) await hidePause(page);
+	await screenAt(page, centre);
+	await page.waitForTimeout(scaled(400));
+	const out = [];
+	for (const pt of points) out.push(await screenPixel(page, pt));
+	return out;
+}
+
+/** The colours at canvas points with Fog Brush's layer shown, then hidden (on this client only). */
+export async function shownAndBare(page, centre, points, options) {
+	const shown = await pixels(page, centre, points, options);
+	await page.evaluate(() => canvas.fogBrush.visible = false);
+	await page.waitForTimeout(scaled(400));
+	const bare = await pixels(page, centre, points, options);
+	await page.evaluate(() => canvas.fogBrush.visible = true);
+	await page.waitForTimeout(scaled(200));
+	return { shown, bare };
+}
+
+/**
  * The first pixel of a PNG, [r, g, b]. The first pixel of the first row has nothing above or to the left, so
  * every PNG row filter leaves it as stored: no unfiltering is needed. 8-bit RGB or RGBA (what Chromium writes).
  */
@@ -531,6 +576,14 @@ export const at = (page, fx, fy) => page.evaluate(({ fx, fy }) => {
 	const r = canvas.dimensions.sceneRect;
 	return { x: Math.round(r.x + (r.width * fx)), y: Math.round(r.y + (r.height * fy)) };
 }, { fx, fy });
+
+/** Reveal a rectangle given as fractions of the Scene, through the module's API; returns the API's result. */
+export const revealFrac = (page, fx, fy, fw, fh) => page.evaluate(async ({ fx, fy, fw, fh }) => {
+	const r = canvas.dimensions.sceneRect;
+	return game.modules.get("fog-brush").api.revealArea({
+		shape: "rectangle", x: r.x + (r.width * fx), y: r.y + (r.height * fy), width: r.width * fw, height: r.height * fh
+	});
+}, { fx, fy, fw, fh });
 
 /**
  * What the layer and the Scene hold: the fog switched on (flag and layer), which history key is in use,
@@ -572,6 +625,18 @@ export const maskAt = (page, points) => page.evaluate((pts) => {
 	});
 }, points);
 
+/** Poll a page's mask at one canvas point until it reads `want` (FOG or CLEAR); returns what it read last. */
+export async function untilMask(page, point, want, { timeout = 15000 } = {}) {
+	const end = Date.now() + scaled(timeout);
+	let v;
+	do {
+		v = (await maskAt(page, [point]))?.[0];
+		if (v === want) return v;
+		await page.waitForTimeout(150);
+	} while (Date.now() < end);
+	return v;
+}
+
 /** Wait until the Scene's saved history has `n` events in force, all saved; returns the state. */
 export async function untilEvents(page, n, { timeout = 15000 } = {}) {
 	await until(page, (n) => {
@@ -580,6 +645,15 @@ export async function untilEvents(page, n, { timeout = 15000 } = {}) {
 	}, n, { timeout });
 	return fogState(page);
 }
+
+/**
+ * Wait until a page's canvas is ready with the fog colour drawn at opacity `want` (to within 0.01); returns that
+ * opacity (true for 0), or false.
+ */
+export const untilFogAlpha = (page, want, { timeout = 20000 } = {}) => until(page, (want) => {
+	const alpha = canvas.fogBrush?.fogColorLayer?.alpha;
+	return canvas.ready && (Math.abs((alpha ?? 0) - want) < 0.01) && (alpha || true);
+}, want, { timeout });
 
 /** The newest event's operations, as saved (none when the history is empty). */
 export const lastEventOps = (page) => page.evaluate(() => canvas.fogBrush.activeHistory().at(-1)?.ops ?? []);
