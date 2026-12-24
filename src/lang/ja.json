@@ -22,7 +22,7 @@
 
 		"blurEnable": "リビールブラーを有効にする",
 		"saveAsDef": "この設定をデフォルトに保存",
-		"sf": "Fog Brush",
+		"controlTitle": "Fog Brush",
 		"onoff": "霧のオン/オフ",
 
 		"brushTool": "ブラシツール",

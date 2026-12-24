@@ -163,14 +163,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fogImageOverlayLayer.alpha = this.getSetting(asPlayer ? "fogImageOverlayPlayerAlpha" : "fogImageOverlayGMAlpha") / 100;
 	}
 
-	async setSetting(name, value) {
-		return await canvas.scene.setFlag("fog-brush", name, value);
-	}
-
-	async setUserSetting(name, value) {
-		return await game.user.setFlag("fog-brush", name, value);
-	}
-
 	/**
 	 * This level's saved history record (see history.js), and where it was read from when that is the
 	 * pre-Levels record.
@@ -263,15 +255,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		}
 	}
 
-	/**
-	 * Resets the mask of the layer
-	 * @param save {Boolean} If true, also resets the layer history
-	 */
-	async resetMask(save = true) {
-		if (!save) {
-			this.setFill();
-			return;
-		}
+	/** Reset this level's fog: its history emptied, the whole Scene fogged again. */
+	async resetMask() {
 		if (this.lock) return;
 		this.lock = true;
 		const context = this._getHistoryContext();
@@ -360,11 +345,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	#fadeBase = null;
 
 	#onFadeTick = () => this.#fadeTick();
-
-	/** True while fog changes are fading in. */
-	get fading() {
-		return this.#fades.length > 0;
-	}
 
 	#maskSizedTexture() {
 		const { width, height } = canvas.dimensions;

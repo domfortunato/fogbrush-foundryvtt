@@ -58,11 +58,11 @@ const revealFrac = (page, fx, fy, fw, fh) => page.evaluate(async ({ fx, fy, fw, 
  * (after the module's own, registered first), then every frame for 2 s. Read back with fadeSamples().
  */
 const armSampler = (page, pt) => page.evaluate((pt) => {
-	globalThis.__sfSamples = null;
+	globalThis.__fbSamples = null;
 	const id = Hooks.on("updateScene", (scene, changed) => {
 		if (!foundry.utils.hasProperty(changed, "flags.fog-brush")) return;
 		Hooks.off("updateScene", id);
-		const samples = globalThis.__sfSamples = [];
+		const samples = globalThis.__fbSamples = [];
 		const t0 = performance.now();
 		const read = () => canvas.app.renderer.extract.pixels(canvas.fogBrush.maskTexture, new PIXI.Rectangle(pt.x, pt.y, 1, 1))[0];
 		samples.push([0, read()]);
@@ -74,7 +74,7 @@ const armSampler = (page, pt) => page.evaluate((pt) => {
 		requestAnimationFrame(tick);
 	});
 }, pt);
-const fadeSamples = (page) => page.evaluate(() => globalThis.__sfSamples);
+const fadeSamples = (page) => page.evaluate(() => globalThis.__fbSamples);
 
 try {
 	const gm = await p.gmPage();

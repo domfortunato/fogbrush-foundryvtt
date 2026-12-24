@@ -1,24 +1,16 @@
 import { BrushControls } from "./BrushControls.js";
 
-const { createFontAwesomeIcon } = foundry.applications.fields;
-
 export default class FogBrushPalette extends BrushControls {
 	static DEFAULT_OPTIONS = {
 		classes: ["placeable-palette", "faded-ui"],
 		id: "fog-brush-palette",
-		initialData: {},
 		position: {
 			scale: .8,
 			width: 250
 		},
-		form: {
-			closeOnSubmit: false,
-			submitOnChange: true
-		},
 		actions: {
 			closePalette: FogBrushPalette.#onClosePalette
-		},
-		preview: false
+		}
 	};
 
 	get title() {
@@ -35,11 +27,6 @@ export default class FogBrushPalette extends BrushControls {
 		canvas.fogBrush.palette = this;
 	}
 
-	async _onRender(context, options) {
-		await super._onRender(context, options);
-		this.#renderInlineHints();
-	}
-
 	async _renderFrame(options) {
 		const frame = await super._renderFrame(options);
 		this.window.close.dataset.action = "closePalette";
@@ -48,17 +35,5 @@ export default class FogBrushPalette extends BrushControls {
 
 	static #onClosePalette() {
 		return ui.controls.activate({ toggles: { togglePalette2: false } });
-	}
-
-	#renderInlineHints() {
-		for ( const hint of this.element.querySelectorAll("p.hint") ) {
-			const group = hint.closest(".form-group");
-			const label = group?.querySelector("label");
-			if ( !label ) continue;
-			label.classList.add("info");
-			label.dataset.tooltipText = hint.textContent;
-			label.insertAdjacentElement("beforeend", createFontAwesomeIcon("circle-info"));
-			hint.hidden = true;
-		}
 	}
 }

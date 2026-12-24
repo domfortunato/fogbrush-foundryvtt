@@ -77,7 +77,7 @@
 
 		"blurEnable": "Enable Blur",
 		"saveAsDef": "Save as Default",
-		"sf": "Fog Brush",
+		"controlTitle": "Fog Brush",
 		"onoff": "Enable/Disable Fog Brush",
 
 		"brushTool": "Brush Tool",

@@ -3,15 +3,6 @@
 // =======================================
 
 /**
- * Converts web colors to base 16
- * @param n {Hex}               Web format color, f.x. #FF0000
- * @return {Hex}                Base 16 format color, f.x. 0xFF0000
- */
-export function webToHex(n) {
-	return n.replace("#", "0x");
-}
-
-/**
  * Converts a base16 color into a web color
  * @param n {Hex}               Base 16 Color, f.x. 0xFF0000
  * @return {Hex}                Web format color, f.x. #FF0000
@@ -42,17 +33,18 @@ export function percentToHex(n) {
 }
 
 /**
- * Converts an object containing coordinate pair arrays into a single array of points for PIXI
- * @param hex {Object}  An object containing a set of [x,y] pairs
+ * Flattens a polygon's points into one array of coordinates for PIXI, closed: the first point repeated at the end
+ * @param points {{x: number, y: number}[]}  The polygon's corners, in order
+ * @return {number[]}                        x0, y0, x1, y1, …, x0, y0
  */
-export function hexObjsToArr(hex) {
+export function closedPolygonPoints(points) {
 	const a = [];
-	hex.forEach((point) => {
+	points.forEach((point) => {
 		a.push(point.x);
 		a.push(point.y);
 	});
 	// Append first point to end of array to complete the shape
-	a.push(hex[0].x);
-	a.push(hex[0].y);
+	a.push(points[0].x);
+	a.push(points[0].y);
 	return a;
 }

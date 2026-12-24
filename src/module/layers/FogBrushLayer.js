@@ -7,7 +7,7 @@ import FogBrushConfig from "../apps/FogBrushConfig.js";
 import FogBrushPalette from "../apps/FogBrushPalette.js";
 import { getRoomVertices } from "../roomGeometry.js";
 import { historySources, onlyHistoryChanged } from "../history.js";
-import { hexObjsToArr, hexToPercent, percentToHex } from "../helpers.js";
+import { closedPolygonPoints, hexToPercent, percentToHex } from "../helpers.js";
 import BrushPreview from "./BrushPreview.js";
 import MaskLayer from "./MaskLayer.js";
 
@@ -35,9 +35,6 @@ export default class FogBrushLayer extends MaskLayer {
 		});
 	}
 
-	// eslint-disable-next-line no-unused-private-class-members
-	static #paletteClass = FogBrushPalette;
-
 	get paletteOpen() {
 		return this.#paletteOpen;
 	}
@@ -46,12 +43,10 @@ export default class FogBrushLayer extends MaskLayer {
 
 	async togglePlaceablePalette(toggle) {
 		await this.palette?.close({ animate: false });
-		const paletteClass = FogBrushPalette;
-		if ( !paletteClass || !("togglePalette2" in ui.controls.tools) ) return;
+		if ( !("togglePalette2" in ui.controls.tools) ) return;
 		this.#setPaletteOpen(toggle !== undefined ? !!toggle : this.#paletteOpen);
 		if ( !this.#paletteOpen ) return;
-		const initialData = ui.controls.tool?.createData ?? {};
-		const palette = new paletteClass({ initialData, position: { top: 180, left: 100 } });
+		const palette = new FogBrushPalette({ position: { top: 180, left: 100 } });
 		await palette.render({ force: true });
 	}
 
@@ -204,7 +199,7 @@ export default class FogBrushLayer extends MaskLayer {
 	static prepareSceneControls() {
 		return {
 			name: "fogBrush",
-			title: "FOGBRUSH.sf",
+			title: "FOGBRUSH.controlTitle",
 			layer: "fogBrush",
 			icon: "fas fa-cloud",
 			// After core's controls (which use 0 to 8): SceneControls sorts by order
@@ -872,7 +867,7 @@ export default class FogBrushLayer extends MaskLayer {
 	}
 
 	_pointerClosePolygon() {
-		const verts = hexObjsToArr(this.polygon);
+		const verts = closedPolygonPoints(this.polygon);
 		// render the new shape to history
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.POLYGON,
@@ -902,7 +897,7 @@ export default class FogBrushLayer extends MaskLayer {
 		}
 		// Draw filled polygon (semi-transparent)
 		this.polygonPreview.beginFill(0xffffff, 0.3);
-		this.polygonPreview.drawPolygon(hexObjsToArr(this.polygon));
+		this.polygonPreview.drawPolygon(closedPolygonPoints(this.polygon));
 		this.polygonPreview.endFill();
 		// Draw edges with zoom-independent width
 		const zoomInverse = 1 / canvas.stage.scale.x;

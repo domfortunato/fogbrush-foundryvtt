@@ -2,8 +2,8 @@
 /**
  * Cut a Fog Brush release: one command, no GitHub UI.
  *
- *     npm run release 1.6.0
- *     npm run release 1.6.0 -- --dry-run     # every check and the notes, nothing written
+ *     npm run release 2.0.0
+ *     npm run release 2.0.0 -- --dry-run     # every check and the notes, nothing written
  *
  * What it does:
  *   1. validates the version (X.Y.Z, no leading "v"; the tag is vX.Y.Z)
@@ -51,7 +51,7 @@ const die = (msg) => {
 };
 
 /** The lines between `## <version>` and the next `## ` heading, trimmed; null when there is no such heading. */
-export function sectionFor(text, version) {
+function sectionFor(text, version) {
 	const lines = String(text).split(/\r?\n/);
 	const start = lines.findIndex((l) => {
 		const m = /^## (\d+\.\d+\.\d+)(?:\s.*)?$/.exec(l);
@@ -73,7 +73,7 @@ const args = process.argv.slice(2);
 // npm_config_dry_run instead; both spellings must stay dry.
 const dryRun = args.includes("--dry-run") || process.env.npm_config_dry_run === "true";
 const version = args.find((a) => !a.startsWith("--"));
-if (!version) die("Usage: npm run release <version> [-- --dry-run]   e.g. npm run release 1.6.0");
+if (!version) die("Usage: npm run release <version> [-- --dry-run]   e.g. npm run release 2.0.0");
 if (!/^\d+\.\d+\.\d+$/.test(version)) die(`Version must be X.Y.Z (digits only, no leading "v"). Got: ${version}`);
 const tag = `v${version}`;
 

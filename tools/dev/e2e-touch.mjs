@@ -26,8 +26,8 @@ try {
 	await probeScene(p, gm, "touch");
 	const P = (fx, fy) => at(gm, fx, fy);
 	await gm.evaluate(() => {
-		globalThis.__sfDown = [];
-		canvas.app.view.addEventListener("pointerdown", (ev) => globalThis.__sfDown.push(ev.pointerType));
+		globalThis.__fbDown = [];
+		canvas.app.view.addEventListener("pointerdown", (ev) => globalThis.__fbDown.push(ev.pointerType));
 	});
 
 	// The brush: a tap first, while core's mousePosition has never followed a touch.
@@ -35,7 +35,7 @@ try {
 	const tap = await P(0.25, 0.25);
 	await tapAt(gm, tap);
 	let s = await untilEvents(gm, 1);
-	const kinds = await gm.evaluate(() => globalThis.__sfDown);
+	const kinds = await gm.evaluate(() => globalThis.__fbDown);
 	p.check(kinds.length > 0 && kinds.every((k) => k === "touch"), "the tap reached the canvas as a touch pointer event", kinds);
 	p.check(s.events === 1, "a tap with the brush is saved as one event", s);
 	p.check((await maskAt(gm, [tap]))?.[0] === CLEAR, "a tap with the brush reveals where the finger tapped");
@@ -66,7 +66,7 @@ try {
 	for (const point of [...v, v[0]]) await tapAt(gm, point);
 	s = await untilEvents(gm, 4);
 	const poly = await lastOp(gm);
-	// The saved polygon repeats its first vertex at the end, closing the shape (helpers.js hexObjsToArr).
+	// The saved polygon repeats its first vertex at the end, closing the shape (helpers.js closedPolygonPoints).
 	const verts = poly?.vertices ?? [];
 	const matches = verts.length === 10 && [...v, v[0]].every((pt, i) => near(verts[2 * i], pt.x) && near(verts[(2 * i) + 1], pt.y));
 	p.check(s.events === 4 && poly?.shape === 3 && matches, "polygon vertices tapped in turn are the polygon's vertices", { events: s.events, shape: poly?.shape, verts, tapped: v });

@@ -1,7 +1,4 @@
 {
-	"I18N.LANGUAGE": "Español",
-	"I18N.MAINTAINERS": "@Viriato139ac#0342",
-
 	"FOGBRUSH": {
 		"BrushControls": {
 			"label": "Brush Controls",
@@ -26,7 +23,7 @@
 
 		"blurEnable": "Habilitar Revelar desenfoque",
 		"saveAsDef": "Guardar como por defecto los ajustes actuales",
-		"sf": "Fog Brush",
+		"controlTitle": "Fog Brush",
 		"onoff": "Habilitar/deshabilitar Fog Brush",
 
 		"brushTool": "Herramienta pincel",

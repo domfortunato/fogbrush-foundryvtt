@@ -26,7 +26,6 @@ module.exports = defineConfig([{ ignores: ["dist/**"] }, {
 
 		globals: {
 			...globals.browser,
-			...globals.jquery,
 			PIXI: false,
 			ClockwiseSweepPolygon: false,
 			Color: false,
@@ -38,7 +37,6 @@ module.exports = defineConfig([{ ignores: ["dist/**"] }, {
 	},
 
 	extends: compat.extends("eslint:recommended", "@typhonjs-fvtt/eslint-config-foundry.js/0.8.0"),
-	plugins: {},
 
 	rules: {
 		"array-bracket-spacing": ["warn", "never"],
@@ -262,19 +260,10 @@ module.exports = defineConfig([{ ignores: ["dist/**"] }, {
 
 		"spaced-comment": "warn",
 	},
-
-	ignores: ["gulpfile.js", ".eslintrc.js", ".prettierrc.js", "dist", "jsconfig.json"],
 }, {
-	files: ["./*.js", "./*.cjs", "./*.mjs", "tests/**/*.mjs"],
-
-	languageOptions: {
-		globals: {
-			...globals.node,
-		},
-	},
-}, {
-	// The browser probes run in Node and drive pages, whose functions (page.evaluate) run in the browser.
-	files: ["tools/**/*.mjs"],
+	// Build config, tests and tools run in Node. The browser probes in tools/ also drive pages, whose
+	// functions (page.evaluate) run in the browser, so they keep the browser globals too.
+	files: ["./*.js", "./*.cjs", "./*.mjs", "tests/**/*.mjs", "tools/**/*.mjs"],
 
 	languageOptions: {
 		globals: {

@@ -5,8 +5,7 @@
 //   Foundry's grid places it, and reveals those cells and no neighbour.
 // - On a pointy hex grid (type 2) and a flat hex grid (type 4) a click saves one POLYGON whose corners
 //   are Foundry's own corners for the clicked hex (canvas.grid.getVertices), and reveals that hex up to
-//   near its corners and not the hexes beside it. The module computes hexes with its own library
-//   (libs/hexagons.js), so this is where the two can disagree.
+//   near its corners and not the hexes beside it.
 import { CLEAR, FOG, clickAt, dragThrough, fogControl, lastEventOps, maskAt, probe, probeScene, sweep, untilEvents } from "./lib.mjs";
 
 const p = probe("dev:grid", { watchdogMs: 300000 });

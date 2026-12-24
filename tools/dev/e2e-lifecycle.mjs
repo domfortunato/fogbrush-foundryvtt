@@ -27,14 +27,14 @@ const p = probe("dev:lifecycle", { watchdogMs: 480000 });
 /** Wait for the canvas to draw again after `fn` runs in the page: its canvasReady count goes up by one. */
 const redrawn = async (page, fn, arg) => {
 	await page.evaluate(() => {
-		if (window.__sfReady === undefined) {
-			window.__sfReady = 0;
-			Hooks.on("canvasReady", () => window.__sfReady++);
+		if (window.__fbReady === undefined) {
+			window.__fbReady = 0;
+			Hooks.on("canvasReady", () => window.__fbReady++);
 		}
 	});
-	const before = await page.evaluate(() => window.__sfReady);
+	const before = await page.evaluate(() => window.__fbReady);
 	await page.evaluate(fn, arg);
-	const ok = await until(page, (n) => window.__sfReady > n && canvas.ready, before, { timeout: 30000 });
+	const ok = await until(page, (n) => window.__fbReady > n && canvas.ready, before, { timeout: 30000 });
 	await page.waitForTimeout(scaled(500));
 	return Boolean(ok);
 };
@@ -120,30 +120,30 @@ try {
 
 	// A canvas draw destroys the old mask texture.
 	await gm.evaluate(() => {
-		window.__sfOldBase = canvas.fogBrush.maskTexture.baseTexture;
+		window.__fbOldBase = canvas.fogBrush.maskTexture.baseTexture;
 	});
 	p.check(await redrawn(gm, () => canvas.draw()), "the canvas draws again");
 	const tex = await gm.evaluate(() => ({
-		oldDestroyed: window.__sfOldBase?.destroyed === true,
-		replaced: canvas.fogBrush.maskTexture?.baseTexture !== window.__sfOldBase
+		oldDestroyed: window.__fbOldBase?.destroyed === true,
+		replaced: canvas.fogBrush.maskTexture?.baseTexture !== window.__fbOldBase
 	}));
 	p.check(tex.oldDestroyed && tex.replaced, "a canvas draw destroys the old mask texture and makes a new one", tex);
 
 	// A player redraws for a Scene setting, not for another level's history.
 	await pl.evaluate(() => {
-		window.__sfDraws = 0;
-		Hooks.on("canvasReady", () => window.__sfDraws++);
+		window.__fbDraws = 0;
+		Hooks.on("canvasReady", () => window.__fbDraws++);
 	});
 	await gm.evaluate(async (id) => {
 		await game.scenes.get(id).update({ flags: { "fog-brush": { levelHistory: { zzzzzzzzzzzzzzzz: { events: [], pointer: 0 } } } } });
 	}, sceneId);
 	await pl.waitForTimeout(scaled(2500));
-	let draws = await pl.evaluate(() => window.__sfDraws);
+	let draws = await pl.evaluate(() => window.__fbDraws);
 	p.check(draws === 0, "a player's canvas does not redraw when another level's fog history is written", draws);
 	await gm.evaluate(async (id) => {
 		await game.scenes.get(id).setFlag("fog-brush", "gmColorAlpha", 50);
 	}, sceneId);
-	draws = await until(pl, () => window.__sfDraws, null, { timeout: 15000 });
+	draws = await until(pl, () => window.__fbDraws, null, { timeout: 15000 });
 	p.check(draws === 1, "a player's canvas redraws once for a change to the Scene's fog settings", draws);
 
 	// A brush stroke released over the scene controls.
@@ -249,11 +249,11 @@ try {
 	// A small texture limit.
 	p.cleanup(() => gm.evaluate(() => {
 		const Mask = Object.getPrototypeOf(canvas.fogBrush.constructor);
-		if (window.__sfMaxTexture) Mask.maxTextureSize = window.__sfMaxTexture;
+		if (window.__fbMaxTexture) Mask.maxTextureSize = window.__fbMaxTexture;
 	}));
 	await redrawn(gm, () => {
 		const Mask = Object.getPrototypeOf(canvas.fogBrush.constructor);
-		window.__sfMaxTexture ??= Mask.maxTextureSize;
+		window.__fbMaxTexture ??= Mask.maxTextureSize;
 		Mask.maxTextureSize = () => 1024;
 		return canvas.draw();
 	});
@@ -265,7 +265,7 @@ try {
 	let m = await maskAt(gm, [{ x: 1650, y: 350 }, { x: 1650, y: 1300 }]);
 	p.check(m?.[0] === CLEAR && m?.[1] === FOG, "and still reveals where asked and fogs elsewhere", m);
 	await redrawn(gm, () => {
-		Object.getPrototypeOf(canvas.fogBrush.constructor).maxTextureSize = window.__sfMaxTexture;
+		Object.getPrototypeOf(canvas.fogBrush.constructor).maxTextureSize = window.__fbMaxTexture;
 		return canvas.draw();
 	});
 
