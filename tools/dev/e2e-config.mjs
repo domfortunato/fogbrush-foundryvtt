@@ -7,6 +7,7 @@
 //   (with no overlay image chosen, a blank path the setting once refused);
 // - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again;
 // - Save and Reset are one Scene update each: every update redraws the canvas on each other client.
+// - the window has no Mask Sorting Order (retired), and saving a Scene that still carries it clears it.
 // - the Assistant GM opacity is a blank number field (the GM opacity), saved as a flag and blanked again.
 // - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
@@ -49,6 +50,8 @@ try {
 	const page = await p.gmPage();
 	await sweep(page);
 	const sceneId = await probeScene(p, page, "config");
+	// As a Scene saved while Mask Sorting Order existed carries it
+	await page.evaluate(() => canvas.scene.setFlag("fog-brush", "fogImageOverlayZIndex", 4000));
 	await fogControl(page);
 	const world = await page.evaluate(() => {
 		const c = game.settings.get("fog-brush", "config");
@@ -64,8 +67,10 @@ try {
 		const el = document.querySelector(sel);
 		const app = foundry.applications.instances.get(sel.slice(1));
 		const labelled = [...el.querySelectorAll("label[for]")].filter((l) => el.querySelector(`[id="${l.htmlFor}"]`)).length;
-		return { title: app?.title ?? null, scene: canvas.scene.name, inputs: el.querySelectorAll("input[id], select[id]").length, labelled };
+		const order = Boolean(el.querySelector("[name$=\".fogImageOverlayZIndex\"]"));
+		return { title: app?.title ?? null, scene: canvas.scene.name, inputs: el.querySelectorAll("input[id], select[id]").length, labelled, order };
 	}, SCENE);
+	p.check(win.order === false, "the window has no Mask Sorting Order: the Fog Picture is always on top", win);
 	p.check(win.title?.endsWith(win.scene), "the Scene's fog window is its own, its title naming the Scene", win);
 	p.check(win.inputs > 0 && win.labelled > 0, "the window's labels belong to its fields (its fields have ids)", win);
 	await clickTool(page, "sceneConfig");
@@ -84,6 +89,7 @@ try {
 	}, null, { timeout: 15000 });
 	p.check(flags?.gmColorAlpha === 30 && String(flags?.playerColorTint).toLowerCase() === "#336699", "saving stores the GM alpha and player tint as this Scene's flags", flags);
 	p.check(flags && !("gmColorTint" in flags) && !("blurEnable" in flags), "values equal to the world's defaults are not stored on the Scene", flags && Object.keys(flags));
+	p.check(flags && !("fogImageOverlayZIndex" in flags), "saving clears the Scene's retired Mask Sorting Order", flags && Object.keys(flags));
 	const after = await page.evaluate(() => game.settings.get("fog-brush", "config").gmColorAlpha);
 	p.check(after === world.gmColorAlpha, "the world setting is unchanged", after);
 	const alpha = await untilFogAlpha(page, 0.3);

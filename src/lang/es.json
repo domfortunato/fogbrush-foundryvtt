@@ -16,10 +16,8 @@
 
 		"fogImageOverlaySettings": "Imagen de superposición de niebla",
 		"fogImageOverlay": "Imagen",
-		"fogImageOverlayNotes": "La imagen seleccionada se mostrará arriba/abajo del color del tinte. Esta imagen debe tener la misma altura y anchura que la imagen de fondo de la escena.",
 		"fogImageOverlayGMAlpha": "Opacidad de imagen GM",
 		"fogImageOverlayPlayerAlpha": "Opacidad de la imagen del jugador",
-		"fogImageOverlayZIndex": "Orden de clasificación de máscaras",
 
 		"blurEnable": "Habilitar Revelar desenfoque",
 		"saveAsDef": "Guardar como por defecto los ajustes actuales",

@@ -37,14 +37,8 @@
     "playerColorTint": "Colore",
     "fogImageOverlaySettings": "Immagine sovrapposta alla nebbia",
     "fogImageOverlay": "Immagine",
-    "fogImageOverlayNotes": "L'immagine selezionata viene visualizzata sopra o sotto la tinta colore. Deve avere le stesse dimensioni dell'immagine di sfondo della scena.",
     "fogImageOverlayGMAlpha": "Opacità immagine GM",
     "fogImageOverlayPlayerAlpha": "Opacità immagine giocatori",
-    "fogImageOverlayZIndex": "Ordine di sovrapposizione",
-    "fogImageOverlayZIndexOptions": {
-      "4000": "Tinta colore sopra l'immagine sovrapposta",
-      "6000": "Immagine sovrapposta sopra la tinta colore"
-    },
     "blurEnable": "Abilita sfumatura dei bordi",
     "saveAsDef": "Salva come predefinito",
     "controlTitle": "Nebbia di guerra",

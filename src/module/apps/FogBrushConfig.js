@@ -1,5 +1,11 @@
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
+/**
+ * Scene settings that no longer exist; a Scene's Save or Reset removes them.
+ * fogImageOverlayZIndex (Mask Sorting Order): the Fog Picture is always on top now.
+ */
+const RETIRED_KEYS = ["fogImageOverlayZIndex"];
+
 export default class FogBrushConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 	/**
 	 * @param {Scene} [scene]   The Scene whose fog settings to edit; none for the world's defaults
@@ -101,7 +107,6 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			fogImageOverlayFilePath: get("fogImageOverlayFilePath"),
 			fogImageOverlayGMAlpha: Math.round(get("fogImageOverlayGMAlpha")),
 			fogImageOverlayPlayerAlpha: Math.round(get("fogImageOverlayPlayerAlpha")),
-			fogImageOverlayZIndex: get("fogImageOverlayZIndex"),
 			buttons: [
 				{
 					type: "submit",
@@ -141,6 +146,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				if (!isEqualToDefault) flags[key] = val;
 				else if (key in saved) flags[key] = _del;
 			}
+			for (const key of RETIRED_KEYS) if (key in saved) flags[key] = _del;
 			if (foundry.utils.isEmpty(flags)) return;
 			await this.scene.update({ flags: { "fog-brush": flags } });
 			// Every other client draws the canvas again on the update; this one does it here, if it shows the Scene
@@ -156,7 +162,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			// One update dropping every key this Scene overrides (never its fog state or history).
 			const saved = this.scene.flags["fog-brush"] ?? {};
 			const flags = {};
-			for (const key of Object.keys(game.settings.get("fog-brush", "config"))) {
+			for (const key of [...Object.keys(game.settings.get("fog-brush", "config")), ...RETIRED_KEYS]) {
 				if (key in saved) flags[key] = _del;
 			}
 			if (!foundry.utils.isEmpty(flags)) {

@@ -15,10 +15,8 @@
 
 		"fogImageOverlaySettings": "フォグ オーバーレイ イメージ",
 		"fogImageOverlay": "画像",
-		"fogImageOverlayNotes": "選択した画像は、色合いの上/下に表示されます。 この画像は、シーンの背景画像と同じ高さと幅である必要があります。",
 		"fogImageOverlayGMAlpha": "GM 画像の不透明度",
 		"fogImageOverlayPlayerAlpha": "プレーヤー画像の不透明度",
-		"fogImageOverlayZIndex": "マスクのソート順",
 
 		"blurEnable": "リビールブラーを有効にする",
 		"saveAsDef": "この設定をデフォルトに保存",

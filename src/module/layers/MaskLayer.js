@@ -20,6 +20,12 @@ const BLURRED_MAP_REACH = 0.1;
 const BLURRED_MAP_BLUR = 16;
 const BLURRED_MAP_SIDE = 2048;
 
+/**
+ * The Fog Picture's place in the layer, over the blurred map (4900) and the fog colour (5000), under the
+ * fog over a player's padding (7000).
+ */
+const FOG_PICTURE_Z = 6000;
+
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
 		super();
@@ -560,16 +566,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// Render entire history stack
 		this.renderHistory({ full: true });
 
-		// apply image overlay to fog layer after we renderStack to prevent revealing the map
-		const fogImageOverlayFilePath = this.getSetting("fogImageOverlayFilePath");
-		const texture = fogImageOverlayFilePath ? foundry.canvas.getTexture(fogImageOverlayFilePath) : null;
+		// The Fog Picture, stretched over the map: on top of the colour and the blurred map, so a see-through picture
+		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
+		const picturePath = this.getSetting("fogImageOverlayFilePath");
+		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = new PIXI.Sprite(texture);
 		const { x, y, width, height } = canvas.dimensions.sceneRect;
 		this.fogImageOverlayLayer.position.set(x, y);
 		this.fogImageOverlayLayer.width = width;
 		this.fogImageOverlayLayer.height = height;
 		this.fogImageOverlayLayer.mask = this.maskSprite;
-		this.fogImageOverlayLayer.zIndex = this.getSetting("fogImageOverlayZIndex");
+		this.fogImageOverlayLayer.zIndex = FOG_PICTURE_Z;
+		if (this.getSetting("blurEnable")) this.fogImageOverlayLayer.filters = [this.blur];
 		this.showFogAs();
 
 		if (this.blurredMap) this.addChild(this.blurredMap);

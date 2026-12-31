@@ -18,7 +18,14 @@ Fog Brush's first release.
   default). The map is drawn at the GM's or the player's fog opacity. A Level with no background
   image keeps the flat colour. Tiles, drawings and tokens are never part of it.
 - **Player View** on the Fog Brush toolbar: while it is on, the GM sees the fog as players do (their
-  fog opacity, colour, overlay image and Blurred Map) on every layer and through canvas redraws, until
+  fog opacity, colour, Fog Picture and Blurred Map) on every layer and through canvas redraws, until
   it is switched off. Nothing is saved: a reload switches it off. Only the fog's look changes; what
   Foundry lets the GM see is the GM's as before. With Preview Player Vision, letting a token go keeps
   the player's look while Player View is on.
+
+### Changed
+- **Fog Picture**, the overlay image renamed, is always drawn on top: over the fog colour and the
+  Blurred Map, so a see-through picture lets them show through. Enable Blur softens its edges as it
+  does the colour's. The Mask Sorting Order setting is gone: a Scene that drew the colour over its
+  picture, which at the default opacity hid the picture from players, now shows the picture. Saved
+  pictures and their opacities carry over; a Scene's Save or Reset clears its old order setting.

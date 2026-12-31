@@ -65,18 +65,7 @@ export function registerSettings() {
 				hint: "FOGBRUSH.fogImageOverlayNotes",
 			}),
 			fogImageOverlayGMAlpha: percent(60, { label: "FOGBRUSH.fogImageOverlayGMAlpha" }),
-			fogImageOverlayPlayerAlpha: percent(60, { label: "FOGBRUSH.fogImageOverlayPlayerAlpha" }),
-			fogImageOverlayZIndex: new NumberField({
-				required: true,
-				nullable: false,
-				initial: 6000,
-				integer: true,
-				choices: {
-					4000: "FOGBRUSH.fogImageOverlayZIndexOptions.4000",
-					6000: "FOGBRUSH.fogImageOverlayZIndexOptions.6000",
-				},
-				label: "FOGBRUSH.fogImageOverlayZIndex"
-			})
+			fogImageOverlayPlayerAlpha: percent(60, { label: "FOGBRUSH.fogImageOverlayPlayerAlpha" })
 		}),
 		onChange: (v) => {
 			const layer = canvas.fogBrush;

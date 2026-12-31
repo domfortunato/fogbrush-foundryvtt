@@ -64,16 +64,11 @@
 		"blurredMapDim": "Darken",
 		"blurredMapDimHint": "How much of the fog colour is laid over the blurred map, 0 to 100, so fog stands apart from what is revealed. At 0 the blurred map shows as it is; at 100 the colour hides it. The blurred map itself is drawn at the GM's or the player's fog opacity.",
 
-		"fogImageOverlaySettings": "Overlay Image",
-		"fogImageOverlay": "Image",
-		"fogImageOverlayNotes": "Selected image will display above/below the tint color. This image should be the same height and width of the scene background image.",
-		"fogImageOverlayGMAlpha": "GM Image Opacity",
-		"fogImageOverlayPlayerAlpha": "Player Image Opacity",
-		"fogImageOverlayZIndex": "Mask Sorting Order",
-		"fogImageOverlayZIndexOptions": {
-			"4000": "Color Tint Above Overlay Image",
-			"6000": "Overlay Image Above Color Tint"
-		},
+		"fogImageOverlaySettings": "Fog Picture",
+		"fogImageOverlay": "Picture",
+		"fogImageOverlayNotes": "Shown wherever there is fog, over the fog colour and the Blurred Map, stretched to the map's size. A see-through picture (a lower opacity, or transparent areas in a PNG or WebP) lets them show through.",
+		"fogImageOverlayGMAlpha": "GM Picture Opacity",
+		"fogImageOverlayPlayerAlpha": "Player Picture Opacity",
 
 		"blurEnable": "Enable Blur",
 		"saveAsDef": "Save as Default",

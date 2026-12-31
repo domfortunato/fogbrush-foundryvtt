@@ -10,11 +10,15 @@
 // - each redraw frees the last blurred copy's texture;
 // - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
 //   their own again on releasing it;
+// - the Fog Picture (core's parchment) is drawn over the fog colour and the blurred map, cut by the same mask,
+//   softened by Enable Blur, also on a Scene saved with the retired Mask Sorting Order set to the colour over it;
+//   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each;
 // - a Level with no background image falls back to the flat colour.
 import { CLEAR, FOG, PROBE_TAG, at, maskAt, pixels, probe, probeScene, revealFrac, shownAndBare, sweep, until, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const IMAGE = "ui/backgrounds/setup.webp";
+const PICTURE = "ui/parchment.jpg";
 const p = probe("dev:map", { watchdogMs: 360000 });
 
 /** How much neighbouring pixels along a strip differ, per channel on average: the detail in it. */
@@ -175,6 +179,46 @@ try {
 	p.check(near(preview.map?.alpha, 1) && near(preview.color, 0.4),
 		"Preview Player Vision: controlling a player's token, the GM sees the fog at a player's opacities", preview);
 	p.check(near(own.map?.alpha, 0.6) && near(own.color, 0.24), "and at their own again on releasing it", own);
+
+	// The Fog Picture over the blurred map at Darken 40: at 100% for players, then 50%. The retired Mask Sorting
+	// Order, set to the colour over the picture, as a Scene saved while it existed carries it, changes nothing.
+	const strip = strips[1];
+	const base = await pixels(pl, C, strip, { hidePause: true });
+	await setFlags(gm, {
+		fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100, fogImageOverlayZIndex: 4000
+	});
+	const pictured = (page, alpha) => until(page, ({ alpha }) => {
+		const s = canvas.fogBrush?.fogImageOverlayLayer;
+		return canvas.ready && Boolean(s?.texture?.valid) && Boolean(s.texture.baseTexture?.resource?.src?.includes("parchment"))
+			&& (Math.abs(s.alpha - alpha) < 0.01);
+	}, { alpha }, { timeout: 30000 });
+	const drawn = { player: Boolean(await pictured(pl, 1)), gm: Boolean(await pictured(gm, 0.6)) };
+	p.check(drawn.player && drawn.gm, `the Fog Picture (${PICTURE}) is drawn, at a player's 100% and the GM's 60%`, drawn);
+	const picture = (page) => page.evaluate(() => {
+		const L = canvas.fogBrush;
+		const s = L.fogImageOverlayLayer;
+		return {
+			over: (s.zIndex > L.fogColorLayer.zIndex) && (s.zIndex > (L.blurredMap?.zIndex ?? -Infinity)),
+			masked: s.mask === L.maskSprite, blurred: Boolean(s.filters?.includes(L.blur)), blurEnable: L.getSetting("blurEnable")
+		};
+	});
+	const pic = { gm: await picture(gm), player: await picture(pl) };
+	p.check(pic.gm.over && pic.player.over && pic.gm.masked && pic.player.masked,
+		"it sits over the fog colour and the blurred map, cut by the same mask, whatever the retired order says", pic);
+	p.check((pic.player.blurred === pic.player.blurEnable) && (pic.gm.blurred === pic.gm.blurEnable),
+		"Enable Blur softens it as it does the colour", pic);
+	const full = await pixels(pl, C, strip, { hidePause: true });
+	await setFlags(gm, { fogImageOverlayPlayerAlpha: 50 });
+	p.check(Boolean(await pictured(pl, 0.5)), "at 50% for players, the player's picture is drawn at 0.5");
+	const mix = await pixels(pl, C, strip, { hidePause: true });
+	const differs = full.some((px, i) => px.some((c, k) => Math.abs(c - base[i][k]) > 20));
+	const halfway = mix.every((px, i) => px.every((c, k) => Math.abs(c - ((full[i][k] + base[i][k]) / 2)) <= 6));
+	console.log(`  note  player, under fog: no picture ${base[0].join()}, picture at 100% ${full[0].join()}, at 50% ${mix[0].join()}`);
+	p.check(differs, "under fog, the player sees the picture at 100% instead of the blurred map", { base: base.slice(0, 3), full: full.slice(0, 3) });
+	p.check(halfway, "and at 50%, half the picture and half the blurred map under it", { base: base.slice(0, 3), full: full.slice(0, 3), mix: mix.slice(0, 3) });
+	await setFlags(gm, {
+		fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null, fogImageOverlayZIndex: null
+	});
 
 	// No background image: the flat colour
 	await gm.evaluate(() => canvas.level.update({ "background.src": null }));
