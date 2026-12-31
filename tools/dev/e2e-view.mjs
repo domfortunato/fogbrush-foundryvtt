@@ -8,9 +8,11 @@
 //   opacity, which also shows the reading can tell fog from no fog;
 // - an Assistant GM sees the fog at the Assistant GM opacity when one is set, else at the GM opacity;
 // - a player sees the fog at the Player Fog Opacity set on the Scene, and opaque again without one;
+// - the toolbar's Player View shows the Gamemaster the fog as a player sees it, through a canvas draw,
+//   until it is switched off;
 // - with a fade time set, a change the Gamemaster makes fades in on the player's screen, while the
 //   Gamemaster sees it at once; with none, it shows at once.
-import { CLEAR, FOG, PROBE_TAG, at, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac, scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac, scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const ASSISTANT = `${PROBE_TAG} Assistant`;
@@ -151,6 +153,33 @@ try {
 	await gm.evaluate(() => canvas.scene.unsetFlag("fog-brush", "playerFogAlpha"));
 	const opaque = await untilFogAlpha(pl, 1);
 	p.check(Boolean(opaque), "with none set on the Scene, a player's fog is opaque again", { player: await plAlpha() });
+
+	// Player View, the toolbar's toggle: the Gamemaster sees the fog as a player does until it is switched off.
+	const gmView = () => gm.evaluate(() => ({
+		alpha: canvas.fogBrush.fogColorLayer?.alpha, on: canvas.fogBrush.playerView,
+		pressed: document.querySelector('#scene-controls [data-tool="playerView"]')?.getAttribute("aria-pressed") ?? null
+	}));
+	await fogControl(gm);
+	await clickTool(gm, "playerView");
+	const asPlayer = await untilFogAlpha(gm, 1);
+	const pv = await shownAndBare(gm, C, [R, F]);
+	console.log(`  note  Gamemaster in Player View: revealed ${pv.shown[0]} (layer hidden ${pv.bare[0]}), fogged ${pv.shown[1]}`);
+	let view = await gmView();
+	p.check(Boolean(asPlayer) && view.on === true && view.pressed === "true",
+		"the Player View button shows the Gamemaster the fog at a player's opacity, and stays pressed", view);
+	p.check(close(pv.shown[1], [0, 0, 0], 12) && close(pv.shown[0], pv.bare[0], 3),
+		"in Player View the Gamemaster's screen shows the fog colour (black) where a player's does, and the map where it is revealed", pv.shown);
+	await gm.evaluate(async () => {
+		await canvas.draw();
+	});
+	const kept = await untilFogAlpha(gm, 1);
+	p.check(Boolean(kept), "Player View lasts through a canvas draw", await gmView());
+	await fogControl(gm);
+	await clickTool(gm, "playerView");
+	const gmAgain = await untilFogAlpha(gm, alpha);
+	view = await gmView();
+	p.check(Boolean(gmAgain) && view.on === false && view.pressed === "false",
+		"switching Player View off shows the Gamemaster the fog at the GM opacity again", view);
 
 	// A fade time set for the world, then none.
 	const prevFade = await gm.evaluate(() => game.settings.get("fog-brush", "fadeDuration"));

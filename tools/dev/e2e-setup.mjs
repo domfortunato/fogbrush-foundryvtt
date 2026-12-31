@@ -77,7 +77,7 @@ try {
 		return { has: Boolean(ctl), visible: ctl?.visible, tools: Object.keys(ctl?.tools ?? {}) };
 	});
 	p.check(c.has && c.visible !== false, "the Fog Brush scene control is there for the Gamemaster", c);
-	const wantTools = ["fogBrushToggle", "brush", "room", "polygon", "box", "ellipse", "eraser", "togglePalette2", "sceneConfig", "reset"];
+	const wantTools = ["fogBrushToggle", "brush", "room", "polygon", "box", "ellipse", "eraser", "togglePalette2", "playerView", "sceneConfig", "reset"];
 	p.check(wantTools.every((t) => c.tools.includes(t)), "the control has its tools", c.tools);
 	await fogControl(page);
 	const after = await page.evaluate(() => ({ tool: canvas.fogBrush.activeTool, opacity: canvas.fogBrush.brushOpacity, size: canvas.fogBrush.brushSize }));

@@ -157,9 +157,11 @@ export function registerSettings() {
 
 /**
  * Preview Player Vision: a GM controlling a player's token sees the fog as players do, while the world setting is on.
+ * Letting the token go keeps the player's look while the toolbar's Player View is on.
  * Hooked once at load; the setting is read each time, so switching it needs no hook added or removed.
  */
 export function controlToken(token, active) {
 	if (!game.user.isGM || !game.settings.get("fog-brush", "previewPlayerVision")) return;
-	if (canvas.fogBrush?.visible) canvas.fogBrush.showFogAs(active && !!token.actor?.hasPlayerOwner);
+	const layer = canvas.fogBrush;
+	if (layer?.visible) layer.showFogAs((active && !!token.actor?.hasPlayerOwner) || layer.playerView);
 }

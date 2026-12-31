@@ -17,3 +17,8 @@ Fog Brush's first release.
   sets how far it smears (50 by default); Darken, how much of the fog colour lies over it (40 by
   default). The map is drawn at the GM's or the player's fog opacity. A Level with no background
   image keeps the flat colour. Tiles, drawings and tokens are never part of it.
+- **Player View** on the Fog Brush toolbar: while it is on, the GM sees the fog as players do (their
+  fog opacity, colour, overlay image and Blurred Map) on every layer and through canvas redraws, until
+  it is switched off. Nothing is saved: a reload switches it off. Only the fog's look changes; what
+  Foundry lets the GM see is the GM's as before. With Preview Player Vision, letting a token go keeps
+  the player's look while Player View is on.

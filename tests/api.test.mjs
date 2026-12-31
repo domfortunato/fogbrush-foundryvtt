@@ -7,7 +7,10 @@ let sweeps;
 let makePolygon;
 globalThis.PIXI = { Graphics: class {}, Sprite: class {} };
 globalThis.Hooks = { on() {} };
-globalThis.CONST = { EDGE_SENSE_TYPES: { NONE: 0 }, EDGE_DIRECTION_MODES: { BOTH: 0, NORMAL: 1 } };
+globalThis.CONST = {
+	EDGE_SENSE_TYPES: { NONE: 0 }, EDGE_DIRECTION_MODES: { BOTH: 0, NORMAL: 1 },
+	USER_ROLES: { PLAYER: 1, TRUSTED: 2, ASSISTANT: 3, GAMEMASTER: 4 }
+};
 // Foundry's ForcedDeletion operator: the Scene stub below deletes a key given it
 globalThis._del = Object.freeze({ forcedDeletion: true });
 let ids = 0;
@@ -48,6 +51,7 @@ const { historyBatches, onlyHistoryChanged } = await import("../src/module/histo
 const { default: FogBrushLayer } = await import("../src/module/layers/FogBrushLayer.js");
 const { getDoorOrigins } = await import("../src/module/roomGeometry.js");
 const { CWSPNoDoors } = await import("../src/module/ClockwiseSweep.js");
+const { controlToken } = await import("../src/module/settings.js");
 let layer;
 let scene;
 let api;
@@ -656,4 +660,54 @@ test("an operation is saved to the Scene it began on, whatever the canvas shows 
 	await layer._pointerUp(at(10, 10));
 	assert.equal(writes.length, 1);
 	assert.equal(active(), 1);
+});
+
+/** The fog's look on this screen, after Player View or a token's control: opacity, tint and overlay opacity. */
+function fogLook() {
+	layer.settings = {
+		gmColorAlpha: 60, playerFogAlpha: 100, gmColorTint: 0x000000, playerColorTint: 0x111111,
+		fogImageOverlayGMAlpha: 30, fogImageOverlayPlayerAlpha: 100
+	};
+	layer.fogColorLayer = {};
+	layer.fogImageOverlayLayer = {};
+	layer.visible = true;
+	return () => ({
+		alpha: layer.fogColorLayer.alpha, tint: layer.fogColorLayer.tint, overlay: layer.fogImageOverlayLayer.alpha
+	});
+}
+const GM_LOOK = { alpha: 0.6, tint: 0x000000, overlay: 0.3 };
+const PLAYER_LOOK = { alpha: 1, tint: 0x111111, overlay: 1 };
+
+test("Player View shows a GM the fog as players see it, and switching it off brings the GM's look back", () => {
+	const look = fogLook();
+	layer.showFogAs();
+	assert.deepEqual(look(), GM_LOOK);
+	layer.setPlayerView(true);
+	assert.deepEqual(look(), PLAYER_LOOK);
+	// A canvas draw shows the fog as this user does: still the player's look
+	layer.showFogAs();
+	assert.deepEqual(look(), PLAYER_LOOK);
+	layer.setPlayerView(false);
+	assert.deepEqual(look(), GM_LOOK);
+	// Before the layer's sprites exist it only remembers the choice
+	layer.fogColorLayer = undefined;
+	layer.setPlayerView(true);
+	assert.equal(layer.playerView, true);
+});
+
+test("letting a player's token go keeps the player's look while Player View is on", () => {
+	const look = fogLook();
+	game.settings.get = (_scope, key) => key === "previewPlayerVision";
+	const token = { actor: { hasPlayerOwner: true } };
+	controlToken(token, true);
+	assert.deepEqual(look(), PLAYER_LOOK);
+	controlToken(token, false);
+	assert.deepEqual(look(), GM_LOOK);
+	layer.setPlayerView(true);
+	controlToken(token, true);
+	controlToken(token, false);
+	assert.deepEqual(look(), PLAYER_LOOK);
+	// A token no player owns, controlled in Player View, keeps the player's look too
+	controlToken({ actor: { hasPlayerOwner: false } }, true);
+	assert.deepEqual(look(), PLAYER_LOOK);
 });

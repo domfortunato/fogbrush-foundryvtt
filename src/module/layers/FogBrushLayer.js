@@ -227,6 +227,10 @@ export default class FogBrushLayer extends MaskLayer {
 					toggle: true, active: !!fog?.paletteOpen,
 					onChange: (event, toggled) => canvas.fogBrush.togglePlaceablePalette(toggled)
 				}),
+				tool("playerView", "FOGBRUSH.playerView", "fa-solid fa-user", {
+					toggle: true, active: !!fog?.playerView,
+					onChange: (event, active) => canvas.fogBrush.setPlayerView(active)
+				}),
 				tool("sceneConfig", "FOGBRUSH.sceneConfig", "fas fa-cog", {
 					button: true, onChange: () => FogBrushConfig.open(canvas.scene)
 				}),
@@ -290,6 +294,17 @@ export default class FogBrushLayer extends MaskLayer {
 
 	toggleEraser(active) {
 		this.setBrushOpacity(active ? 0 : 100);
+	}
+
+	/**
+	 * Player View: show this GM the fog as players see it (their opacity, tint, overlay and blurred map), or as a GM
+	 * again. It lasts until switched off, through other layers and canvas draws, and is not saved.
+	 * @param {boolean} active
+	 */
+	setPlayerView(active) {
+		this.playerView = !!active;
+		// Between a tear-down and the next draw there is nothing to show; the draw shows it
+		if (this.fogColorLayer && !this.fogColorLayer.destroyed) this.showFogAs();
 	}
 
 	/* -------------------------------------------- */

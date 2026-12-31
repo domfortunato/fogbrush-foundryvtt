@@ -37,6 +37,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this._historyContextVersion = 0;
 		/** Where the operation being drawn is saved: the Scene and level it began on. */
 		this._strokeContext = null;
+		/** Player View, the toolbar's toggle: this GM sees the fog as players do until it is switched off. */
+		this.playerView = false;
 		this.settings = game.settings.get("fog-brush", "config");
 	}
 
@@ -149,12 +151,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
 	 * Show the fog as a player sees it, or as this user sees it as a GM: the colour's tint and opacity, the blurred
-	 * map's opacity and the overlay image's. A GM previewing a player's view (Preview Player Vision) gets a player's.
-	 * With the blurred map, the map is drawn at the fog's opacity and the colour over it at that opacity times the
-	 * Darken setting.
-	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does
+	 * map's opacity and the overlay image's. A GM previewing a player's view (Preview Player Vision, or the toolbar's
+	 * Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity and the colour over it
+	 * at that opacity times the Darken setting.
+	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does, or as a player in Player View
 	 */
-	showFogAs(asPlayer = !game.user.isGM) {
+	showFogAs(asPlayer = !game.user.isGM || this.playerView) {
 		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
 		if (this.blurredMap) this.blurredMap.alpha = alpha;
 		const dim = this.blurredMap ? this.getSetting("blurredMapDim") / 100 : 1;

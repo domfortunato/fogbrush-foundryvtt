@@ -33,6 +33,7 @@ Fog Brush runs on Foundry 14.
 - An image of your choice over the fog colour, for GMs and players.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
   (opaque by default; lower, players see the map faintly through the fog).
+- **Player View** on the toolbar: see the fog as your players do, until you switch it off.
 - Works on touch screens: every tool draws where the finger is.
 - Optional, in the module settings:
   - **Fade Fog Changes**: fog a GM reveals or hides fades in on everyone else's screen.

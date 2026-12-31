@@ -88,6 +88,7 @@
 		"ellipseTool": "Ellipse Tool",
 		"eraser": "Erase Fog",
 		"expand": "Expand to Room Size",
+		"playerView": "Player View: See the Fog as Players Do",
 		"sceneConfig": "Scene Configuration",
 		"reset": "Reset Fog Brush",
 		"resetAction": "Reset",
