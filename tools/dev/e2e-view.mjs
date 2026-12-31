@@ -308,9 +308,10 @@ try {
 		}]);
 		return tile.id;
 	});
+	// A Tile stands at its x and y by its texture's anchor (the middle, by default)
 	const tileFace = await gm.evaluate((id) => {
-		const { x, y, width } = canvas.scene.tiles.get(id);
-		return { x: x + (width / 2), y: y + (width / 2) + (width * 0.12) };
+		const { x, y, width, height, texture: { anchorX, anchorY } } = canvas.scene.tiles.get(id);
+		return { x: x + ((0.5 - anchorX) * width), y: y + ((0.5 - anchorY) * height) + (width * 0.12) };
 	}, tileId);
 	await until(pl, (id) => canvas.tiles.get(id)?.mesh?.texture?.valid, tileId, { timeout: 15000 });
 	const tileLook = async () => {
