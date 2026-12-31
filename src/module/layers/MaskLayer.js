@@ -7,7 +7,7 @@
 
 import BrushPreview from "./BrushPreview.js";
 import FogColorLayer from "./FogColorLayer.js";
-import OverFog, { playerTokenShapes } from "./OverFog.js";
+import OverFog, { playerTokenShapes, tileShapes } from "./OverFog.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -587,21 +587,37 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fogImageOverlayLayer.zIndex = FOG_PICTURE_Z;
 		this.showFogAs();
 
-		// Player Tokens Over the Fog. Erasing must reach only this layer's fog, so while it is on the layer draws
-		// into a texture of its own, as core's interface group does for its tokens' own cut-outs.
-		this.overFog = null;
+		// What shows over the fog: Tiles marked so (each its own choice, so always asked), and the players' tokens
+		// when the Scene says so. Erasing must reach only this layer's fog, so on a frame with anything to cut the
+		// layer draws into a texture of its own (render), as core's interface group does for its tokens' cut-outs.
+		const overFogSources = [() => tileShapes(canvas.primary?.tiles?.values())];
 		if (this.getSetting("playerTokensOverFog")) {
-			this.overFog = new OverFog(() => playerTokenShapes(canvas.tokens?.placeables));
-			this.overFog.zIndex = OVER_FOG_Z;
+			overFogSources.push(() => playerTokenShapes(canvas.tokens?.placeables));
 		}
-		this.filters = this.overFog ? [this.#ownTexture ??= new foundry.canvas.rendering.filters.VoidFilter()] : null;
-		this.filterArea = this.overFog ? canvas.app.screen : null;
+		this.overFog = new OverFog(...overFogSources);
+		this.overFog.zIndex = OVER_FOG_Z;
+		this.#ownTexture ??= new foundry.canvas.rendering.filters.VoidFilter();
+		this.#ownTexture.enabled = false;
+		this.filters = [this.#ownTexture];
+		this.filterArea = canvas.app.screen;
 
 		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
 		this.addChild(this.fogColorLayer.mask);
 		if (this.paddingFog) this.addChild(this.paddingFog);
-		if (this.overFog) this.addChild(this.overFog);
+		this.addChild(this.overFog);
+	}
+
+	/**
+	 * Before each frame: whether anything is cut out of the fog this time decides whether the layer draws into a
+	 * texture of its own, so a Scene with nothing over the fog costs no more than before.
+	 * @override
+	 */
+	render(renderer) {
+		const cuts = this.overFog;
+		const any = Boolean(this.visible && cuts && !cuts.destroyed && cuts.collect());
+		if (this.#ownTexture) this.#ownTexture.enabled = any;
+		super.render(renderer);
 	}
 }

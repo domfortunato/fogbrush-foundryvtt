@@ -1,21 +1,47 @@
 /**
  * Cuts Fog Brush's fog away in the shape of chosen canvas objects, so they show through it (Player Tokens Over the
- * Fog). Core draws a token's image below the interface group, lit by the Scene, and its nameplate in the interface
- * group, under the fog: erasing the fog where each is lets both show as core drew them. The layer draws into a
- * texture of its own while this is in it (MaskLayer#draw), so the erasing reaches only Fog Brush's fog, never what
- * core draws under it.
+ * Fog, and Tiles marked Show Over the Fog). Core draws a token's or Tile's image below the interface group, lit by
+ * the Scene, and a token's nameplate in the interface group, under the fog: erasing the fog where each is lets it
+ * show as core drew it. The layer draws into a texture of its own on a frame with anything to cut (MaskLayer#render),
+ * so the erasing reaches only Fog Brush's fog, never what core draws under it.
  */
 export default class OverFog extends PIXI.Container {
-	/** @param {() => PIXI.DisplayObject[]} shapes  What to cut the fog away for, asked at each frame */
-	constructor(shapes) {
+	/** @param {...() => Iterable<PIXI.DisplayObject>} sources  What may be cut out, each asked before every frame */
+	constructor(...sources) {
 		super();
-		this.shapes = shapes;
+		this.sources = sources;
+		/** What this frame cuts the fog away for, set by collect() */
+		this.current = [];
+	}
+
+	/**
+	 * What to cut the fog away for now: whatever the sources give that core is showing.
+	 * @returns {PIXI.DisplayObject[]}
+	 */
+	shapes() {
+		const shown = [];
+		for (const source of this.sources) {
+			for (const shape of source()) {
+				if (shape.destroyed || !shape.visible || !shape.renderable || (shape.worldAlpha <= 0)) continue;
+				shown.push(shape);
+			}
+		}
+		return shown;
+	}
+
+	/**
+	 * Ask again before a frame is drawn (the layer does, before it draws).
+	 * @returns {boolean} Whether this frame has anything to cut out
+	 */
+	collect() {
+		this.current = this.shapes();
+		return this.current.length > 0;
 	}
 
 	/** @override */
 	render(renderer) {
-		for (const shape of this.shapes()) {
-			if (shape.destroyed || !shape.visible || !shape.renderable || (shape.worldAlpha <= 0)) continue;
+		for (const shape of this.current) {
+			if (shape.destroyed) continue;
 			// Drawn once more with ERASE blending, its own filters left out; then put back as it was
 			const { blendMode, filters } = shape;
 			shape.blendMode = PIXI.BLEND_MODES.ERASE;
@@ -42,4 +68,44 @@ export function playerTokenShapes(tokens = []) {
 		if (token.nameplate?.visible) shapes.push(token.nameplate);
 	}
 	return shapes;
+}
+
+/** Where a Tile keeps its Show Over the Fog choice. */
+export const TILE_OVER_FOG = "flags.fog-brush.overFog";
+
+/**
+ * What Show Over the Fog cuts the fog away for: the image of each Tile marked so. The primary group's meshes are
+ * read rather than the Tiles layer, so the preview core's Tile sheet draws in a Tile's place counts as the Tile: the
+ * box shows its effect as it is ticked, before the sheet is saved. Core shows a Tile's mesh only while it shows the
+ * Tile (Tile#_refreshVisibility), so a hidden Tile is never cut out for a player.
+ * @param {Iterable<PrimarySpriteMesh>} [meshes]  canvas.primary.tiles
+ * @returns {PrimarySpriteMesh[]}
+ */
+export function tileShapes(meshes = []) {
+	const shapes = [];
+	for (const mesh of meshes) {
+		if (mesh.object?.document?.flags?.["fog-brush"]?.overFog === true) shapes.push(mesh);
+	}
+	return shapes;
+}
+
+/**
+ * Add the Show Over the Fog box to core's Tile sheet, at the end of its Appearance tab. Called after every render
+ * (renderTileConfig), so a part drawn again gets it back; its value is the sheet's own (the preview's source), so
+ * an unsaved tick survives that.
+ * @param {TileConfig} app
+ * @param {HTMLElement} element
+ * @param {object} context  The sheet's render context
+ */
+export function addTileOverFogBox(app, element, context) {
+	const tab = element.querySelector('.tab[data-tab="appearance"]:not(a)');
+	if (!tab || tab.querySelector(`[name="${TILE_OVER_FOG}"]`)) return;
+	const { createCheckboxInput, createFormGroup } = foundry.applications.fields;
+	const source = context?.source ?? app.document._source;
+	const input = createCheckboxInput({
+		name: TILE_OVER_FOG, value: foundry.utils.getProperty(source, TILE_OVER_FOG) === true
+	});
+	tab.append(createFormGroup({
+		label: "FOGBRUSH.tileOverFog", hint: "FOGBRUSH.tileOverFogHint", input, rootId: context?.rootId, localize: true
+	}));
 }

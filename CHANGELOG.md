@@ -27,6 +27,11 @@ Fog Brush's first release.
   the party stays in sight before the fog around it is revealed. Every other token stays under the
   fog, as do bars and effects. Only tokens Foundry shows that user are drawn: a hidden token stays
   hidden.
+- **Show Over the Fog** on each Tile's Appearance tab, off by default: the Tile's image shows over
+  the fog, as the Scene lights it, so some Tiles can sit over the fog and others under it. Its
+  see-through parts stay fogged, and a hidden Tile stays hidden from players. Ticking the box shows
+  its effect at once, before the Tile is saved. The fog layer draws into a texture of its own only
+  while a token or Tile is shown over it.
 
 ### Changed
 - **Fog Picture**, the overlay image renamed, is always drawn on top: over the fog colour and the

@@ -52,7 +52,7 @@ const { default: FogBrushLayer } = await import("../src/module/layers/FogBrushLa
 const { getDoorOrigins } = await import("../src/module/roomGeometry.js");
 const { CWSPNoDoors } = await import("../src/module/ClockwiseSweep.js");
 const { controlToken, migrateSettings } = await import("../src/module/settings.js");
-const { default: OverFog, playerTokenShapes } = await import("../src/module/layers/OverFog.js");
+const { default: OverFog, TILE_OVER_FOG, playerTokenShapes, tileShapes } = await import("../src/module/layers/OverFog.js");
 let layer;
 let scene;
 let api;
@@ -746,10 +746,44 @@ test("the cut-outs draw each shape with ERASE blending and no filters, then put 
 	const shown = shape("shown");
 	const shapes = [shown, shape("invisible", { visible: false }), shape("faded", { worldAlpha: 0 }),
 		shape("culled", { renderable: false }), shape("gone", { destroyed: true })];
-	new OverFog(() => shapes).render({});
+	const cuts = new OverFog(() => shapes);
+	// Nothing is drawn until a frame has asked what to cut
+	cuts.render({});
+	assert.deepEqual(seen, []);
+	assert.equal(cuts.collect(), true);
+	cuts.render({});
 	assert.deepEqual(seen, [{ name: "shown", blendMode: PIXI.BLEND_MODES.ERASE, filters: null }]);
 	assert.equal(shown.blendMode, 0);
 	assert.deepEqual(shown.filters, ["glow"]);
+});
+
+test("the cut-outs ask every source at each frame, and say when a frame has nothing to cut", () => {
+	const shape = (name) => ({ name, visible: true, renderable: true, worldAlpha: 1 });
+	let tiles = [];
+	const cuts = new OverFog(() => tiles, () => [shape("hero")]);
+	assert.equal(cuts.collect(), true);
+	assert.deepEqual(cuts.current.map((x) => x.name), ["hero"]);
+	tiles = [shape("bridge")];
+	assert.equal(cuts.collect(), true);
+	assert.deepEqual(cuts.current.map((x) => x.name), ["bridge", "hero"]);
+	const none = new OverFog(() => [], () => [{ ...shape("hidden"), visible: false }]);
+	assert.equal(none.collect(), false);
+	assert.deepEqual(none.current, []);
+});
+
+test("Show Over the Fog cuts out each Tile marked so, its sheet's preview included, and nothing else", () => {
+	const mesh = (name, flags, more = {}) => ({ name, object: { document: { flags }, ...more } });
+	const shapes = tileShapes([
+		mesh("bridge", { "fog-brush": { overFog: true } }),
+		mesh("floor", {}),
+		mesh("unticked", { "fog-brush": { overFog: false } }),
+		mesh("bridge preview", { "fog-brush": { overFog: true } }, { isPreview: true }),
+		mesh("odd value", { "fog-brush": { overFog: "yes" } }),
+		{ name: "no tile", object: null }
+	]);
+	assert.deepEqual(shapes.map((x) => x.name), ["bridge", "bridge preview"]);
+	assert.deepEqual(tileShapes(), []);
+	assert.equal(TILE_OVER_FOG, "flags.fog-brush.overFog");
 });
 
 test("a world on Z-Index Under Tokens moves to Above Tokens with Player Tokens Over the Fog on, once, by the active GM", async () => {

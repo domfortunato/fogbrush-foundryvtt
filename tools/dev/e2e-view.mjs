@@ -14,8 +14,15 @@
 //   Gamemaster sees it at once; with none, it shows at once;
 // - with Player Tokens Over the Fog on for the Scene, a token the player owns shows over the fog on the
 //   player's screen as it does with the layer hidden, while a token no player owns stays under it, and a
-//   hidden one is not cut out; off, both stay under the fog.
-import { CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac, scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene } from "./lib.mjs";
+//   hidden one is not cut out; off, both stay under the fog;
+// - a Tile marked Show Over the Fog (a box on its sheet's Appearance tab, whose live preview shows the effect
+//   before saving) shows over the fog on the player's screen as it does with the layer hidden, the fog beside
+//   it staying, and a hidden one is not cut out; with nothing over the fog the layer draws straight, not into a
+//   texture of its own.
+import {
+	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac,
+	scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene
+} from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const ASSISTANT = `${PROBE_TAG} Assistant`;
@@ -261,7 +268,9 @@ try {
 	p.check(white(tl.hero.bare) && white(tl.monster.bare), "with the layer hidden, the player sees both tokens' images (white where read)", tl);
 	p.check(black(tl.hero.shown) && black(tl.monster.shown), "off (the default), both tokens stay under the fog on the player's screen", tl);
 	await gm.evaluate(() => canvas.scene.setFlag("fog-brush", "playerTokensOverFog", true));
-	const tokensOn = await until(pl, () => canvas.ready && Boolean(canvas.fogBrush?.overFog), null, { timeout: 20000 });
+	const heroCut = (id) => canvas.ready && canvas.fogBrush?.getSetting("playerTokensOverFog") === true
+		&& (canvas.fogBrush.overFog?.shapes() ?? []).includes(canvas.tokens.get(id)?.mesh);
+	const tokensOn = await until(pl, heroCut, ids.hero, { timeout: 20000 });
 	const cut = await pl.evaluate((ids) => {
 		const L = canvas.fogBrush;
 		const shapes = L.overFog?.shapes() ?? [];
@@ -269,7 +278,7 @@ try {
 			const t = canvas.tokens.get(id);
 			return { image: shapes.includes(t.mesh), name: shapes.includes(t.nameplate) };
 		};
-		return { hero: has(ids.hero), monster: has(ids.monster), ownTexture: L.filters?.length === 1 };
+		return { hero: has(ids.hero), monster: has(ids.monster), ownTexture: L.filters?.[0]?.enabled === true };
 	}, ids);
 	const heroOnly = cut.hero.image && cut.hero.name && !cut.monster.image && !cut.monster.name;
 	p.check(Boolean(tokensOn) && heroOnly && cut.ownTexture,
@@ -284,6 +293,76 @@ try {
 		return (!t || !t.mesh?.visible) && !(canvas.fogBrush.overFog?.shapes() ?? []).length;
 	}, ids.hero, { timeout: 10000 });
 	p.check(Boolean(hid), "a hidden token the player owns is not cut out: the player is not shown it", hid);
+
+	// Show Over the Fog, each Tile's own choice. The tokens go, and a Tile with the same image stands where the hero
+	// stood. With nothing over the fog, the player's layer draws straight, not into a texture of its own.
+	await gm.evaluate((ids) => canvas.scene.deleteEmbeddedDocuments("Token", Object.values(ids)), ids);
+	const straight = await until(pl, () => !canvas.tokens.placeables.length
+		&& (canvas.fogBrush.filters?.[0]?.enabled === false), null, { timeout: 10000 });
+	p.check(Boolean(straight), "with nothing over the fog, the player's layer draws straight, not into a texture of its own");
+	const tileId = await gm.evaluate(async () => {
+		const r = canvas.dimensions.sceneRect;
+		const [tile] = await canvas.scene.createEmbeddedDocuments("Tile", [{
+			texture: { src: "icons/svg/mystery-man.svg" }, width: 200, height: 200,
+			x: r.x + (r.width * 0.86), y: r.y + (r.height * 0.3)
+		}]);
+		return tile.id;
+	});
+	const tileFace = await gm.evaluate((id) => {
+		const { x, y, width } = canvas.scene.tiles.get(id);
+		return { x: x + (width / 2), y: y + (width / 2) + (width * 0.12) };
+	}, tileId);
+	await until(pl, (id) => canvas.tiles.get(id)?.mesh?.texture?.valid, tileId, { timeout: 15000 });
+	const tileLook = async () => {
+		const s = await shownAndBare(pl, TC, [tileFace, TF], { hidePause: true });
+		return { shown: s.shown[0], bare: s.bare[0], fog: s.shown[1] };
+	};
+	let tile = await tileLook();
+	console.log(`  note  tile, unmarked: ${tile.shown} (layer hidden ${tile.bare})`);
+	p.check(white(tile.bare) && black(tile.shown), "a Tile not marked stays under the fog on the player's screen (its image white with the layer hidden)", tile);
+
+	// Its sheet: the box at the end of the Appearance tab, unticked. Ticked, the sheet's live preview of the Tile is
+	// cut out at once, before saving; saved, the choice is on the Tile.
+	await gm.evaluate((id) => canvas.scene.tiles.get(id).sheet.render({ force: true }), tileId);
+	const sheet = gm.locator(".application.tile-config").last();
+	await sheet.waitFor({ state: "visible", timeout: scaled(10000) });
+	await sheet.locator('nav [data-tab="appearance"]').click();
+	const box = sheet.locator('.tab[data-tab="appearance"] input[name="flags.fog-brush.overFog"]');
+	await box.waitFor({ state: "visible", timeout: scaled(5000) }).catch(() => {});
+	const boxCount = await box.count();
+	const boxSeen = { count: boxCount, visible: await box.isVisible(), ticked: boxCount ? await box.isChecked() : "" };
+	p.check((boxSeen.count === 1) && boxSeen.visible && (boxSeen.ticked === false),
+		"the Tile's sheet has a Show Over the Fog box, unticked, on its Appearance tab", boxSeen);
+	if (boxSeen.count === 1) await box.check();
+	const previewCut = await until(gm, (id) => {
+		const shapes = canvas.fogBrush.overFog?.shapes() ?? [];
+		const preview = shapes.find((m) => m.object?.isPreview && (m.object.document.id === id));
+		return preview ? { preview: true, saved: canvas.scene.tiles.get(id).getFlag("fog-brush", "overFog") ?? null } : null;
+	}, tileId, { timeout: 10000 });
+	p.check(previewCut?.preview === true && previewCut.saved === null,
+		"ticked, the sheet's preview of the Tile is cut out of the fog at once, before it is saved", previewCut);
+	await sheet.locator('button[type="submit"]').click();
+	const saved = await until(gm, (id) => canvas.scene.tiles.get(id)?.getFlag("fog-brush", "overFog") === true, tileId,
+		{ timeout: 10000 });
+	p.check(Boolean(saved), "saved, the choice is on the Tile (flags.fog-brush.overFog)");
+
+	// On the player's screen
+	const tileOn = await until(pl, (id) => {
+		const L = canvas.fogBrush;
+		return (L.overFog?.shapes() ?? []).includes(canvas.tiles.get(id)?.mesh) && (L.filters?.[0]?.enabled === true);
+	}, tileId, { timeout: 10000 });
+	tile = await tileLook();
+	console.log(`  note  tile, marked: ${tile.shown} (layer hidden ${tile.bare}), fog beside ${tile.fog}`);
+	p.check(Boolean(tileOn) && close(tile.shown, tile.bare, 4),
+		"the marked Tile shows over the fog on the player's screen, as with the layer hidden, the layer in a texture of its own", tile);
+	p.check(black(tile.fog), "the fog beside the marked Tile stays fog", tile.fog);
+	await gm.evaluate((id) => canvas.scene.tiles.get(id).update({ hidden: true }), tileId);
+	const tileHid = await until(pl, (id) => {
+		const t = canvas.tiles.get(id);
+		return (!t || !t.mesh?.visible) && !(canvas.fogBrush.overFog?.shapes() ?? []).length;
+	}, tileId, { timeout: 10000 });
+	tile = await tileLook();
+	p.check(Boolean(tileHid) && black(tile.shown), "a hidden marked Tile is not cut out: the player is not shown it", { tileHid, shown: tile.shown });
 } catch(err) {
 	await p.threw(err);
 }

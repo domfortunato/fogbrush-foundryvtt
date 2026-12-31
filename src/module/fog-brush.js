@@ -1,4 +1,5 @@
 import FogBrushLayer from "./layers/FogBrushLayer.js";
+import { addTileOverFogBox } from "./layers/OverFog.js";
 import { createAPI } from "./api.js";
 import { controlToken, migrateSettings, registerSettings } from "./settings.js";
 
@@ -79,6 +80,7 @@ Hooks.once("init", async () => {
 
 Hooks.on("controlToken", controlToken);
 Hooks.once("ready", migrateSettings);
+Hooks.on("renderTileConfig", addTileOverFogBox);
 
 // preCreate runs only on the client creating the Scene, so the flag goes in with the creation itself.
 // (createScene runs on every connected client, and a player's setFlag there is refused by the server.)

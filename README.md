@@ -37,6 +37,8 @@ Fog Brush runs on Foundry 14.
 - **Player View** on the toolbar: see the fog as your players do, until you switch it off.
 - **Player Tokens Over the Fog**: the party's tokens stay in sight over the fog; every other token
   stays hidden under it until revealed.
+- **Tiles over or under the fog**: tick Show Over the Fog on a Tile and it shows over the fog (a
+  bridge, a tower, a signpost); every other Tile stays under it.
 - Works on touch screens: every tool draws where the finger is.
 - Optional, in the module settings:
   - **Fade Fog Changes**: fog a GM reveals or hides fades in on everyone else's screen.
