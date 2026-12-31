@@ -215,8 +215,9 @@ try {
 	const instant = await fadeSamples(pl) ?? [];
 	p.check(instant.length > 0 && instant[0][1] === 0, "with the fade time at 0, a change shows on the player's screen at once", instant.slice(0, 3));
 
-	// Player Tokens Over the Fog: a token the player owns and one no player owns, both in the fog right of the
-	// reveal; core's mystery man as their image, white where it is read (on the face, below the eyes).
+	// Player Tokens Over the Fog: a token the player owns and one no player owns, both in the fog at the Scene's
+	// right edge, past every reveal above (they reach 80% across); core's mystery man as their image, white where
+	// it is read (on the face, below the eyes). Read with the view centred at 85% across, plain fog at 93%.
 	const playerId = await gm.evaluate((n) => game.users.getName(n)?.id, PLAYER);
 	const names = { hero: `${PROBE_TAG} Hero`, monster: `${PROBE_TAG} Monster` };
 	p.cleanup(() => gm.evaluate(async (names) => {
@@ -232,7 +233,7 @@ try {
 		const r = canvas.dimensions.sceneRect;
 		const at = (actor, fy) => ({
 			actorId: actor.id, name: actor.name, width: 2, height: 2, texture: { src: img },
-			displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, x: r.x + (r.width * 0.62), y: r.y + (r.height * fy)
+			displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, x: r.x + (r.width * 0.86), y: r.y + (r.height * fy)
 		});
 		const docs = await canvas.scene.createEmbeddedDocuments("Token", [at(hero, 0.3), at(monster, 0.6)]);
 		return { hero: docs[0].id, monster: docs[1].id };
@@ -243,8 +244,10 @@ try {
 	})), ids);
 	await until(pl, (ids) => Object.values(ids).every((id) => canvas.tokens.get(id)?.mesh?.texture?.valid), ids,
 		{ timeout: 15000 });
+	const TC = await at(gm, 0.85, 0.5);
+	const TF = await at(gm, 0.93, 0.5);
 	const tokenLook = async () => {
-		const s = await shownAndBare(pl, C, [faces.hero, faces.monster, F], { hidePause: true });
+		const s = await shownAndBare(pl, TC, [faces.hero, faces.monster, TF], { hidePause: true });
 		return {
 			hero: { shown: s.shown[0], bare: s.bare[0] },
 			monster: { shown: s.shown[1], bare: s.bare[1] },
