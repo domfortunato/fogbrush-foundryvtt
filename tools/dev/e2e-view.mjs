@@ -18,7 +18,9 @@
 // - a Tile marked Show Over the Fog (a box on its sheet's Appearance tab, whose live preview shows the effect
 //   before saving) shows over the fog on the player's screen as it does with the layer hidden, the fog beside
 //   it staying, and a hidden one is not cut out; with nothing over the fog the layer draws straight, not into a
-//   texture of its own.
+//   texture of its own;
+// - under token vision, with the player's fog blue: a marked Tile out of the player's sight stays fog (no
+//   silhouette of core's darkness through the cut), and once the player's token sees it, it shows over the fog.
 import {
 	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac,
 	scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene
@@ -364,6 +366,48 @@ try {
 	}, tileId, { timeout: 10000 });
 	tile = await tileLook();
 	p.check(Boolean(tileHid) && black(tile.shown), "a hidden marked Tile is not cut out: the player is not shown it", { tileHid, shown: tile.shown });
+
+	// Token vision on, global light (a token sees whatever is in its line of sight), the player's fog blue so core's
+	// darkness stands apart from it, a wall from top to bottom at x 1550 between the Tile (shown again) and the hero,
+	// whose token has sight and stands left of the wall.
+	const BLUE = [48, 80, 128];
+	await gm.evaluate(async ({ id, hero }) => {
+		await canvas.scene.tiles.get(id).update({ hidden: false });
+		await canvas.scene.createEmbeddedDocuments("Wall", [{ c: [1550, 0, 1550, 1500] }]);
+		const actor = game.actors.getName(hero);
+		await canvas.scene.createEmbeddedDocuments("Token", [{
+			actorId: actor.id, name: actor.name, texture: { src: "icons/svg/mystery-man.svg" }, x: 1000, y: 600,
+			sight: { enabled: true, range: 100 }
+		}]);
+		await canvas.scene.update({
+			tokenVision: true, "environment.globalLight.enabled": true, "flags.fog-brush.playerColorTint": "#305080"
+		});
+	}, { id: tileId, hero: names.hero });
+	const sightReady = await until(pl, (id) => canvas.ready && canvas.scene.tokenVision && canvas.visibility.visible
+		&& (canvas.fogBrush.getSetting("playerColorTint") === "#305080") && canvas.tiles.get(id)?.mesh?.visible
+		&& (canvas.tokens.placeables.length === 1) && !canvas.visibility.testVisibility({ x: 1720, y: 450 }), tileId,
+	{ timeout: 30000 });
+	const sightOn = {
+		player: await pl.evaluate(() => canvas.fogBrush.overFog?.sources[0]?.sight?.enabled ?? null),
+		gm: await gm.evaluate(() => canvas.fogBrush.overFog?.sources[0]?.sight?.enabled ?? null)
+	};
+	p.check(Boolean(sightReady) && (sightOn.player === true) && (sightOn.gm === false),
+		"under token vision the Tiles' cut is kept to the player's sight (core's vision mask: on for the player, off for the GM)",
+		sightOn);
+	await pl.waitForTimeout(scaled(800));
+	tile = await tileLook();
+	console.log(`  note  tile, out of sight: ${tile.shown} (layer hidden ${tile.bare}), fog beside ${tile.fog}`);
+	p.check(close(tile.shown, BLUE, 6) && close(tile.fog, BLUE, 6),
+		"a marked Tile out of the player's sight stays fog, no silhouette of core's darkness through it", tile);
+	const heroToken = await gm.evaluate(() => canvas.scene.tokens.contents[0].id);
+	await gm.evaluate((id) => canvas.scene.tokens.get(id).move([{ x: 1880, y: 1000, action: "displace" }]), heroToken);
+	const inSight = await until(pl, () => canvas.visibility.testVisibility({ x: 1720, y: 450 }), null,
+		{ timeout: 15000 });
+	await pl.waitForTimeout(scaled(800));
+	tile = await tileLook();
+	console.log(`  note  tile, in sight: ${tile.shown} (layer hidden ${tile.bare})`);
+	p.check(Boolean(inSight) && white(tile.bare) && close(tile.shown, tile.bare, 4),
+		"once the player's token sees it, the marked Tile shows over the fog, as with the layer hidden", { inSight, ...tile });
 } catch(err) {
 	await p.threw(err);
 }

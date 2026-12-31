@@ -4,13 +4,21 @@
  * the Scene, and a token's nameplate in the interface group, under the fog: erasing the fog where each is lets it
  * show as core drew it. The layer draws into a texture of its own on a frame with anything to cut (MaskLayer#render),
  * so the erasing reaches only Fog Brush's fog, never what core draws under it.
+ *
+ * @typedef {object} OverFogSource
+ * @property {() => Iterable<PIXI.DisplayObject>} shapes  What may be cut out, asked before every frame
+ * @property {PIXI.Filter} [sight]  For what core goes on drawing out of the user's sight (Tiles), core's
+ *   VisionMaskFilter: the fog is cut away only where the user's tokens can see, so a cut never shows the darkness
+ *   core lays over what they cannot. Core switches it off while it does not limit what this user sees.
  */
 export default class OverFog extends PIXI.Container {
-	/** @param {...() => Iterable<PIXI.DisplayObject>} sources  What may be cut out, each asked before every frame */
+	/** @param {...(OverFogSource|(() => Iterable<PIXI.DisplayObject>))} sources  A bare function: a source with no sight */
 	constructor(...sources) {
 		super();
-		this.sources = sources;
-		/** What this frame cuts the fog away for, set by collect() */
+		this.sources = sources.map((source) => ((typeof source === "function") ? { shapes: source } : source));
+		// What the sight filter leaves is erased from the fog
+		for (const { sight } of this.sources) if (sight) sight.blendMode = PIXI.BLEND_MODES.ERASE;
+		/** What this frame cuts the fog away for, source by source: [{shapes, sight}], set by collect() */
 		this.current = [];
 	}
 
@@ -19,14 +27,7 @@ export default class OverFog extends PIXI.Container {
 	 * @returns {PIXI.DisplayObject[]}
 	 */
 	shapes() {
-		const shown = [];
-		for (const source of this.sources) {
-			for (const shape of source()) {
-				if (shape.destroyed || !shape.visible || !shape.renderable || (shape.worldAlpha <= 0)) continue;
-				shown.push(shape);
-			}
-		}
-		return shown;
+		return this.sources.flatMap((source) => shown(source.shapes()));
 	}
 
 	/**
@@ -34,23 +35,64 @@ export default class OverFog extends PIXI.Container {
 	 * @returns {boolean} Whether this frame has anything to cut out
 	 */
 	collect() {
-		this.current = this.shapes();
-		return this.current.length > 0;
+		this.current = this.sources.map(({ shapes, sight }) => ({ shapes: shown(shapes()), sight }));
+		return this.current.some(({ shapes }) => shapes.length > 0);
 	}
 
 	/** @override */
 	render(renderer) {
-		for (const shape of this.current) {
-			if (shape.destroyed) continue;
-			// Drawn once more with ERASE blending, its own filters left out; then put back as it was
-			const { blendMode, filters } = shape;
-			shape.blendMode = PIXI.BLEND_MODES.ERASE;
-			shape.filters = null;
-			shape.render(renderer);
-			shape.blendMode = blendMode;
-			shape.filters = filters;
+		for (const { shapes, sight } of this.current) {
+			if (!shapes.length) continue;
+			if (sight?.enabled) this.#renderInSight(renderer, shapes, sight);
+			else for (const shape of shapes) drawAs(renderer, shape, PIXI.BLEND_MODES.ERASE);
 		}
 	}
+
+	/**
+	 * Drawn as they are into the sight filter's own texture, kept only where the user's tokens can see, then erased
+	 * from the fog by what is left (the filter blends ERASE), as PIXI.Container#renderAdvanced pushes a filter. The
+	 * filter covers the area set on this container (the screen: it has no bounds of its own).
+	 * @param {PIXI.Renderer} renderer
+	 * @param {PIXI.DisplayObject[]} shapes
+	 * @param {PIXI.Filter} sight
+	 */
+	#renderInSight(renderer, shapes, sight) {
+		renderer.batch.flush();
+		renderer.filter.push(this, [sight]);
+		for (const shape of shapes) drawAs(renderer, shape, shape.blendMode);
+		renderer.batch.flush();
+		renderer.filter.pop();
+	}
+}
+
+/**
+ * The shapes core is showing.
+ * @param {Iterable<PIXI.DisplayObject>} shapes
+ * @returns {PIXI.DisplayObject[]}
+ */
+function shown(shapes) {
+	const out = [];
+	for (const shape of shapes) {
+		if (shape.destroyed || !shape.visible || !shape.renderable || (shape.worldAlpha <= 0)) continue;
+		out.push(shape);
+	}
+	return out;
+}
+
+/**
+ * Draw a shape once more with a blend mode, its own filters left out; then put it back as it was.
+ * @param {PIXI.Renderer} renderer
+ * @param {PIXI.DisplayObject} shape
+ * @param {PIXI.BLEND_MODES} mode
+ */
+function drawAs(renderer, shape, mode) {
+	if (shape.destroyed) return;
+	const { blendMode, filters } = shape;
+	shape.blendMode = mode;
+	shape.filters = null;
+	shape.render(renderer);
+	shape.blendMode = blendMode;
+	shape.filters = filters;
 }
 
 /**
@@ -77,7 +119,9 @@ export const TILE_OVER_FOG = "flags.fog-brush.overFog";
  * What Show Over the Fog cuts the fog away for: the image of each Tile marked so. The primary group's meshes are
  * read rather than the Tiles layer, so the preview core's Tile sheet draws in a Tile's place counts as the Tile: the
  * box shows its effect as it is ticked, before the sheet is saved. Core shows a Tile's mesh only while it shows the
- * Tile (Tile#_refreshVisibility), so a hidden Tile is never cut out for a player.
+ * Tile (Tile#_refreshVisibility), so a hidden Tile is never cut out for a player. Core goes on drawing a Tile out of
+ * its viewer's sight, though, so under token vision the cut is kept to what the user's tokens see (MaskLayer gives
+ * this source a sight filter).
  * @param {Iterable<PrimarySpriteMesh>} [meshes]  canvas.primary.tiles
  * @returns {PrimarySpriteMesh[]}
  */

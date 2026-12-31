@@ -29,8 +29,9 @@ Fog Brush's first release.
   hidden.
 - **Show Over the Fog** on each Tile's Appearance tab, off by default: the Tile's image shows over
   the fog, as the Scene lights it, so some Tiles can sit over the fog and others under it. Its
-  see-through parts stay fogged, and a hidden Tile stays hidden from players. Ticking the box shows
-  its effect at once, before the Tile is saved. The fog layer draws into a texture of its own only
+  see-through parts stay fogged, and a hidden Tile stays hidden from players. With token vision, a
+  player sees it over the fog only while their tokens can see it, so a Tile they have not found
+  gives nothing away. Ticking the box shows its effect at once, before the Tile is saved. The fog layer draws into a texture of its own only
   while a token or Tile is shown over it.
 
 ### Changed

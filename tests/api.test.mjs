@@ -759,16 +759,49 @@ test("the cut-outs draw each shape with ERASE blending and no filters, then put 
 
 test("the cut-outs ask every source at each frame, and say when a frame has nothing to cut", () => {
 	const shape = (name) => ({ name, visible: true, renderable: true, worldAlpha: 1 });
+	const names = (cuts) => cuts.current.flatMap(({ shapes }) => shapes.map((x) => x.name));
 	let tiles = [];
 	const cuts = new OverFog(() => tiles, () => [shape("hero")]);
 	assert.equal(cuts.collect(), true);
-	assert.deepEqual(cuts.current.map((x) => x.name), ["hero"]);
+	assert.deepEqual(names(cuts), ["hero"]);
 	tiles = [shape("bridge")];
 	assert.equal(cuts.collect(), true);
-	assert.deepEqual(cuts.current.map((x) => x.name), ["bridge", "hero"]);
+	assert.deepEqual(names(cuts), ["bridge", "hero"]);
+	assert.deepEqual(cuts.shapes().map((x) => x.name), ["bridge", "hero"]);
 	const none = new OverFog(() => [], () => [{ ...shape("hidden"), visible: false }]);
 	assert.equal(none.collect(), false);
-	assert.deepEqual(none.current, []);
+	assert.deepEqual(names(none), []);
+});
+
+test("under token vision a source with a sight filter is drawn as it is through it, the filter erasing; else it erases", () => {
+	const log = [];
+	const renderer = {
+		batch: { flush: () => log.push("flush") },
+		filter: {
+			push: (target, filters) => log.push(`push ${filters.map((f) => f.name).join()} blend ${filters[0].blendMode}`),
+			pop: () => log.push("pop")
+		}
+	};
+	const shape = (name, blendMode = PIXI.BLEND_MODES.NORMAL) => ({
+		name, visible: true, renderable: true, worldAlpha: 1, blendMode, filters: null,
+		render() {
+			log.push(`${name} blend ${this.blendMode}`);
+		}
+	});
+	const sight = { name: "sight", enabled: true, blendMode: PIXI.BLEND_MODES.NORMAL };
+	const bridge = shape("bridge");
+	const cuts = new OverFog({ shapes: () => [bridge], sight }, { shapes: () => [shape("hero")] });
+	assert.equal(sight.blendMode, PIXI.BLEND_MODES.ERASE);
+	cuts.collect();
+	cuts.render(renderer);
+	const { NORMAL, ERASE } = PIXI.BLEND_MODES;
+	assert.deepEqual(log, ["flush", `push sight blend ${ERASE}`, `bridge blend ${NORMAL}`, "flush", "pop", `hero blend ${ERASE}`]);
+	assert.equal(bridge.blendMode, NORMAL);
+	// Core switches the filter off while it does not limit what the user sees: then the Tile erases as a token does
+	log.length = 0;
+	sight.enabled = false;
+	cuts.render(renderer);
+	assert.deepEqual(log, [`bridge blend ${ERASE}`, `hero blend ${ERASE}`]);
 });
 
 test("Show Over the Fog cuts out each Tile marked so, its sheet's preview included, and nothing else", () => {
