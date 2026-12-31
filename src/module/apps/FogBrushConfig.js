@@ -51,9 +51,6 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			title: "FOGBRUSH.fogConfiguration",
 			contentClasses: ["standard-form"],
 		},
-		options: {
-			scrollable: true,
-		},
 		actions: {
 			reset: FogBrushConfig.#reset
 		}

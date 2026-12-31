@@ -45,3 +45,7 @@ Fog Brush's first release.
   token's shape, so every token showed through the fog, monsters in unrevealed rooms too. A world
   that chose it is set to Above Tokens with Player Tokens Over the Fog switched on, which keeps the
   party in sight.
+
+### Fixed
+- The Room tool saves nothing when a drag ends, or a click lands, outside the map. It used to save
+  an empty step, so the next Undo seemed to do nothing.

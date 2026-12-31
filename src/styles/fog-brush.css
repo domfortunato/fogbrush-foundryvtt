@@ -1,7 +1,3 @@
-#fog-brush-palette .brush-opacity .visibility-labels a:nth-child(2) {
-	text-align: right;
-}
-
 #fog-brush-palette .brush-opacity .visibility-labels .spacer {
 	flex: 10;
 }

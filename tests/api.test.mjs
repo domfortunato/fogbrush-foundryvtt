@@ -7,10 +7,7 @@ let sweeps;
 let makePolygon;
 globalThis.PIXI = { Graphics: class {}, Sprite: class {}, Container: class {}, BLEND_MODES: { NORMAL: 0, ERASE: 26 } };
 globalThis.Hooks = { on() {} };
-globalThis.CONST = {
-	EDGE_SENSE_TYPES: { NONE: 0 }, EDGE_DIRECTION_MODES: { BOTH: 0, NORMAL: 1 },
-	USER_ROLES: { PLAYER: 1, TRUSTED: 2, ASSISTANT: 3, GAMEMASTER: 4 }
-};
+globalThis.CONST = { USER_ROLES: { PLAYER: 1, TRUSTED: 2, ASSISTANT: 3, GAMEMASTER: 4 } };
 // Foundry's ForcedDeletion operator: the Scene stub below deletes a key given it
 globalThis._del = Object.freeze({ forcedDeletion: true });
 let ids = 0;
@@ -27,7 +24,7 @@ globalThis.foundry = {
 			return true;
 		}
 	},
-	applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: (base) => base }, fields: {} },
+	applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: (base) => base } },
 	canvas: {
 		layers: { InteractionLayer: class {} },
 		geometry: {
@@ -113,9 +110,6 @@ beforeEach(() => {
 			}
 			return scene;
 		},
-		async setFlag(scope, key, value) {
-			return scene.update({ flags: { [scope]: { [key]: value } } });
-		},
 		unsetFlag() {
 			throw new Error("Saving history must never delete the existing flag first.");
 		}
@@ -123,7 +117,6 @@ beforeEach(() => {
 	layer = new FogBrushLayer();
 	layer.maskTexture = {};
 	layer.renderHistory = () => rendered.push(true);
-	layer.setFill = () => {};
 	globalThis.canvas = {
 		ready: true, scene, fogBrush: layer, level: null,
 		dimensions: { sceneRect: {
@@ -252,6 +245,19 @@ test("manual Room Tool keeps its drag origin, radius, and Shift behaviour", () =
 	assert.deepEqual(sweeps[1].origin, canvas.mousePosition);
 	assert.equal(sweeps[1].config.radius, null);
 	assert.equal(sweeps[1].config.passThroughOpenDoors, false);
+});
+
+test("the Room Tool draws nothing, so saves no empty step, from a point outside the map", () => {
+	const drawn = [];
+	layer.renderBrush = ({ vertices }) => drawn.push(vertices);
+	layer.roomExpand = true;
+	layer._drawRoom({ x: 150, y: 50 });
+	layer.roomExpand = false;
+	layer.polygonOrigin = { x: 50, y: 50 };
+	layer._drawRoom({ x: 150, y: 50 });
+	assert.deepEqual(drawn, []);
+	layer._drawRoom({ x: 60, y: 50 });
+	assert.deepEqual(drawn, [[50, 50, 51, 50, 50, 51]]);
 });
 
 test("disabled fog is skipped without enabling it", async () => {
@@ -448,15 +454,15 @@ test("reset, blank, and Undo block API writes while saving, and unlock on failur
 });
 
 test("a failed reset preserves the local mask as well as the saved history", async () => {
-	let filled = false;
-	layer.setFill = () => {
-		filled = true;
-	};
+	const history = { events: [[{ a: 1 }]], pointer: 1 };
+	flags.set("history", structuredClone(history));
 	beforeWrite = () => {
 		throw new Error("Offline");
 	};
 	await assert.rejects(layer.resetMask());
-	assert.equal(filled, false);
+	assert.equal(rendered.length, 0);
+	assert.deepEqual(flags.get("history"), history);
+	assert.equal(layer.lock, false);
 });
 
 test("late manual history completions cannot redraw on a new scene", async () => {

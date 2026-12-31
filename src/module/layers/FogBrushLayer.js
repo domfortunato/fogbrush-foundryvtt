@@ -773,7 +773,8 @@ export default class FogBrushLayer extends MaskLayer {
 
 	_drawRoom(p, e) {
 		const vertices = this._getRoomVertices(p, e);
-		if (!vertices) return false;
+		// Outside the map there is no room: an empty polygon would be an empty Undo step
+		if (vertices.length < 6) return;
 
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.POLYGON,
