@@ -7,8 +7,11 @@
 // - a reload replays the same mask from the saved history;
 // - Ctrl+Z steps the history back one event, and the mask follows;
 // - Reset puts fog everywhere with an empty history, Blank reveals the whole Scene;
-// - the eye toggle switches the fog off (after its confirmation) and on again.
-import { CLEAR, FOG, at, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, maskAt, probe, probeScene, reload, sweep, untilEvents, viewScene } from "./lib.mjs";
+// - the eye toggle switches the fog off (after its confirmation) and on again;
+// - on a second Scene, with padding: the Room tool reveals a room; a drag from the map released past its edge finds
+//   no room and saves nothing (an empty event would be an Undo step that does nothing); with Expand on, a click
+//   past the edge is not taken at all (a press must land on the map).
+import { CLEAR, FOG, at, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, maskAt, probe, probeScene, reload, scaled, sweep, untilEvents, viewScene } from "./lib.mjs";
 
 const p = probe("dev:draw", { watchdogMs: 360000 });
 try {
@@ -110,6 +113,44 @@ try {
 	s = await fogState(page);
 	p.check(s.flagVisible === true && s.layerVisible === true, "the eye toggle switches the fog on again", s);
 	p.check(s.events === 1, "switching the fog off and on keeps the history", s);
+
+	// The Room tool, on a Scene with canvas beyond the map's edge. Each room the tool goes to draw is logged with
+	// its vertex count, so a release past the edge is seen to reach the tool, not only to save nothing.
+	await probeScene(p, page, "draw room edge", { padding: 0.25 });
+	const r = await page.evaluate(() => {
+		const { sceneRect, rect } = canvas.dimensions;
+		const L = canvas.fogBrush;
+		const draw = L._drawRoom.bind(L);
+		window.__fbRoomCalls = [];
+		L._drawRoom = (point, event) => {
+			window.__fbRoomCalls.push(L._getRoomVertices(point, event).length);
+			return draw(point, event);
+		};
+		const mid = { x: sceneRect.x + (sceneRect.width / 2), y: sceneRect.y + (sceneRect.height / 2) };
+		return { mid, right: sceneRect.right, padded: rect.width > sceneRect.width };
+	});
+	const past = { x: r.right + 150, y: r.mid.y };
+	const roomCalls = () => page.evaluate(() => [...window.__fbRoomCalls]);
+	await fogControl(page, "room");
+	await dragThrough(page, [r.mid, { x: r.mid.x + 600, y: r.mid.y }, past]);
+	await page.waitForTimeout(scaled(1500));
+	let calls = await roomCalls();
+	s = await fogState(page);
+	p.check(r.padded && calls.length === 1 && calls[0] === 0, "a Room drag released past the map's edge reaches the tool, which finds no room", { r, calls });
+	p.check(s.events === 0 && s.stored === 0 && s.buffer === 0, "and saves nothing", s);
+	await dragThrough(page, [r.mid, { x: r.mid.x + 200, y: r.mid.y }]);
+	s = await untilEvents(page, 1);
+	p.check(s.events === 1 && JSON.stringify(s.lastShapes) === "[3]" && s.lastOps === 1, "a Room drag released inside the map saves one event, a POLYGON", s);
+	m = await maskAt(page, [{ x: r.mid.x + 100, y: r.mid.y }, { x: r.mid.x + 400, y: r.mid.y }]);
+	p.check(m?.[0] === CLEAR && m?.[1] === FOG, "the room is revealed within the drag's reach, and not beyond it", m);
+	await clickTool(page, "expand");
+	const expand = await page.evaluate(() => canvas.fogBrush.roomExpand);
+	await clickAt(page, past);
+	await page.waitForTimeout(scaled(1500));
+	calls = await roomCalls();
+	s = await fogState(page);
+	p.check(expand === true && calls.length === 2 && s.events === 1 && s.stored === 1, "with Expand on, a click past the map's edge is not taken and saves nothing", { calls, s });
+	await clickTool(page, "expand");
 } catch(err) {
 	await p.threw(err);
 }

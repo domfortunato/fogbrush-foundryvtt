@@ -47,5 +47,5 @@ Fog Brush's first release.
   party in sight.
 
 ### Fixed
-- The Room tool saves nothing when a drag ends, or a click lands, outside the map. It used to save
-  an empty step, so the next Undo seemed to do nothing.
+- The Room tool saves nothing when a drag from the map is released outside it. It used to save an
+  empty step, so the next Undo seemed to do nothing.
