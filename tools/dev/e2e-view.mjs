@@ -20,7 +20,10 @@
 //   it staying, and a hidden one is not cut out; with nothing over the fog the layer draws straight, not into a
 //   texture of its own;
 // - under token vision, with the player's fog blue: a marked Tile out of the player's sight stays fog (no
-//   silhouette of core's darkness through the cut), and once the player's token sees it, it shows over the fog.
+//   silhouette of core's darkness through the cut), and once the player's token sees it, it shows over the fog;
+// - token vision off again, the marked Tile made a roof (opaque, above the tokens, fading to nothing while a token
+//   is under it): it shows over the fog; with the player's token under it, it fades and the unrevealed inside stays
+//   fog; with the token out again, it shows over the fog again.
 import {
 	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac,
 	scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene
@@ -408,6 +411,50 @@ try {
 	console.log(`  note  tile, in sight: ${tile.shown} (layer hidden ${tile.bare})`);
 	p.check(Boolean(inSight) && white(tile.bare) && close(tile.shown, tile.bare, 4),
 		"once the player's token sees it, the marked Tile shows over the fog, as with the layer hidden", { inSight, ...tile });
+
+	// A roof: token vision off again, the marked Tile given core's parchment picture (opaque), raised above the tokens
+	// and set to fade to nothing while a token is under it. Read at a corner of it the hero never covers.
+	await gm.evaluate(async (id) => {
+		await canvas.scene.update({ tokenVision: false });
+		await canvas.scene.tiles.get(id).update({
+			"texture.src": "ui/parchment.jpg", elevation: 20,
+			occlusion: { modes: [CONST.OCCLUSION_MODES.FADE], alpha: 0 }
+		});
+	}, tileId);
+	const roofReady = await until(pl, (id) => {
+		const m = canvas.tiles.get(id)?.mesh;
+		return canvas.ready && !canvas.scene.tokenVision && !canvas.visibility.visible && (m?.elevation === 20)
+			&& m.texture?.valid && String(m.texture.baseTexture?.resource?.src ?? "").includes("parchment");
+	}, tileId, { timeout: 30000 });
+	const ROOF = { x: 1800, y: 530 };
+	const roofLook = async () => {
+		const s = await shownAndBare(pl, TC, [ROOF, TF], { hidePause: true });
+		const occluded = await pl.evaluate((id) => canvas.tiles.get(id)?.mesh?.occluded ?? null, tileId);
+		return { shown: s.shown[0], bare: s.bare[0], fog: s.shown[1], occluded };
+	};
+	const bright = (px) => px.every((c) => c >= 150);
+	let roof = await roofLook();
+	console.log(`  note  roof, the hero outside: ${roof.shown} (layer hidden ${roof.bare})`);
+	p.check(Boolean(roofReady) && (roof.occluded === false) && bright(roof.bare) && close(roof.shown, roof.bare, 4),
+		"a marked roof shows over the fog, as with the layer hidden (token vision off)", roof);
+	const parchment = roof.bare;
+	const teleport = (x, y) => gm.evaluate(({ id, x, y }) => canvas.scene.tokens.get(id).move([{ x, y, action: "displace" }]),
+		{ id: heroToken, x, y });
+	await teleport(1670, 400);
+	const under = await until(pl, (id) => canvas.tiles.get(id)?.mesh?.occluded === true, tileId, { timeout: 10000 });
+	await pl.waitForTimeout(scaled(1500));
+	roof = await roofLook();
+	console.log(`  note  roof, the hero under it: ${roof.shown} (layer hidden ${roof.bare})`);
+	const insideBare = !close(roof.bare, parchment, 20) && !close(roof.bare, BLUE, 30);
+	p.check(Boolean(under) && close(roof.shown, BLUE, 6) && insideBare,
+		"with the player's token under it, the roof fades and the unrevealed inside stays fog", roof);
+	await teleport(1880, 1000);
+	const out = await until(pl, (id) => canvas.tiles.get(id)?.mesh?.occluded === false, tileId, { timeout: 10000 });
+	await pl.waitForTimeout(scaled(1500));
+	roof = await roofLook();
+	console.log(`  note  roof, the hero out again: ${roof.shown} (layer hidden ${roof.bare})`);
+	p.check(Boolean(out) && bright(roof.bare) && close(roof.shown, roof.bare, 4),
+		"with the token out again, the roof shows over the fog again", roof);
 } catch(err) {
 	await p.threw(err);
 }
