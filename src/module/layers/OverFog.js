@@ -50,8 +50,8 @@ export default class OverFog extends PIXI.Container {
 
 	/**
 	 * Drawn as they are into the sight filter's own texture, kept only where the user's tokens can see, then erased
-	 * from the fog by what is left (the filter blends ERASE), as PIXI.Container#renderAdvanced pushes a filter. The
-	 * filter covers the area set on this container (the screen: it has no bounds of its own).
+	 * from the fog by what is left (the filter blends ERASE), pushed the way a PIXI Container pushes its own
+	 * filters. The filter covers the area set on this container (the screen: it has no bounds of its own).
 	 * @param {PIXI.Renderer} renderer
 	 * @param {PIXI.DisplayObject[]} shapes
 	 * @param {PIXI.Filter} sight
