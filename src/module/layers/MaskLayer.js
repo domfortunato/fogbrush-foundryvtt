@@ -568,6 +568,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The Fog Picture, stretched over the map: on top of the colour and the blurred map, so a see-through picture
 		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
+		// Drawn sharp: Enable Blur's filter would blur the whole picture, not only its edges at a reveal.
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = new PIXI.Sprite(texture);
@@ -577,7 +578,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fogImageOverlayLayer.height = height;
 		this.fogImageOverlayLayer.mask = this.maskSprite;
 		this.fogImageOverlayLayer.zIndex = FOG_PICTURE_Z;
-		if (this.getSetting("blurEnable")) this.fogImageOverlayLayer.filters = [this.blur];
 		this.showFogAs();
 
 		if (this.blurredMap) this.addChild(this.blurredMap);

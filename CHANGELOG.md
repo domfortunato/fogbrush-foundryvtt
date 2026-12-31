@@ -25,7 +25,8 @@ Fog Brush's first release.
 
 ### Changed
 - **Fog Picture**, the overlay image renamed, is always drawn on top: over the fog colour and the
-  Blurred Map, so a see-through picture lets them show through. Enable Blur softens its edges as it
-  does the colour's. The Mask Sorting Order setting is gone: a Scene that drew the colour over its
-  picture, which at the default opacity hid the picture from players, now shows the picture. Saved
-  pictures and their opacities carry over; a Scene's Save or Reset clears its old order setting.
+  Blurred Map, so a see-through picture lets them show through. It is drawn sharp: Enable Blur
+  softens the colour's edges, not the picture. The Mask Sorting Order setting is gone: a Scene that
+  drew the colour over its picture, which at the default opacity hid the picture from players, now
+  shows the picture. Saved pictures and their opacities carry over; a Scene's Save or Reset clears
+  its old order setting.
