@@ -17,6 +17,11 @@
     </fieldset>
 
     <fieldset>
+        <legend>{{localize 'FOGBRUSH.tokensSettings'}}</legend>
+        {{formGroup fields.playerTokensOverFog value=playerTokensOverFog rootId=rootId localize=true}}
+    </fieldset>
+
+    <fieldset>
         <legend>{{localize 'FOGBRUSH.fogImageOverlaySettings'}}</legend>
         {{formGroup fields.fogImageOverlayFilePath value=fogImageOverlayFilePath rootId=rootId localize=true}}
         {{formGroup fields.fogImageOverlayGMAlpha value=fogImageOverlayGMAlpha rootId=rootId localize=true}}

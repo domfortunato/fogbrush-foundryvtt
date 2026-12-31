@@ -1,6 +1,6 @@
 import FogBrushLayer from "./layers/FogBrushLayer.js";
 import { createAPI } from "./api.js";
-import { controlToken, registerSettings } from "./settings.js";
+import { controlToken, migrateSettings, registerSettings } from "./settings.js";
 
 Hooks.once("init", async () => {
 	registerSettings();
@@ -78,6 +78,7 @@ Hooks.once("init", async () => {
 });
 
 Hooks.on("controlToken", controlToken);
+Hooks.once("ready", migrateSettings);
 
 // preCreate runs only on the client creating the Scene, so the flag goes in with the creation itself.
 // (createScene runs on every connected client, and a player's setFlag there is refused by the server.)

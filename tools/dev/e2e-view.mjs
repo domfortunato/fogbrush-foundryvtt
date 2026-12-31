@@ -11,7 +11,10 @@
 // - the toolbar's Player View shows the Gamemaster the fog as a player sees it, through a canvas draw,
 //   until it is switched off;
 // - with a fade time set, a change the Gamemaster makes fades in on the player's screen, while the
-//   Gamemaster sees it at once; with none, it shows at once.
+//   Gamemaster sees it at once; with none, it shows at once;
+// - with Player Tokens Over the Fog on for the Scene, a token the player owns shows over the fog on the
+//   player's screen as it does with the layer hidden, while a token no player owns stays under it, and a
+//   hidden one is not cut out; off, both stay under the fog.
 import { CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac, scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
@@ -211,6 +214,73 @@ try {
 	await pl.waitForTimeout(scaled(1000));
 	const instant = await fadeSamples(pl) ?? [];
 	p.check(instant.length > 0 && instant[0][1] === 0, "with the fade time at 0, a change shows on the player's screen at once", instant.slice(0, 3));
+
+	// Player Tokens Over the Fog: a token the player owns and one no player owns, both in the fog right of the
+	// reveal; core's mystery man as their image, white where it is read (on the face, below the eyes).
+	const playerId = await gm.evaluate((n) => game.users.getName(n)?.id, PLAYER);
+	const names = { hero: `${PROBE_TAG} Hero`, monster: `${PROBE_TAG} Monster` };
+	p.cleanup(() => gm.evaluate(async (names) => {
+		for (const n of Object.values(names)) await game.actors.getName(n)?.delete();
+	}, names));
+	const ids = await gm.evaluate(async ({ names, playerId }) => {
+		const type = game.documentTypes.Actor.find((t) => t !== CONST.BASE_DOCUMENT_TYPE);
+		const img = "icons/svg/mystery-man.svg";
+		const [hero, monster] = await foundry.documents.Actor.create([
+			{ name: names.hero, type, img, ownership: { [playerId]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } },
+			{ name: names.monster, type, img }
+		]);
+		const r = canvas.dimensions.sceneRect;
+		const at = (actor, fy) => ({
+			actorId: actor.id, name: actor.name, width: 2, height: 2, texture: { src: img },
+			displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, x: r.x + (r.width * 0.62), y: r.y + (r.height * fy)
+		});
+		const docs = await canvas.scene.createEmbeddedDocuments("Token", [at(hero, 0.3), at(monster, 0.6)]);
+		return { hero: docs[0].id, monster: docs[1].id };
+	}, { names, playerId });
+	const faces = await gm.evaluate((ids) => Object.fromEntries(Object.entries(ids).map(([k, id]) => {
+		const t = canvas.tokens.get(id);
+		return [k, { x: t.center.x, y: t.center.y + (t.w * 0.12) }];
+	})), ids);
+	await until(pl, (ids) => Object.values(ids).every((id) => canvas.tokens.get(id)?.mesh?.texture?.valid), ids,
+		{ timeout: 15000 });
+	const tokenLook = async () => {
+		const s = await shownAndBare(pl, C, [faces.hero, faces.monster, F], { hidePause: true });
+		return {
+			hero: { shown: s.shown[0], bare: s.bare[0] },
+			monster: { shown: s.shown[1], bare: s.bare[1] },
+			fog: s.shown[2]
+		};
+	};
+	const white = (px) => px.every((c) => c >= 200);
+	const black = (px) => close(px, [0, 0, 0], 12);
+	let tl = await tokenLook();
+	console.log(`  note  tokens, off: hero ${tl.hero.shown} (layer hidden ${tl.hero.bare}), monster ${tl.monster.shown} (layer hidden ${tl.monster.bare})`);
+	p.check(white(tl.hero.bare) && white(tl.monster.bare), "with the layer hidden, the player sees both tokens' images (white where read)", tl);
+	p.check(black(tl.hero.shown) && black(tl.monster.shown), "off (the default), both tokens stay under the fog on the player's screen", tl);
+	await gm.evaluate(() => canvas.scene.setFlag("fog-brush", "playerTokensOverFog", true));
+	const tokensOn = await until(pl, () => canvas.ready && Boolean(canvas.fogBrush?.overFog), null, { timeout: 20000 });
+	const cut = await pl.evaluate((ids) => {
+		const L = canvas.fogBrush;
+		const shapes = L.overFog?.shapes() ?? [];
+		const has = (id) => {
+			const t = canvas.tokens.get(id);
+			return { image: shapes.includes(t.mesh), name: shapes.includes(t.nameplate) };
+		};
+		return { hero: has(ids.hero), monster: has(ids.monster), ownTexture: L.filters?.length === 1 };
+	}, ids);
+	const heroOnly = cut.hero.image && cut.hero.name && !cut.monster.image && !cut.monster.name;
+	p.check(Boolean(tokensOn) && heroOnly && cut.ownTexture,
+		"on for the Scene, the player's fog is cut out for the hero's image and name only, the layer in a texture of its own", cut);
+	tl = await tokenLook();
+	console.log(`  note  tokens, on: hero ${tl.hero.shown} (layer hidden ${tl.hero.bare}), monster ${tl.monster.shown}, fog beside ${tl.fog}`);
+	p.check(close(tl.hero.shown, tl.hero.bare, 4), "the token the player owns shows over the fog, as with the layer hidden", tl.hero);
+	p.check(black(tl.monster.shown) && black(tl.fog), "the token no player owns, and the fog beside them, stay fog", { monster: tl.monster.shown, fog: tl.fog });
+	await gm.evaluate((id) => canvas.tokens.get(id).document.update({ hidden: true }), ids.hero);
+	const hid = await until(pl, (id) => {
+		const t = canvas.tokens.get(id);
+		return (!t || !t.mesh?.visible) && !(canvas.fogBrush.overFog?.shapes() ?? []).length;
+	}, ids.hero, { timeout: 10000 });
+	p.check(Boolean(hid), "a hidden token the player owns is not cut out: the player is not shown it", hid);
 } catch(err) {
 	await p.threw(err);
 }

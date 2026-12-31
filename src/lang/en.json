@@ -38,7 +38,6 @@
 				"name": "Z-Index",
 				"hint": "Displays the overlay over specific canvas layers and its objects.",
 				"choices": {
-					"belowTokens": "Under Tokens",
 					"tokens": "Above Tokens",
 					"controls": "Above Controls (e.g. doors, mouse cursors, pings)",
 					"interface": "Above Interfaces, such as scrolling numbers"
@@ -63,6 +62,10 @@
 		"blurredMapStrengthHint": "How far the blur smears the map, 1 to 100. At 100 it reaches a tenth of the map's longer side; at 50, a twentieth.",
 		"blurredMapDim": "Darken",
 		"blurredMapDimHint": "How much of the fog colour is laid over the blurred map, 0 to 100, so fog stands apart from what is revealed. At 0 the blurred map shows as it is; at 100 the colour hides it. The blurred map itself is drawn at the GM's or the player's fog opacity.",
+
+		"tokensSettings": "Tokens",
+		"playerTokensOverFog": "Player Tokens Over the Fog",
+		"playerTokensOverFogHint": "Tokens a player owns show over the fog, as the Scene lights them, with their names, so the party stays in sight before the fog around it is revealed. Every other token stays under the fog. A token's bars and effects stay under it too.",
 
 		"fogImageOverlaySettings": "Fog Picture",
 		"fogImageOverlay": "Picture",

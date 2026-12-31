@@ -52,6 +52,10 @@ export function registerSettings() {
 				min: 1, label: "FOGBRUSH.blurredMapStrength", hint: "FOGBRUSH.blurredMapStrengthHint"
 			}),
 			blurredMapDim: percent(40, { label: "FOGBRUSH.blurredMapDim", hint: "FOGBRUSH.blurredMapDimHint" }),
+			// Off: every token stays under the fog, as before this setting existed.
+			playerTokensOverFog: new BooleanField({
+				initial: false, label: "FOGBRUSH.playerTokensOverFog", hint: "FOGBRUSH.playerTokensOverFogHint"
+			}),
 			gmColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.gmColorTint" }),
 			playerColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.playerColorTint" }),
 			fogImageOverlayFilePath: new FilePathField({
@@ -129,8 +133,8 @@ export function registerSettings() {
 			required: true,
 			nullable: false,
 			initial: 1120,
+			// No "Under Tokens" (190): see migrateSettings
 			choices: {
-				190: "FOGBRUSH.SETTINGS.zIndex.choices.belowTokens",
 				220: "FOGBRUSH.SETTINGS.zIndex.choices.tokens",
 				1020: "FOGBRUSH.SETTINGS.zIndex.choices.controls",
 				1120: "FOGBRUSH.SETTINGS.zIndex.choices.interface"
@@ -142,6 +146,22 @@ export function registerSettings() {
 			if (layer) layer.zIndex = layer.getZIndex();
 		}
 	});
+}
+
+/**
+ * Bring a world's settings up to date, once, on the active GM's client.
+ * Z-Index "Under Tokens" (190) is gone: core erases what lies under its token layer in each token's shape, so every
+ * token showed through the fog, monsters in unrevealed rooms too. A world that chose it gets the fog over the tokens
+ * (Above Tokens) and Player Tokens Over the Fog on in its defaults, which keeps the party in sight.
+ */
+export async function migrateSettings() {
+	if (!game.users.activeGM?.isSelf) return;
+	if (game.settings.get("fog-brush", "zIndex") === 190) {
+		await game.settings.set("fog-brush", "zIndex", 220);
+		const config = game.settings.get("fog-brush", "config");
+		await game.settings.set("fog-brush", "config", { ...config, playerTokensOverFog: true });
+		console.log("Fog Brush | Z-Index Under Tokens is gone: set to Above Tokens, with Player Tokens Over the Fog on");
+	}
 }
 
 /**

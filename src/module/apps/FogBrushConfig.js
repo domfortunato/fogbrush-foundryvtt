@@ -104,6 +104,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			blurredMap: get("blurredMap"),
 			blurredMapStrength: Math.round(get("blurredMapStrength")),
 			blurredMapDim: Math.round(get("blurredMapDim")),
+			playerTokensOverFog: get("playerTokensOverFog"),
 			fogImageOverlayFilePath: get("fogImageOverlayFilePath"),
 			fogImageOverlayGMAlpha: Math.round(get("fogImageOverlayGMAlpha")),
 			fogImageOverlayPlayerAlpha: Math.round(get("fogImageOverlayPlayerAlpha")),

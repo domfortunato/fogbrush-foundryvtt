@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 // PIXI renderer, and polygon engine are substituted; geometry needs in-app QA.
 let sweeps;
 let makePolygon;
-globalThis.PIXI = { Graphics: class {}, Sprite: class {} };
+globalThis.PIXI = { Graphics: class {}, Sprite: class {}, Container: class {}, BLEND_MODES: { NORMAL: 0, ERASE: 26 } };
 globalThis.Hooks = { on() {} };
 globalThis.CONST = {
 	EDGE_SENSE_TYPES: { NONE: 0 }, EDGE_DIRECTION_MODES: { BOTH: 0, NORMAL: 1 },
@@ -51,7 +51,8 @@ const { historyBatches, onlyHistoryChanged } = await import("../src/module/histo
 const { default: FogBrushLayer } = await import("../src/module/layers/FogBrushLayer.js");
 const { getDoorOrigins } = await import("../src/module/roomGeometry.js");
 const { CWSPNoDoors } = await import("../src/module/ClockwiseSweep.js");
-const { controlToken } = await import("../src/module/settings.js");
+const { controlToken, migrateSettings } = await import("../src/module/settings.js");
+const { default: OverFog, playerTokenShapes } = await import("../src/module/layers/OverFog.js");
 let layer;
 let scene;
 let api;
@@ -710,4 +711,64 @@ test("letting a player's token go keeps the player's look while Player View is o
 	// A token no player owns, controlled in Player View, keeps the player's look too
 	controlToken({ actor: { hasPlayerOwner: false } }, true);
 	assert.deepEqual(look(), PLAYER_LOOK);
+});
+
+/** A token as Player Tokens Over the Fog reads it: its owner, its image's visibility, its nameplate's. */
+function overFogToken(name, { player = true, shown = true, plate = true } = {}) {
+	return {
+		actor: { hasPlayerOwner: player },
+		mesh: { name: `${name} image`, visible: shown },
+		nameplate: { name: `${name} name`, visible: plate }
+	};
+}
+
+test("Player Tokens Over the Fog cuts out each shown player token's image and name, and nothing else", () => {
+	const shapes = playerTokenShapes([
+		overFogToken("hero"),
+		overFogToken("monster", { player: false }),
+		overFogToken("hidden hero", { shown: false }),
+		overFogToken("quiet hero", { plate: false }),
+		{ actor: null, mesh: { visible: true } }
+	]);
+	assert.deepEqual(shapes.map((x) => x.name), ["hero image", "hero name", "quiet hero image"]);
+	assert.deepEqual(playerTokenShapes(), []);
+});
+
+test("the cut-outs draw each shape with ERASE blending and no filters, then put it back", () => {
+	const seen = [];
+	const shape = (name, more = {}) => ({
+		name, visible: true, renderable: true, worldAlpha: 1, blendMode: 0, filters: ["glow"],
+		render() {
+			seen.push({ name, blendMode: this.blendMode, filters: this.filters });
+		},
+		...more
+	});
+	const shown = shape("shown");
+	const shapes = [shown, shape("invisible", { visible: false }), shape("faded", { worldAlpha: 0 }),
+		shape("culled", { renderable: false }), shape("gone", { destroyed: true })];
+	new OverFog(() => shapes).render({});
+	assert.deepEqual(seen, [{ name: "shown", blendMode: PIXI.BLEND_MODES.ERASE, filters: null }]);
+	assert.equal(shown.blendMode, 0);
+	assert.deepEqual(shown.filters, ["glow"]);
+});
+
+test("a world on Z-Index Under Tokens moves to Above Tokens with Player Tokens Over the Fog on, once, by the active GM", async () => {
+	const stored = { zIndex: 190, config: { gmColorAlpha: 60 } };
+	const sets = [];
+	game.settings = {
+		get: (_scope, key) => stored[key],
+		set: async (_scope, key, value) => {
+			sets.push(key);
+			stored[key] = value;
+		}
+	};
+	game.users = { activeGM: { isSelf: false } };
+	await migrateSettings();
+	assert.deepEqual(sets, [], "only the active GM migrates");
+	game.users.activeGM.isSelf = true;
+	await migrateSettings();
+	assert.equal(stored.zIndex, 220);
+	assert.deepEqual(stored.config, { gmColorAlpha: 60, playerTokensOverFog: true });
+	await migrateSettings();
+	assert.deepEqual(sets, ["zIndex", "config"], "a second run changes nothing");
 });

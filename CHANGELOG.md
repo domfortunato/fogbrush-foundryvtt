@@ -22,6 +22,11 @@ Fog Brush's first release.
   it is switched off. Nothing is saved: a reload switches it off. Only the fog's look changes; what
   Foundry lets the GM see is the GM's as before. With Preview Player Vision, letting a token go keeps
   the player's look while Player View is on.
+- **Player Tokens Over the Fog** in the fog configuration (world defaults and each Scene's), off by
+  default: tokens a player owns show over the fog, as the Scene lights them and with their names, so
+  the party stays in sight before the fog around it is revealed. Every other token stays under the
+  fog, as do bars and effects. Only tokens Foundry shows that user are drawn: a hidden token stays
+  hidden.
 
 ### Changed
 - **Fog Picture**, the overlay image renamed, is always drawn on top: over the fog colour and the
@@ -30,3 +35,7 @@ Fog Brush's first release.
   drew the colour over its picture, which at the default opacity hid the picture from players, now
   shows the picture. Saved pictures and their opacities carry over; a Scene's Save or Reset clears
   its old order setting.
+- **Z-Index: Under Tokens is gone.** Foundry erases whatever lies under its token layer in each
+  token's shape, so every token showed through the fog, monsters in unrevealed rooms too. A world
+  that chose it is set to Above Tokens with Player Tokens Over the Fog switched on, which keeps the
+  party in sight.

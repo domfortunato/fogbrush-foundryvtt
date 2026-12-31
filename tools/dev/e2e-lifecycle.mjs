@@ -93,6 +93,12 @@ try {
 	const z = () => gm.evaluate(() => ({ layer: canvas.fogBrush.zIndex, setting: game.settings.get("fog-brush", "zIndex") }));
 	let zi = await z();
 	p.check(zi.layer === zi.setting, "the Gamemaster's layer has the zIndex setting's value", zi);
+	const choices = await gm.evaluate(() => {
+		const type = game.settings.settings.get("fog-brush.zIndex").type;
+		return Object.keys(type.choices ?? {});
+	});
+	p.check(choices.length > 0 && !choices.includes("190"),
+		"the zIndex setting offers no Under Tokens (190): every token showed through the fog", choices);
 	await gm.evaluate(() => ui.controls.activate({ control: "tokens" }));
 	await gm.waitForTimeout(scaled(300));
 	zi = await z();

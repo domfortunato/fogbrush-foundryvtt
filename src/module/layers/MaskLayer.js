@@ -7,6 +7,7 @@
 
 import BrushPreview from "./BrushPreview.js";
 import FogColorLayer from "./FogColorLayer.js";
+import OverFog, { playerTokenShapes } from "./OverFog.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -25,6 +26,9 @@ const BLURRED_MAP_SIDE = 2048;
  * fog over a player's padding (7000).
  */
 const FOG_PICTURE_Z = 6000;
+
+/** Player Tokens Over the Fog's cut-outs, over everything else in the layer. */
+const OVER_FOG_Z = 8000;
 
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
@@ -50,6 +54,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/** The ids of the history batches the mask holds, oldest first (see history.js). */
 	#rendered = [];
+
+	/** The pass-through filter that gives the layer a texture of its own while Player Tokens Over the Fog is on. */
+	#ownTexture = null;
 
 	/** How many history batches the mask holds. */
 	get pointer() {
@@ -580,10 +587,21 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fogImageOverlayLayer.zIndex = FOG_PICTURE_Z;
 		this.showFogAs();
 
+		// Player Tokens Over the Fog. Erasing must reach only this layer's fog, so while it is on the layer draws
+		// into a texture of its own, as core's interface group does for its tokens' own cut-outs.
+		this.overFog = null;
+		if (this.getSetting("playerTokensOverFog")) {
+			this.overFog = new OverFog(() => playerTokenShapes(canvas.tokens?.placeables));
+			this.overFog.zIndex = OVER_FOG_Z;
+		}
+		this.filters = this.overFog ? [this.#ownTexture ??= new foundry.canvas.rendering.filters.VoidFilter()] : null;
+		this.filterArea = this.overFog ? canvas.app.screen : null;
+
 		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
 		this.addChild(this.fogColorLayer.mask);
 		if (this.paddingFog) this.addChild(this.paddingFog);
+		if (this.overFog) this.addChild(this.overFog);
 	}
 }
