@@ -8,7 +8,7 @@
 // It refuses a world that still holds a probe's leftovers (a Scene or User named with PROBE_TAG),
 // since a snapshot of it would hand them to every later run. The world's module list is the only thing
 // it writes.
-import { MODULE_ID, PROBE_TAG, VIEWPORT, joinAs, reload, scaled, watchPage } from "./lib.mjs";
+import { LAUNCH, MODULE_ID, PROBE_TAG, VIEWPORT, joinAs, reload, scaled, watchPage } from "./lib.mjs";
 import { chromium } from "playwright";
 
 const QUIET_MS = 5000;
@@ -19,7 +19,7 @@ const timer = setTimeout(() => {
 	process.exit(1);
 }, LIMIT);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(LAUNCH);
 let settled = false;
 try {
 	const page = await (await browser.newContext({ viewport: VIEWPORT })).newPage();

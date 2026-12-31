@@ -42,6 +42,13 @@ export const MODULE_ID = "fog-brush";
 export const VIEWPORT = { width: 1600, height: 1000 };
 export const TIME_SCALE = Math.max(1, Number(process.env.MB_TIME_SCALE) || 1);
 export const SHOTS = process.env.MB_SHOTS ?? path.resolve("tools/dev/out");
+/**
+ * How the probes start Chromium. Playwright's default headless shell draws WebGL in software (SwiftShader), which
+ * on a workstation is slow enough to fail timed checks. MB_GPU=1, on Windows: Chromium's new headless mode, drawing
+ * on the machine's GPU through ANGLE's Direct3D 11. Unset, the default, as the farm runs.
+ */
+export const GPU = process.env.MB_GPU === "1";
+export const LAUNCH = GPU ? { channel: "chromium", args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] } : {};
 /** In the name of everything a probe creates. */
 export const PROBE_TAG = "[fog-brush-probe]";
 /** The mask's red channel: 255 where there is fog, 0 where it is revealed. */
@@ -57,6 +64,20 @@ export const scaled = (ms) => Math.round(ms * TIME_SCALE);
  *   p.check(cond, "what was expected", "what was seen instead")
  *   await p.finish()   // runs the cleanups, prints the summary, closes the browser, exits
  */
+/** The WebGL renderer a browser draws with, read on a blank page (SwiftShader means software). */
+async function webglRenderer(browser) {
+	const page = await browser.newPage();
+	try {
+		return await page.evaluate(() => {
+			const gl = document.createElement("canvas").getContext("webgl2");
+			const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+			return gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "no WebGL2";
+		});
+	} finally {
+		await page.close();
+	}
+}
+
 export function probe(label, { watchdogMs = 300000 } = {}) {
 	let passed = 0;
 	let total = 0;
@@ -108,7 +129,10 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 	timer.unref();
 
 	async function newPage(pageErrors = errors, contextOptions = {}) {
-		browser ??= await chromium.launch();
+		if (!browser) {
+			browser = await chromium.launch(LAUNCH);
+			if (GPU) console.log(`  note  MB_GPU: WebGL on ${await webglRenderer(browser)}`);
+		}
 		const page = await (await browser.newContext({ viewport: VIEWPORT, ...contextOptions })).newPage();
 		await page.addInitScript(armCompatibility, `/modules/${MODULE_ID}/`);
 		watchPage(page, pageErrors, warnings);
