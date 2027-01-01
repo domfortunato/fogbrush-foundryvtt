@@ -2,7 +2,7 @@
 	"id": "fog-brush",
 	"title": "Fog Brush",
 	"description": "Fog Brush lets a GM draw fog of war by hand: a brush, boxes, ellipses, polygons, whole grid spaces and whole rooms, to reveal or hide, with Undo. The GM sees through the fog, players see it at an opacity of the GM's choosing, and changes can fade in.",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"authors": [
 		{
 			"name": "Dom Bosco aka domfortunato",
