@@ -536,7 +536,9 @@ export default class FogBrushLayer extends MaskLayer {
 		this.#brushPrev = null;
 		// Wait for a save in progress, then save anything drawn since
 		while (this.lock) {
-			await new Promise((resolve) => setTimeout(resolve, 10));
+			await new Promise((resolve) => {
+				setTimeout(resolve, 10);
+			});
 		}
 		if (this.historyBuffer.length > 0) await this.commitHistory();
 	}
@@ -653,19 +655,16 @@ export default class FogBrushLayer extends MaskLayer {
 	_pointerDownPolygon(p) {
 		if (!this.polygon) this.polygon = [];
 		const { x, y } = this.getPositions(p);
-		// If this is not the first vertex...
 		if (this.polygon.length) {
-			// Check if new point is close enough to start to close the polygon
+			// A point close enough to the first vertex closes the polygon
 			const xo = Math.abs(this.polygon[0].x - x);
 			const yo = Math.abs(this.polygon[0].y - y);
 			if (xo < this.DEFAULTS.handlesize && yo < this.DEFAULTS.handlesize) {
 				this._pointerClosePolygon();
 				return;
 			}
-		}
-		// If this is first vertex...
-		else {
-			// Draw shape handle
+		} else {
+			// The first vertex: draw the polygon's handle
 			this.polygonHandle.x = x - this.DEFAULTS.handlesize;
 			this.polygonHandle.y = y - this.DEFAULTS.handlesize;
 			this.polygonHandle.visible = true;
