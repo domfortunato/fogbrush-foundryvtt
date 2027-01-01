@@ -3,12 +3,12 @@
 Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becomes `## X.Y.Z`:
 `npm run release X.Y.Z` takes that section as the release notes.
 
-## Unreleased
+## 2.0.0
 
 Fog Brush's first release: a module that lets a GM draw fog of war by hand, over Foundry's own
 vision or without it. Brush, Rectangle, Ellipse, Polygon, Grid and Room tools reveal or hide fog,
-every change can be undone, and a GM-only API reveals or applies fog from scripts. The README lists
-every feature; these are the newest.
+every change can be undone, and a GM-only API reveals or applies fog from scripts. It runs on
+Foundry 14, build 14.368 or later. The README lists every feature; these are the newest.
 
 ### Added
 - **Player Fog Opacity** in the fog configuration (world defaults and each Scene's): how opaque the
