@@ -350,9 +350,11 @@ try {
 		const drawnOver = await overCount();
 		const held = await read(from, to);
 		await pl.mouse.up();
+		// Off the hero, over bare map: core shows a hovered token's ruler
+		await pl.mouse.move(b.x - 400, b.y, { steps: 5 });
 		const moved = await until(pl, ({ id, y }) => {
 			const t = canvas.tokens.get(id);
-			return (Math.abs(t.document.y - y) >= 100) && !t.ruler?.visible;
+			return (Math.abs(t.document.y - y) >= 100) && (Math.abs(t.y - t.document.y) < 1) && !t.ruler?.visible;
 		}, { id: ids.hero, y }, { timeout: 10000 });
 		await pl.waitForTimeout(scaled(800));
 		return { before, held, after: await read(from, to), drawnOver, moved: Boolean(moved) };
