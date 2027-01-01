@@ -33,10 +33,13 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       # The tag's own commit on both triggers, with history, so the annotated tag's body is readable.
+      # The job's token can write releases: it is not left in git's config for the steps after this
+      # (npm ci, the build), and only the steps that need it are given it.
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Fetch the tag object (checkout can leave an annotated tag lightweight)
         run: git fetch --force origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
