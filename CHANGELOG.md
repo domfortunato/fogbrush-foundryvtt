@@ -15,6 +15,18 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
 
 ### Changed
 - The module's author shows as Dom Bosco aka domfortunato.
+- The Reset dialog says what its two buttons do: Reset covers the whole map in fog again, Blank
+  reveals all of it, and either one means earlier changes can no longer be undone.
+- The toolbar calls the Rectangle tool by that name, and the cog's tooltip names the window it opens,
+  Fog Configuration.
+
+### Fixed
+- The Grid tool's preview of the space under the pointer, and the walls the Room tool shows, were
+  drawn under the fog: at a fog opacity of 100, in Player View or under an opaque Fog Picture the GM
+  could not see them on fogged ground. Both show over the fog now.
+- A stroke still being saved when the canvas moved to another Scene or Level could show on that one's
+  fog, on the GM's screen only, until it was next drawn.
+- With no Fog Picture, the fog no longer spends a drawing pass on it every frame.
 
 ## 2.0.0
 
