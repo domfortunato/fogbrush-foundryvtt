@@ -297,8 +297,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			this.#dropFades();
 			this.setFill();
 			this.drawOps(ops);
-			// A stroke still being drawn stays on the mask until it is saved
-			this.drawOps(this.historyBuffer);
+			// A stroke still being drawn stays on the mask until it is saved: on the Scene and Level it is drawn on,
+			// not on the next one's mask when the canvas moves on before the save is done (or after a failed one)
+			const stroke = this._strokeContext;
+			if (!stroke || ((stroke.scene === canvas.scene) && (stroke.historyKey === this.getHistoryKey()))) {
+				this.drawOps(this.historyBuffer);
+			}
 		} else if (ops.length) {
 			if (fade > 0) this.fadeIn(ops, fade);
 			else this.drawOps(ops);
@@ -667,6 +671,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
+		// No picture, nothing drawn: a masked sprite costs a pass over its area every frame, empty or not
+		this.fogImageOverlayLayer.visible = Boolean(texture);
 		// A video: core loads media paused and starts its own (a Level's background, a Tile) by hand; muted, looped
 		const video = game.video.getVideoSource(texture);
 		if (video) {
@@ -692,6 +698,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 				{ shapes: () => playerMovementShapes(canvas.tokens, canvas.interface?.grid), over: true }
 			);
 		}
+		overFogSources.push(...this._toolsOverFog());
 		this.overFog = new OverFog(...overFogSources);
 		this.overFog.zIndex = OVER_FOG_Z;
 		this.overFog.filterArea = canvas.app.screen;
@@ -706,6 +713,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.addChild(this.maskSprite);
 		if (this.paddingFog) this.addChild(this.paddingFog);
 		this.addChild(this.overFog);
+	}
+
+	/**
+	 * What the layer's own tools show over the fog, as OverFog sources: none here.
+	 * @returns {object[]}
+	 */
+	_toolsOverFog() {
+		return [];
 	}
 
 	/**

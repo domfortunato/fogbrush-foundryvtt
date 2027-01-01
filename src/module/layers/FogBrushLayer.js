@@ -166,6 +166,35 @@ export default class FogBrushLayer extends MaskLayer {
 		this.polygonHandle = preview(BOX, { fill: 0xff6400, width: size, height: size, zIndex: PREVIEW_Z + 5 });
 		// Pointer used for Polygon, Box and Ellipse tools
 		this.genericPointer = preview(ELLIPSE, { width: handle / 2, height: handle / 2, zIndex: PREVIEW_Z + 5 });
+		// The grid space the Grid tool would paint. Drawn here, not in core's grid highlight, which is under the fog
+		this.gridPreview = this.addChild(new PIXI.Graphics());
+		this.gridPreview.zIndex = PREVIEW_Z;
+	}
+
+	/**
+	 * Show the grid space at top-left corner x, y as the Grid tool's preview, shaped as core's grid highlight shapes
+	 * one; with no corner, none.
+	 * @param {number} [x]
+	 * @param {number} [y]
+	 */
+	#showGridSpace(x, y) {
+		const g = this.gridPreview;
+		if (!g || g.destroyed) return;
+		g.clear();
+		if ((x === undefined) || canvas.grid.isGridless) return;
+		const cx = x + (canvas.grid.sizeX / 2);
+		const cy = y + (canvas.grid.sizeY / 2);
+		const points = canvas.grid.getShape().map((pt) => ({ x: pt.x + cx, y: pt.y + cy }));
+		g.beginFill(this.#previewTint, 0.4).drawPolygon(points).endFill();
+	}
+
+	/**
+	 * The walls the Room tool shows (it fills the space they enclose): core draws them under the fog, so they are
+	 * drawn over it too, as the tool's own preview is.
+	 * @override
+	 */
+	_toolsOverFog() {
+		return [{ shapes: () => ((this.active && (this.activeTool === "room")) ? [canvas.walls.objects] : []), over: true }];
 	}
 
 	_activate() {
@@ -173,7 +202,6 @@ export default class FogBrushLayer extends MaskLayer {
 		this.brushSize ??= canvas.grid.size / 2;
 		// The previews are the layer's children: a canvas draw destroys them, and they last until it does
 		if (!this.#previewsReady) this.#makePreviews();
-		canvas.interface.grid.addHighlightLayer("fogBrush");
 		// For cases when the layer is redrawn: leaving the layer hid the Room tool's walls (clearActiveTool)
 		if (this.activeTool) this.setPreviewTint();
 		if (this.activeTool === "room") this.#showWalls(true);
@@ -416,21 +444,13 @@ export default class FogBrushLayer extends MaskLayer {
 		return { x, y };
 	}
 
-	highlightConfig(x, y) {
-		return { x, y, color: this.#previewTint, alpha: 0.4 };
-	}
-
 	setPreviewTint() {
 		// Red while the brush hides fully, green while it reveals, even in part
 		this.#previewTint = this.#brushOpacityPercent < 100 ? 0x00ff00 : 0xff0000;
 		if (!this.#previewsReady) return;
 		const previews = [this.ellipsePreview, this.boxPreview, this.polygonPreview, this.genericPointer];
 		for (const preview of previews) preview.tint = this.#previewTint;
-		if (this.activeTool === "grid" && this.#lastPosition) {
-			const { x, y } = this.#lastPosition;
-			canvas.interface.grid.clearHighlightLayer("fogBrush");
-			canvas.interface.grid.highlightPosition("fogBrush", this.highlightConfig(x, y));
-		}
+		if (this.activeTool === "grid" && this.#lastPosition) this.#showGridSpace(this.#lastPosition.x, this.#lastPosition.y);
 	}
 
 	/**
@@ -450,7 +470,7 @@ export default class FogBrushLayer extends MaskLayer {
    * Aborts any active drawing tools
    */
 	clearActiveTool() {
-		canvas.interface.grid.clearHighlightLayer("fogBrush");
+		this.#showGridSpace();
 		if (!this.#previewsReady) return;
 		for (const preview of [this.boxPreview, this.ellipsePreview, this.polygonHandle, this.genericPointer]) {
 			preview.visible = false;
@@ -880,12 +900,12 @@ export default class FogBrushLayer extends MaskLayer {
 	}
 
 	_pointerMoveGrid(p) {
-		canvas.interface.grid.clearHighlightLayer("fogBrush");
+		this.#showGridSpace();
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y) || canvas.grid.isGridless) return;
 		// The grid space under the pointer, as core's grid has it (its size, its hexagons' corners)
 		const offset = canvas.grid.getOffset({ x: p.x, y: p.y });
 		const { x, y } = canvas.grid.getTopLeftPoint(offset);
-		canvas.interface.grid.highlightPosition("fogBrush", this.highlightConfig(x, y));
+		this.#showGridSpace(x, y);
 		this.#lastPosition = { x, y };
 		if (!this.op) return;
 		const cell = `${offset.i},${offset.j}`;

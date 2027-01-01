@@ -10,7 +10,8 @@
 // - each redraw frees the last blurred copy's texture;
 // - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
 //   their own again on releasing it;
-// - the Fog Picture (core's parchment) is drawn over the fog colour and the blurred map, cut by the same mask,
+// - with no Fog Picture its sprite is not drawn at all; with one (core's parchment) it is drawn over the fog colour
+//   and the blurred map, cut by the same mask,
 //   sharp (Soft Fog Edges' filter is not on it), also on a Scene saved with the retired Mask Sorting Order set to
 //   the colour over it;
 //   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each;
@@ -191,12 +192,16 @@ try {
 	// Order, set to the colour over the picture, as a Scene saved while it existed carries it, changes nothing.
 	const strip = strips[1];
 	const base = await pixels(pl, C, strip, { hidePause: true });
+	const none = await pl.evaluate(() => ({ path: canvas.fogBrush.getSetting("fogImageOverlayFilePath") || null,
+		visible: canvas.fogBrush.fogImageOverlayLayer.visible }));
+	p.check(!none.path && (none.visible === false), "with no Fog Picture, its sprite is not drawn at all", none);
 	await setFlags(gm, {
 		fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100, fogImageOverlayZIndex: 4000
 	});
 	const pictured = (page, alpha) => until(page, ({ alpha }) => {
 		const s = canvas.fogBrush?.fogImageOverlayLayer;
-		return canvas.ready && Boolean(s?.texture?.valid) && Boolean(s.texture.baseTexture?.resource?.src?.includes("parchment"))
+		return canvas.ready && Boolean(s?.visible) && Boolean(s.texture?.valid)
+			&& Boolean(s.texture.baseTexture?.resource?.src?.includes("parchment"))
 			&& (Math.abs(s.alpha - alpha) < 0.01);
 	}, { alpha }, { timeout: 30000 });
 	const drawn = { player: Boolean(await pictured(pl, 1)), gm: Boolean(await pictured(gm, 0.6)) };

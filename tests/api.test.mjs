@@ -423,6 +423,35 @@ test("an in-flight save finishes on its captured scene without drawing onto the 
 	assert.equal(rendered.length, 0);
 });
 
+test("a stroke still saving is drawn again on its own Scene and Level, never on the next one's mask", async () => {
+	const renderHistory = FogBrushLayer.prototype.renderHistory;
+	const drawn = [];
+	canvas.app = { ticker: { remove() {} } };
+	layer.setFill = () => {};
+	layer.drawOps = (ops) => drawn.push(...ops);
+	const stroke = { shape: 1, x: 10, y: 10 };
+	layer._strokeContext = layer._getHistoryContext();
+	layer.historyBuffer.push(stroke);
+	const hold = holdWrites();
+	const saving = layer.commitHistory();
+	await hold.entered;
+	renderHistory.call(layer, { record: {}, full: true });
+	assert.deepEqual(drawn, [stroke], "the same Scene drawn again: the stroke stays on its mask");
+	drawn.length = 0;
+	canvas.scene = { id: "other" };
+	renderHistory.call(layer, { record: {}, full: true });
+	assert.deepEqual(drawn, [], "another Scene's mask");
+	canvas.scene = scene;
+	canvas.level = { id: "upstairs" };
+	layer._activeLevelId = "upstairs";
+	renderHistory.call(layer, { record: {}, full: true });
+	assert.deepEqual(drawn, [], "another Level's mask");
+	hold.release();
+	await saving;
+	assert.equal(writes.length, 1, "saved where it was drawn");
+	assert.deepEqual(Object.keys(writes[0].changes), ["history"]);
+});
+
 test("native level history is used without modifying another level", async () => {
 	canvas.level = { id: "upstairs" };
 	layer._activeLevelId = "upstairs";
