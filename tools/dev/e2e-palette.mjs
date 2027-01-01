@@ -4,7 +4,8 @@
 // - its size slider sets the brush's size, and its Hide and Reveal buttons set the opacity setting and
 //   the brush's opacity together;
 // - after a reload the brush uses the opacity the setting saved (the palette shows the setting);
-// - the palette's own close button closes it and turns the toggle off.
+// - the palette's own close button closes it and turns the toggle off, and so does Esc;
+// - its sliders are named by their labels, and Hide and Reveal are buttons a keyboard reaches.
 // The opacity is a client setting (each GM's own, kept in the browser): it is put back as it was found.
 import { clickTool, fogControl, probe, probeScene, reload, scaled, sweep, until, viewScene } from "./lib.mjs";
 
@@ -48,6 +49,14 @@ try {
 		opacity: document.querySelector(`${sel} input[name="brushOpacity"]`)?.value ?? null
 	}), PALETTE);
 	p.check(Number(inputs.size) === b.size && Number(inputs.opacity) === b.setting, "the palette shows the brush's size and the saved opacity", { inputs, b });
+	const reach = await page.evaluate((sel) => {
+		const el = document.querySelector(sel);
+		const labelled = [...el.querySelectorAll("input[type=range]")].filter((i) => i.labels?.length === 1).length;
+		const buttons = [...el.querySelectorAll("[data-action=brushOpacityToggle]")].filter((b) => b.tabIndex >= 0).length;
+		return { labelled, buttons };
+	}, PALETTE);
+	p.check(reach.labelled === 2 && reach.buttons === 2,
+		"the palette's sliders are named by their labels, and Hide and Reveal are reached by keyboard", reach);
 
 	// Size.
 	await page.evaluate((sel) => {
@@ -82,6 +91,14 @@ try {
 	b = await brush(page);
 	p.check(!b.palette, "the palette's close button closes it", b);
 	p.check(b.toggle === false, "closing the palette turns its toggle off", b);
+
+	// Esc closes every window without asking its control: the toggle goes off too
+	await openPalette(page);
+	await page.locator("#board").hover({ position: { x: 10, y: 10 } }).catch(() => {});
+	await page.keyboard.press("Escape");
+	await page.waitForTimeout(scaled(800));
+	b = await brush(page);
+	p.check(!b.palette && (b.toggle === false), "Esc closes the palette and turns its toggle off", b);
 } catch(err) {
 	await p.threw(err);
 }

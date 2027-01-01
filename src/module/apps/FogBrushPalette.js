@@ -64,6 +64,7 @@ export default class FogBrushPalette extends HandlebarsApplicationMixin(Applicat
 	_onClose(options) {
 		super._onClose(options);
 		canvas.fogBrush.palette = null;
+		if (options.closeKey) canvas.fogBrush.paletteClosedByKey();
 	}
 
 	static #onBrushOpacityToggle(event, target) {

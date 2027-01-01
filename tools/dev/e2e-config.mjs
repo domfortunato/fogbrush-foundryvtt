@@ -5,14 +5,20 @@
 //   differs from the defaults), leaves the world setting alone, and redraws the fog with them;
 // - the world's defaults window (Configure Settings) shows the world's values, not this Scene's, and saves
 //   (with no overlay image chosen, a blank path the setting once refused);
-// - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again;
+// - Reset in the Scene's window asks first, then drops the Scene's values, and the fog is drawn with the defaults
+//   again; answered No, it changes nothing;
+// - a value the Scene does not set stays the world's when the world's changes while the Scene's window is open;
+// - a colour the fog cannot be drawn in is not saved on the Scene;
 // - Save and Reset are one Scene update each: every update redraws the canvas on each other client.
 // - the window has no Mask Sorting Order (retired), and saving a Scene that still carries it clears it.
 // - the Assistant GM opacity is a blank number field (the GM opacity), saved as a flag and blanked again.
-// - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward), its
+// - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward, with what
+//   was typed in it), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
 // The world setting is put back as it was found.
-import { clickTool, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene } from "./lib.mjs";
+import {
+	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
+} from "./lib.mjs";
 
 const p = probe("dev:config", { watchdogMs: 240000 });
 
@@ -91,6 +97,11 @@ try {
 	p.check(windows === 1, "the cog a second time brings the open window forward, not a second one", windows);
 	let v = await shown(page, SCENE);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the Scene's fog window opens on the world's GM alpha", { shown: v, world });
+	await setField(page, SCENE, "gmColorAlpha", 41);
+	await clickTool(page, "sceneConfig");
+	await page.waitForTimeout(scaled(500));
+	v = await shown(page, SCENE);
+	p.check(Number(v?.gmColorAlpha) === 41, "brought forward by the cog, the open window keeps what was typed in it", v);
 	p.check(await setField(page, SCENE, "gmColorAlpha", 30) && await setField(page, SCENE, "playerColorTint", "#336699"), "the GM alpha and player tint fields can be edited");
 	await countUpdates(page);
 	await save(SCENE);
@@ -136,10 +147,17 @@ try {
 	await page.waitForTimeout(scaled(1000));
 	await closeFogWindows();
 
-	// Reset drops the Scene's values.
+	// Reset asks first: No changes nothing; Yes drops the Scene's values.
 	await openSceneWindow();
 	await countUpdates(page);
 	await page.locator(`${SCENE} button[data-action="reset"]`).first().click();
+	await dialogButton(page, "no");
+	await page.waitForTimeout(scaled(800));
+	const kept = await page.evaluate(() => canvas.scene.flags["fog-brush"]?.gmColorAlpha ?? null);
+	const keptUpdates = await updates(page);
+	p.check(kept === 30 && keptUpdates === 0, "Reset asks first, and answered No changes nothing", { kept, keptUpdates });
+	await page.locator(`${SCENE} button[data-action="reset"]`).first().click();
+	await dialogButton(page, "yes");
 	const cleared = await until(page, () => {
 		const f = canvas.scene.flags["fog-brush"] ?? {};
 		return !("gmColorAlpha" in f) && !("playerColorTint" in f) ? f : null;
@@ -151,6 +169,33 @@ try {
 	p.check(resets === 1, "Reset in the Scene's fog window is one Scene update", resets);
 	const visible = await page.evaluate(() => canvas.scene.getFlag("fog-brush", "visible"));
 	p.check(visible === true, "Reset leaves the fog switched on (it drops settings, not the Scene's state)", visible);
+	await closeFogWindows();
+
+	// The world's GM alpha changes while the Scene's window shows it: saved as shown, the Scene still takes the world's
+	await openSceneWindow();
+	await putBack(changed);
+	await until(page, (a) => canvas.ready && game.settings.get("fog-brush", "config").gmColorAlpha === a, changed);
+	await page.waitForTimeout(scaled(800));
+	await save(SCENE);
+	await page.waitForTimeout(scaled(1500));
+	const inherited = await page.evaluate(() => canvas.scene.flags["fog-brush"]?.gmColorAlpha ?? null);
+	p.check(inherited === null, "saved as shown, a value the Scene does not set stays the world's, changed meanwhile",
+		inherited);
+	await putBack(world.gmColorAlpha);
+	await until(page, (a) => canvas.ready && game.settings.get("fog-brush", "config").gmColorAlpha === a, world.gmColorAlpha);
+	await page.waitForTimeout(scaled(800));
+
+	// A colour the fog cannot be drawn in is refused, and the Scene's canvas still draws
+	await openSceneWindow();
+	await setField(page, SCENE, "playerColorTint", "not a colour");
+	await countUpdates(page);
+	await save(SCENE);
+	await page.waitForTimeout(scaled(1500));
+	const refused = await page.evaluate(() => ({
+		tint: canvas.scene.flags["fog-brush"]?.playerColorTint ?? null, ready: canvas.ready, fog: Boolean(canvas.fogBrush?.fogColorLayer)
+	}));
+	p.check(refused.tint === null && refused.ready && refused.fog, "a colour the fog cannot be drawn in is not saved", refused);
+	await closeFogWindows();
 
 	// The Assistant GM opacity: blank by default, meaning the GM opacity.
 	const assistantField = async () => {

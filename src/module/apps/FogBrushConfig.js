@@ -23,17 +23,22 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	/**
-	 * Open the window for a Scene (or the world's defaults), or bring forward the one already open.
+	 * Open the window for a Scene (or the world's defaults), or bring forward the one already open, as it is:
+	 * drawing it again would put back the saved values over any not yet saved.
 	 * @param {Scene} [scene]
 	 */
-	static open(scene) {
+	static async open(scene) {
 		const open = foundry.applications.instances.get(FogBrushConfig.idFor(scene));
 		if (open) {
+			if (open.minimized) await open.maximize();
 			open.bringToFront();
-			return open.render({ force: true });
+			return open;
 		}
 		return new FogBrushConfig(scene).render({ force: true });
 	}
+
+	/** What each field showed when the window was drawn, as the form gives it back. */
+	#shown = {};
 
 	static DEFAULT_OPTIONS = {
 		form: {
@@ -73,14 +78,15 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	/**
-	 * Save changes to this window's Scene in one update (each Scene update draws the canvas again on every other
-	 * client), and draw this client's canvas again if it shows the Scene.
+	 * Save changes to this window's Scene in one update, and show them here if the canvas shows the Scene: colours
+	 * and opacities as they are, anything else by drawing the canvas again (as every other client does).
 	 * @param {object} flags   Keys of flags["fog-brush"] to set, or to delete with _del
 	 */
 	async #saveSceneFlags(flags) {
 		if (foundry.utils.isEmpty(flags)) return;
 		await this.scene.update({ flags: { "fog-brush": flags } });
-		if (canvas.ready && (canvas.scene === this.scene)) await canvas.draw();
+		if (!canvas.ready || (canvas.scene !== this.scene)) return;
+		if (!canvas.fogBrush?.showSettingsChange(Object.keys(flags))) await canvas.draw();
 	}
 
 	/* -------------------------------------------- */
@@ -119,6 +125,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			else if (field instanceof NumberField) context[key] = Number.isFinite(value) ? Math.round(value) : null;
 			else context[key] = value;
 		}
+		this.#shown = Object.fromEntries(Object.keys(fields).map((key) => [key, context[key]]));
 		return context;
 	}
 
@@ -131,19 +138,36 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	static async handler(event, form, formData) {
 		const settings = foundry.utils.expandObject(formData.object)["fog-brush"].config;
 		if (this.scene) {
-			// One update for the whole form: each Scene update redraws the canvas on every other client.
+			// One update for the whole form: an update of anything but colours and opacities draws the canvas again
+			// on every client.
 			const defaultSettings = game.settings.get("fog-brush", "config");
+			const fields = game.settings.settings.get("fog-brush.config").type.fields;
 			const saved = this.scene.flags["fog-brush"] ?? {};
 			const flags = {};
-			for (const [key, val] of Object.entries(settings)) {
-				// A blank (the Assistant GM opacity) is no override: the world's value applies.
-				if (val === null) {
+			const refused = [];
+			for (const [key, given] of Object.entries(settings)) {
+				const field = fields[key];
+				const colour = field instanceof foundry.data.fields.ColorField;
+				// A blank (the Assistant GM opacity, an emptied colour) is no override: the world's value applies.
+				if ((given === null) || (colour && (given === ""))) {
 					if (key in saved) flags[key] = _del;
 					continue;
 				}
+				// A colour as the world's setting would take it: a Scene's flags are not checked when saved, and one
+				// the fog cannot be drawn in would stop this Scene's canvas from drawing
+				const val = colour ? field.clean(given) : given;
+				if (colour && field.validate(val)) {
+					refused.push(game.i18n.localize(field.label));
+					continue;
+				}
+				// Left as the window showed it, a value the Scene does not set stays the world's, whatever that is now
+				if (!(key in saved) && (val === this.#shown[key])) continue;
 				const isEqualToDefault = defaultSettings[key] === val || defaultSettings[key]?.css === val;
 				if (!isEqualToDefault) flags[key] = val;
 				else if (key in saved) flags[key] = _del;
+			}
+			if (refused.length) {
+				ui.notifications.warn(game.i18n.format("FOGBRUSH.notSaved", { fields: refused.join(", ") }));
 			}
 			for (const key of RETIRED_KEYS) if (key in saved) flags[key] = _del;
 			await this.#saveSceneFlags(flags);
@@ -154,6 +178,12 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	static async #reset() {
+		// Saved at once, not only in the form, so asked first
+		const confirmed = await foundry.applications.api.DialogV2.confirm({
+			window: { title: game.i18n.localize("FOGBRUSH.resetConfigTitle") },
+			content: `<p>${game.i18n.localize(this.scene ? "FOGBRUSH.resetConfigScene" : "FOGBRUSH.resetConfigWorld")}</p>`
+		});
+		if (!confirmed) return;
 		if (this.scene) {
 			// One update dropping every key this Scene overrides (never its fog state or history).
 			const saved = this.scene.flags["fog-brush"] ?? {};
