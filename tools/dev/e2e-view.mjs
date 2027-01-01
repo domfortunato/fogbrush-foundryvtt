@@ -13,8 +13,8 @@
 // - with a fade time set, a change the Gamemaster makes fades in on the player's screen, while the
 //   Gamemaster sees it at once; with none, it shows at once;
 // - with Player Tokens Over the Fog on for the Scene, a token the player owns shows over the fog on the
-//   player's screen as it does with the layer hidden, while a token no player owns stays under it, and a
-//   hidden one is not cut out; off, both stay under the fog;
+//   player's screen as it does with the layer hidden, and so does its border once the player selects it, while a
+//   token no player owns stays under it, and a hidden one is not cut out; off, both stay under the fog;
 // - a Tile marked Show Over the Fog (a box on its sheet's Appearance tab, whose live preview shows the effect
 //   before saving) shows over the fog on the player's screen as it does with the layer hidden, the fog beside
 //   it staying, and a hidden one is not cut out; with nothing over the fog the layer draws straight, not into a
@@ -284,6 +284,27 @@ try {
 	console.log(`  note  tokens, on: hero ${tl.hero.shown} (layer hidden ${tl.hero.bare}), monster ${tl.monster.shown}, fog beside ${tl.fog}`);
 	p.check(near(tl.hero.shown, tl.hero.bare, 4), "the token the player owns shows over the fog, as with the layer hidden", tl.hero);
 	p.check(black(tl.monster.shown) && black(tl.fog), "the token no player owns, and the fog beside them, stay fog", { monster: tl.monster.shown, fog: tl.fog });
+	// Selected by the player, the hero's border (core draws it just outside the token, under the fog) shows over the
+	// fog too. Read 1px above the hero's top edge, on the border's coloured inner line, at three points along it.
+	const edge = await pl.evaluate((id) => {
+		const t = canvas.tokens.get(id);
+		return [0.3, 0.5, 0.7].map((f) => ({ x: t.x + (t.w * f), y: t.y - 1 }));
+	}, ids.hero);
+	const unselected = await shownAndBare(pl, TC, edge, { hidePause: true });
+	await pl.evaluate((id) => {
+		canvas.tokens.activate();
+		canvas.tokens.get(id).control({ releaseOthers: true });
+	}, ids.hero);
+	const bordered = await until(pl, (id) => {
+		return (canvas.fogBrush.overFog?.shapes() ?? []).includes(canvas.tokens.get(id)?.border);
+	}, ids.hero);
+	const selected = await shownAndBare(pl, TC, edge, { hidePause: true });
+	await pl.evaluate((id) => canvas.tokens.get(id).release(), ids.hero);
+	console.log(`  note  the hero's border, selected: ${selected.shown.join(" ")} (layer hidden ${selected.bare.join(" ")})`);
+	const asBare = selected.shown.every((px, i) => near(px, selected.bare[i], 4));
+	p.check(unselected.shown.every(black) && Boolean(bordered) && !selected.bare.some(black) && asBare,
+		"selected by the player, the hero's border shows over the fog, as with the layer hidden (unselected, fog)",
+		{ unselected: unselected.shown, selected });
 	await gm.evaluate((id) => canvas.tokens.get(id).document.update({ hidden: true }), ids.hero);
 	const hid = await untilHidden("tokens", ids.hero);
 	p.check(Boolean(hid), "a hidden token the player owns is not cut out: the player is not shown it", hid);

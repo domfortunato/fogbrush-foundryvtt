@@ -706,24 +706,28 @@ test("letting a player's token go keeps the player's look while Player View is o
 	assert.deepEqual(look(), PLAYER_LOOK);
 });
 
-/** A token as Player Tokens Over the Fog reads it: its owner, its image's visibility, its nameplate's. */
-function overFogToken(name, { player = true, shown = true, plate = true } = {}) {
+/** A token as Player Tokens Over the Fog reads it: its owner, its image's visibility, its border's, its nameplate's. */
+function overFogToken(name, { player = true, shown = true, border = false, plate = true } = {}) {
 	return {
 		actor: { hasPlayerOwner: player },
 		mesh: { name: `${name} image`, visible: shown },
+		border: { name: `${name} border`, visible: border },
 		nameplate: { name: `${name} name`, visible: plate }
 	};
 }
 
-test("Player Tokens Over the Fog cuts out each shown player token's image and name, and nothing else", () => {
+test("Player Tokens Over the Fog cuts out each shown player token's image, border and name, and nothing else", () => {
 	const shapes = playerTokenShapes([
 		overFogToken("hero"),
-		overFogToken("monster", { player: false }),
-		overFogToken("hidden hero", { shown: false }),
+		overFogToken("selected hero", { border: true }),
+		overFogToken("monster", { player: false, border: true }),
+		overFogToken("hidden hero", { shown: false, border: true }),
 		overFogToken("quiet hero", { plate: false }),
 		{ actor: null, mesh: { visible: true } }
 	]);
-	assert.deepEqual(shapes.map((x) => x.name), ["hero image", "hero name", "quiet hero image"]);
+	assert.deepEqual(shapes.map((x) => x.name), [
+		"hero image", "hero name", "selected hero image", "selected hero border", "selected hero name", "quiet hero image"
+	]);
 	assert.deepEqual(playerTokenShapes(), []);
 });
 

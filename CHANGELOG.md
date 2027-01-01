@@ -23,8 +23,9 @@ Fog Brush's first release.
   Foundry lets the GM see is the GM's as before. With Preview Player Vision, letting a token go keeps
   the player's look while Player View is on.
 - **Player Tokens Over the Fog** in the fog configuration (world defaults and each Scene's), off by
-  default: tokens a player owns show over the fog, as the Scene lights them and with their names, so
-  the party stays in sight before the fog around it is revealed. Every other token stays under the
+  default: tokens a player owns show over the fog, as the Scene lights them, with their names, and
+  with their border when selected or hovered, so the party stays in sight before the fog around it is
+  revealed. Every other token stays under the
   fog, as do bars and effects. Only tokens Foundry shows that user are drawn: a hidden token stays
   hidden.
 - **Show Over the Fog** on each Tile's Appearance tab, off by default: the Tile's image shows over

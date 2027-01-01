@@ -97,7 +97,8 @@ function drawAs(renderer, shape, mode) {
 
 /**
  * What Player Tokens Over the Fog cuts the fog away for: each token a player owns that core shows this user, its
- * image, and its nameplate when shown. Any other token stays under the fog, as do every token's bars and effects.
+ * image, and its selection border and nameplate when shown. Any other token stays under the fog, as do every token's
+ * bars and effects.
  * @param {Token[]} [tokens]
  * @returns {PIXI.DisplayObject[]}
  */
@@ -107,6 +108,8 @@ export function playerTokenShapes(tokens = []) {
 		// Core shows the image only while it shows the token (Token#_refreshState)
 		if (!token.actor?.hasPlayerOwner || !token.mesh?.visible) continue;
 		shapes.push(token.mesh);
+		// The border shows while the token is controlled or hovered (Token#_refreshState)
+		if (token.border?.visible) shapes.push(token.border);
 		if (token.nameplate?.visible) shapes.push(token.nameplate);
 	}
 	return shapes;
