@@ -1,3 +1,5 @@
+![Fog Brush: remove or draw fog of war with a brush, for Foundry VTT](docs/banner.png)
+
 ![GitHub release](https://img.shields.io/github/release-date/domfortunato/fogbrush-foundryvtt)
 
 # Fog Brush
@@ -105,3 +107,21 @@ Bugs and feature requests go to the [issue tracker](https://github.com/domfortun
 ## License
 
 [MIT](LICENSE), and the [Foundry Virtual Tabletop Limited License Agreement for module development](https://foundryvtt.com/article/license/).
+
+## The banner
+
+The banner at the top of this page ([docs/banner.png](docs/banner.png)) is © 2027 Dom Bosco aka domfortunato,
+licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), except the Fog Brush toolbar in it,
+which is a screenshot of Foundry VTT's interface and its Font Awesome icons. It is not part of the module. It is
+made from:
+
+- The realm map *Sindraline* by Ralf Mosshammer, made with [HEXHOG](https://hexhog.itch.io)'s Realm Map design system
+  for *Mythic Bastionland* by Chris McDowall/Bastionland Press, under CC BY-SA. Cropped, with fog drawn over it.
+- Portraits from [Lemurs Portraits](https://jonaspeheim.itch.io/lemurs-portraits) by Jon Aspeheim, under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Framed as tokens.
+- [Sword In Stone](https://game-icons.net/1x1/lorc/sword-in-stone.html) and
+  [Campfire](https://game-icons.net/1x1/lorc/campfire.html) by Lorc, from [game-icons.net](https://game-icons.net),
+  under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Recoloured.
+- The fonts Duvall Small Caps (© PJL 1996) for the title, and
+  [Alegreya](https://github.com/huertatipografica/Alegreya) by Juan Pablo del Peral, under the SIL Open Font
+  License 1.1, for the rest.
