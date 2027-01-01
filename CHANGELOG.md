@@ -5,7 +5,10 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
 
 ## Unreleased
 
-Fog Brush's first release.
+Fog Brush's first release: a module that lets a GM draw fog of war by hand, over Foundry's own
+vision or without it. Brush, Rectangle, Ellipse, Polygon, Grid and Room tools reveal or hide fog,
+every change can be undone, and a GM-only API reveals or applies fog from scripts. The README lists
+every feature; these are the newest.
 
 ### Added
 - **Player Fog Opacity** in the fog configuration (world defaults and each Scene's): how opaque the
@@ -34,26 +37,18 @@ Fog Brush's first release.
   the fog, as the Scene lights it, so some Tiles can sit over the fog and others under it. Its
   see-through parts stay fogged, and a hidden Tile stays hidden from players. With token vision, a
   player sees it over the fog only while their tokens can see it, so a Tile they have not found
-  gives nothing away. Ticking the box shows its effect at once, before the Tile is saved. The fog layer draws into a texture of its own only
-  while a token or Tile is shown over it.
+  gives nothing away. Ticking the box shows its effect at once, before the Tile is saved. The fog
+  layer draws into a texture of its own only while a token or Tile is shown over it.
+- **Fog Picture**: a picture of your choice wherever there is fog, always drawn on top (over the
+  fog colour and the Blurred Map, so a see-through picture lets them show through) and drawn sharp,
+  at its own opacity for GMs and for players.
+- **Soft Fog Edges** (on by default) softens the fog where it meets a reveal, solid to the map's
+  edge and the window's, and softens the Blurred Map a little more.
 
-### Changed
-- **Fog Picture**, the overlay image renamed, is always drawn on top: over the fog colour and the
-  Blurred Map, so a see-through picture lets them show through. It is drawn sharp: Soft Fog Edges
-  softens the colour's edges, not the picture. The Mask Sorting Order setting is gone: a Scene that
-  drew the colour over its picture, which at the default opacity hid the picture from players, now
-  shows the picture. Saved pictures and their opacities carry over; a Scene's Save or Reset clears
-  its old order setting.
-- **Enable Blur is now Soft Fog Edges**, with a hint saying what it does: it softens the fog where
-  it meets a reveal (and the Blurred Map a little more), and is not the Blurred Map's switch.
-- **Z-Index: Under Tokens is gone.** Foundry erases whatever lies under its token layer in each
+### Saved data
+- A Scene's Fog Picture keeps its picture and opacities. The Mask Sorting Order setting is not used
+  (the picture is always on top); a Scene's Save or Reset clears it.
+- Z-Index no longer offers Under Tokens: Foundry erases whatever lies under its token layer in each
   token's shape, so every token showed through the fog, monsters in unrevealed rooms too. A world
-  that chose it is set to Above Tokens with Player Tokens Over the Fog switched on, which keeps the
+  set to it is moved to Above Tokens with Player Tokens Over the Fog switched on, which keeps the
   party in sight.
-
-### Fixed
-- With Soft Fog Edges on, the fog no longer thins to a pale rim along the right and bottom edges of
-  the map (as a Gamemaster) and of the window, and the Blurred Map no longer fades at its right
-  and bottom edges. The blur's soft edge stays where the fog meets a reveal.
-- The Room tool saves nothing when a drag from the map is released outside it. It used to save an
-  empty step, so the next Undo seemed to do nothing.

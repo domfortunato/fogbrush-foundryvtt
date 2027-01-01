@@ -130,12 +130,12 @@ await fog.revealArea({ shape: "polygon", vertices: [1200,900, 1600,900, 1500,120
 
 This is the polygon brush's coordinate-based mask operation, not a sight calculation. It reveals the specified area even across walls; the mask texture bounds still apply. Square areas are rectangles with equal width and height. Coordinates are scene pixels, not screen or grid coordinates. Neither the mouse nor current brush mode/opacity affects the reveal.
 
-The method is an additive v1 capability: check `typeof fog.revealArea === "function"`. Rectangles need positive dimensions. Polygons accept 3-256 finite corners as a flat x/y array, including concave polygons and either winding order. An optional repeated closing corner is removed. Zero-area, intersecting, duplicate-edge and oversized shapes reject with `INVALID_INPUT` before writing. Holes and multiple disconnected polygons are not supported by this method.
+Rectangles need positive dimensions. Polygons accept 3-256 finite corners as a flat x/y array, including concave polygons and either winding order. An optional repeated closing corner is removed. Zero-area, intersecting, duplicate-edge and oversized shapes reject with `INVALID_INPUT` before writing. Holes and multiple disconnected polygons are not supported by this method.
 
-Inputs are copied before entering the shared ordered queue. One call commits one existing-history batch and one Undo step. GM, ready scene/level, disabled/busy, context-change and failed-save rules are shared with point/door reveals. Existing reveal methods and `apiVersion: 1` remain compatible.
+Inputs are copied before entering the shared ordered queue. One call commits one existing-history batch and one Undo step. GM, ready scene/level, disabled/busy, context-change and failed-save rules are shared with point/door reveals.
 
 ## Apply Fog
 
-The API also exposes `applyFromPoint(options)`, `applyDoorSides(options)` and `applyArea(options)`. Each takes the same options as its reveal counterpart and paints opaque fog instead of revealing it. All six methods share the same validation, GM/context guards, result codes, ordered local queue and one-batch Undo history. Check individual method availability when integrating with an older API v1 release.
+The API also exposes `applyFromPoint(options)`, `applyDoorSides(options)` and `applyArea(options)`. Each takes the same options as its reveal counterpart and paints opaque fog instead of revealing it. All six methods share the same validation, GM/context guards, result codes, ordered local queue and one-batch Undo history.
 
 `applyArea` covers the explicit area regardless of walls. Point and door methods cover their sight polygons; they do not close doors or disable other controls.
