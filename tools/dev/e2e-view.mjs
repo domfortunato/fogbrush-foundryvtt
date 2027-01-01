@@ -317,14 +317,24 @@ try {
 	// a player's drag while the game is paused, so it is unpaused meanwhile), the player's colour set to orange.
 	// Gridless, the ruler's path, read down a strip of plain fog between the hero and where it is held (core may dash
 	// the path): fog before, orange over the fog while held, fog once the hero has moved; and the ghost core draws of
-	// the hero where it is held, its white face at core's 0.8 (halved while core fades it under the pointer) over the
-	// fog's black (drawn over, so not lit). Then on a square grid, the middle of a space the ruler highlights beside
-	// the path: core's half orange over the black.
+	// the hero where it is held, its white face at core's 0.8 over the fog's black (drawn over, so not lit). Then on a
+	// square grid, the middle of a space the ruler highlights beside the path: core's half orange over the black.
 	const ORANGE = [255, 128, 0];
 	const wasPaused = await gm.evaluate(() => game.paused);
 	const pause = (paused) => gm.evaluate((paused) => game.togglePause(paused, { broadcast: true }), paused);
 	p.cleanup(() => pause(wasPaused));
 	await gm.evaluate((id) => game.users.get(id).update({ color: "#ff8000" }), playerId);
+	// Core fades what lies under a resting pointer (CONFIG.Canvas.hoverFade: after 250 ms, over 750 ms) to its occluded
+	// alpha, the held ghost too, and how far depends on its timing: held off on the player's page while the hero is
+	// dragged, so the ghost is read at its own alpha
+	const hoverDelay = await pl.evaluate(() => {
+		const { delay } = CONFIG.Canvas.hoverFade;
+		CONFIG.Canvas.hoverFade.delay = 3600000;
+		return delay;
+	});
+	p.cleanup(() => pl.evaluate((delay) => {
+		CONFIG.Canvas.hoverFade.delay = delay;
+	}, hoverDelay).catch(() => {}));
 	await pause(false);
 	const unpaused = await until(pl, () => !game.paused && (game.user.color.css === "#ff8000"));
 	const readAll = async (points) => {
@@ -349,22 +359,17 @@ try {
 		await pl.mouse.down();
 		await pl.mouse.move(b.x, b.y, { steps: 20 });
 		await pl.waitForTimeout(scaled(600));
-		// Core fades what lies under the pointer (the ghost, where it is held) after 250 ms, over 750 ms, to its
-		// occluded alpha (PrimaryOccludableObject, CONFIG.Canvas.hoverFade): read once that has settled
-		await until(pl, () => canvas.tokens.preview.children.every((t) => {
-			const fade = t.mesh?._hoverFadeState;
-			return !fade || (!fade.fading && (fade.faded === fade.hovered));
-		}));
 		const drawnOver = await overCount();
 		const held = await read(from, to);
-		// The brightness core's shader gives the ghost's white: its alpha, toward its occluded alpha as far as it is faded
-		const ghostWhite = await pl.evaluate(() => {
+		// The brightness core's shader gives the ghost's white: its alpha (core's hover fade is held off, above)
+		const { ghostWhite, ghostFade } = await pl.evaluate(() => {
 			const mesh = canvas.tokens.preview.children[0]?.mesh;
-			if (!mesh) return null;
-			const { fade } = mesh._occlusionState;
-			const { unoccludedAlpha: open, occludedAlpha: faded } = mesh;
-			return Math.round(255 * mesh.worldAlpha * (open + (fade * (faded - open))));
+			return {
+				ghostWhite: mesh ? Math.round(255 * mesh.worldAlpha * mesh.unoccludedAlpha) : null,
+				ghostFade: mesh && { ...mesh._occlusionState, hover: mesh._hoverFadeState.occlusion }
+			};
 		});
+		console.log(`  note  the ghost while held: white ${ghostWhite}, occlusion ${JSON.stringify(ghostFade)}`);
 		await pl.mouse.up();
 		// Off the hero, over bare map: core shows a hovered token's ruler
 		await pl.mouse.move(b.x - 400, b.y, { steps: 5 });
