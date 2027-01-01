@@ -12,6 +12,10 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   and opacity, so the map's edge no longer shows as a hard border against a bare margin. Player View
   shows it as players see it.
 
+### Removed
+- The Spanish, Italian and Japanese translations, which covered less than half of the module. Fog
+  Brush is in English until a translator can keep another language complete.
+
 ## 2.1.0
 
 ### Added

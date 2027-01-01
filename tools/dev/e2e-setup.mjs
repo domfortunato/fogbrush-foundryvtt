@@ -35,13 +35,16 @@ try {
 	const wantKeys = ["brushIncrease", "brushReduce", "forceShape", "opacity", "passThroughDoors", "swap"].map((k) => `${MODULE_ID}.${k}`);
 	p.check(wantKeys.every((k) => r.keybindings.includes(k)), "the six keybindings are registered", r.keybindings);
 	p.check(r.lang, "the English strings are loaded (FOGBRUSH.brushTool)");
+	const languages = await page.evaluate((id) => [...(game.modules.get(id)?.languages ?? [])].map((l) => l.lang),
+		MODULE_ID);
+	p.check(languages.join() === "en", "English is the only language the module lists", languages);
 
 	const served = await page.evaluate(async (id) => {
-		const files = ["module.json", "module/fog-brush.js", "styles/fog-brush.css", "lang/en.json", "lang/es.json", "lang/it.json", "lang/ja.json",
+		const files = ["module.json", "module/fog-brush.js", "styles/fog-brush.css", "lang/en.json",
 			"templates/brush-controls.html", "templates/scene-config.html"];
 		return Promise.all(files.map(async (f) => `${(await fetch(`modules/${id}/${f}`)).status} ${f}`));
 	}, MODULE_ID);
-	p.check(served.every((s) => s.startsWith("200 ")), "the module's manifest, script, styles, four languages and two templates are served", served);
+	p.check(served.every((s) => s.startsWith("200 ")), "the module's manifest, script, styles, English strings and two templates are served", served);
 
 	// The layer, on a Scene of the probe's own.
 	await probeScene(p, page, "setup");

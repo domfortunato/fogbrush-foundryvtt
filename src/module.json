@@ -14,21 +14,6 @@
 			"lang": "en",
 			"name": "English",
 			"path": "lang/en.json"
-		},
-		{
-			"lang": "es",
-			"name": "Español",
-			"path": "lang/es.json"
-		},
-		{
-			"lang": "it",
-			"name": "Italiano",
-			"path": "lang/it.json"
-		},
-		{
-			"lang": "ja",
-			"name": "日本語 (Japanese)",
-			"path": "lang/ja.json"
 		}
 	],
 	"esmodules": ["module/fog-brush.js"],
