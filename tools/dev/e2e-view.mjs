@@ -317,8 +317,9 @@ try {
 	// a player's drag while the game is paused, so it is unpaused meanwhile), the player's colour set to orange.
 	// Gridless, the ruler's path, read down a strip of plain fog between the hero and where it is held (core may dash
 	// the path): fog before, orange over the fog while held, fog once the hero has moved; and the ghost core draws of
-	// the hero where it is held, its white face at core's 0.8 over the fog's black (drawn over, so not lit). Then on a
-	// square grid, the middle of a space the ruler highlights beside the path: core's half orange over the black.
+	// the hero where it is held, its white face at core's 0.8 (halved while core fades it under the pointer) over the
+	// fog's black (drawn over, so not lit). Then on a square grid, the middle of a space the ruler highlights beside
+	// the path: core's half orange over the black.
 	const ORANGE = [255, 128, 0];
 	const wasPaused = await gm.evaluate(() => game.paused);
 	const pause = (paused) => gm.evaluate((paused) => game.togglePause(paused, { broadcast: true }), paused);
@@ -348,16 +349,22 @@ try {
 		await pl.mouse.down();
 		await pl.mouse.move(b.x, b.y, { steps: 20 });
 		await pl.waitForTimeout(scaled(600));
+		// Core fades what lies under the pointer (the ghost, where it is held) after 250 ms, over 750 ms, to its
+		// occluded alpha (PrimaryOccludableObject, CONFIG.Canvas.hoverFade): read once that has settled
+		await until(pl, () => canvas.tokens.preview.children.every((t) => {
+			const fade = t.mesh?._hoverFadeState;
+			return !fade || (!fade.fading && (fade.faded === fade.hovered));
+		}));
 		const drawnOver = await overCount();
 		const held = await read(from, to);
-		const ghostState = await pl.evaluate(() => canvas.tokens.preview.children.map((t) => ({
-			alpha: t.alpha, meshAlpha: t.mesh?.alpha, worldAlpha: t.mesh?.worldAlpha, blend: t.mesh?.blendMode,
-			occlusion: t.mesh?.occlusionMode, state: t.mesh?._occlusionState, tint: t.mesh?.tint,
-			unoccluded: t.mesh?.unoccludedAlpha, occluded: t.mesh?.occludedAlpha, visible: t.mesh?.visible,
-			dragging: t._original?.mouseInteractionManager?.isDragging, originalAlpha: t._original?.mesh?.alpha,
-			hidden: t.mesh?.hidden, parentAlpha: t.mesh?.parent?.worldAlpha
-		})));
-		console.log(`  note  the ghost while held: ${JSON.stringify(ghostState)}`);
+		// The brightness core's shader gives the ghost's white: its alpha, toward its occluded alpha as far as it is faded
+		const ghostWhite = await pl.evaluate(() => {
+			const mesh = canvas.tokens.preview.children[0]?.mesh;
+			if (!mesh) return null;
+			const { fade } = mesh._occlusionState;
+			const { unoccludedAlpha: open, occludedAlpha: faded } = mesh;
+			return Math.round(255 * mesh.worldAlpha * (open + (fade * (faded - open))));
+		});
 		await pl.mouse.up();
 		// Off the hero, over bare map: core shows a hovered token's ruler
 		await pl.mouse.move(b.x - 400, b.y, { steps: 5 });
@@ -366,7 +373,7 @@ try {
 			return (Math.abs(t.document.y - y) >= 100) && (Math.abs(t.y - t.document.y) < 1) && !t.ruler?.visible;
 		}, { id: ids.hero, y }, { timeout: 10000 });
 		await pl.waitForTimeout(scaled(800));
-		return { before, held, after: await read(from, to), drawnOver, moved: Boolean(moved) };
+		return { before, held, after: await read(from, to), drawnOver, ghostWhite, moved: Boolean(moved) };
 	};
 	const heroSize = await pl.evaluate((id) => canvas.tokens.get(id).h, ids.hero);
 	// Clear of the hero at both ends, and of its name below it once it stands where it was dropped
@@ -385,7 +392,7 @@ try {
 		async (from, to) => [...await pathStrip(from, to), await screenPixel(pl, ghostFace(to))]);
 	const strip = (px) => px.slice(0, -1);
 	const path = { ...drag, before: strip(drag.before), held: strip(drag.held), after: strip(drag.after) };
-	const ghost = { before: drag.before.at(-1), held: drag.held.at(-1) };
+	const ghost = { before: drag.before.at(-1), held: drag.held.at(-1), white: drag.ghostWhite };
 	const litCounts = ({ before, held, after }) => Object.fromEntries(Object.entries({ before, held, after })
 		.map(([k, v]) => [k, `${v.filter((px) => !black(px)).length} of ${v.length} not fog`]));
 	const orange = path.held.filter((px) => near(px, ORANGE, 24)).length;
@@ -393,10 +400,10 @@ try {
 	p.check(Boolean(unpaused) && path.moved && path.before.every(black) && (orange >= 2) && path.after.every(black),
 		"dragged by the player, the ruler's path shows over the fog in the player's colour (fog before, and once moved)",
 		{ orange, drawnOver: path.drawnOver, moved: path.moved, ...litCounts(path) });
-	const GHOST = [204, 204, 204];
-	console.log(`  note  the ghost's face, held: ${ghost.held} (before ${ghost.before})`);
-	p.check(black(ghost.before) && near(ghost.held, GHOST, 16),
-		"the ghost of the hero being dragged shows over the fog: its white face at core's 0.8 on black (fog before)", ghost);
+	console.log(`  note  the ghost's face, held: ${ghost.held} (core's white for it ${ghost.white}; before ${ghost.before})`);
+	p.check(black(ghost.before) && (ghost.white >= 90) && near(ghost.held, [ghost.white, ghost.white, ghost.white], 16),
+		"the ghost of the hero being dragged shows over the fog: its white face as core draws it, on black (fog before)",
+		ghost);
 	await gm.evaluate(() => canvas.scene.update({ grid: { type: 1 } }));
 	const squared = await until(pl, (id) => canvas.ready && canvas.grid.isSquare && canvas.tokens.get(id)?.mesh?.visible
 		&& Boolean(canvas.fogBrush?.overFog), ids.hero, { timeout: 30000 });
