@@ -7,8 +7,10 @@
 //   fogged, the player's screen shows it, and the behaviour switches itself off;
 // - walking out and back in adds nothing;
 // - enabling the behaviour again with the hero inside reveals again (the doc's first note);
-// - enabled with only the monster inside, nothing; with the GM viewing another Scene, the hero walking in reveals
-//   nothing and the behaviour stays on (the doc's second note).
+// - enabled with only the monster inside, nothing;
+// - two of the player's tokens walking in together (one move, so the script starts for both at once) reveal once;
+// - on another Level of the Scene than the one the GM views, a player's token walking in reveals nothing and the
+//   behaviour stays on; with the GM viewing another Scene, the same (the doc's second note).
 import fs from "node:fs";
 import {
 	CLEAR, FOG, PROBE_TAG, fogState, maskAt, probe, probeScene, scaled, until, untilEvents, untilMask, viewScene
@@ -20,6 +22,7 @@ const ROOM_MIDDLE = { x: 1500, y: 750 };
 const ROOM_CORNER = { x: 1950, y: 50 };
 const BEHIND_WALL = { x: 300, y: 150 };
 const HERO = `${PROBE_TAG} Hero`;
+const DEFAULT_LEVEL = "defaultLevel0000";
 
 /** The example's script, as docs/api.md gives it; null when the doc has no such example. */
 function docScript() {
@@ -33,6 +36,11 @@ function docScript() {
 const move = (page, id, x, y) => page.evaluate(async ({ id, x, y }) => {
 	await canvas.scene.tokens.get(id).update({ x, y });
 }, { id, x, y });
+
+/** Move tokens in one operation, as the page's user: [[id, x, y], ...]. */
+const moveAll = (page, moves) => page.evaluate(async (moves) => {
+	await canvas.scene.updateEmbeddedDocuments("Token", moves.map(([_id, x, y]) => ({ _id, x, y })));
+}, moves);
 
 /** The Region's one behaviour is disabled (true), enabled (false); read on the viewed Scene. */
 const disabled = (page) => page.evaluate(() => canvas.scene.regions.contents[0].behaviors.contents[0].disabled);
@@ -116,6 +124,45 @@ try {
 	p.check(s.events === 2 && off === false, "enabled again with only the monster inside: nothing, the monster is ignored",
 		{ events: s.events, disabled: off });
 
+	// Two of the player's tokens walk in together: core starts the script for each at once, and one reveals.
+	const [sidekick] = await p.actorTokens(gm, [{ name: `${PROBE_TAG} Sidekick`, fx: 0.2, fy: 700 / 1500, owner: playerId }]);
+	await moveAll(pl, [[hero, 1400, 800], [sidekick, 1400, 700]]);
+	await inside(hero);
+	await inside(sidekick);
+	await untilEvents(gm, 3);
+	await gm.waitForTimeout(scaled(2500));
+	s = await fogState(gm);
+	p.check(s.events === 3 && await untilOff(gm), "two of the player's tokens walking in together reveal once, then it switches off",
+		s.events);
+
+	// Another Level of the Scene: a token of the player's walks in up there while the GM views the ground floor.
+	await moveAll(pl, [[hero, 400, 800], [sidekick, 400, 700]]);
+	await inside(hero, 0);
+	await inside(sidekick, 0);
+	const upstairs = await gm.evaluate(async () => {
+		const [level] = await canvas.scene.createEmbeddedDocuments("Level", [{ name: "Upstairs", elevation: { bottom: 20, top: 40 } }]);
+		return level.id;
+	});
+	await until(gm, () => canvas.ready && (canvas.scene.levels.size === 2));
+	const [climber] = await p.actorTokens(gm, [
+		{ name: `${PROBE_TAG} Climber`, fx: 0.2, fy: 800 / 1500, owner: playerId, token: { level: upstairs, elevation: 20 } }
+	]);
+	await setDisabled(gm, false);
+	await gm.waitForTimeout(scaled(1500));
+	await move(pl, climber, 1400, 800);
+	await inside(climber);
+	await gm.waitForTimeout(scaled(2500));
+	s = await fogState(gm);
+	const up = await gm.evaluate((id) => ({
+		viewed: canvas.level?.id, climber: canvas.scene.tokens.get(id)?.level,
+		disabled: canvas.scene.regions.contents[0].behaviors.contents[0].disabled
+	}), climber);
+	p.check(s.events === 3 && up.disabled === false && up.viewed === DEFAULT_LEVEL && up.climber === upstairs,
+		"a player's token walking in on another Level than the GM's reveals nothing there and leaves the behaviour on",
+		{ events: s.events, ...up, upstairs });
+	await move(pl, climber, 400, 800);
+	await inside(climber, 0);
+
 	const otherId = await probeScene(p, gm, "region-other");
 	await move(pl, hero, 1400, 800);
 	await gm.waitForTimeout(scaled(2500));
@@ -131,7 +178,7 @@ try {
 		"with the GM on another Scene, the hero walking in leaves the behaviour on", away);
 	await viewScene(gm, sceneId);
 	s = await fogState(gm);
-	p.check(s.events === 2, "and nothing was revealed meanwhile", s.events);
+	p.check(s.events === 3, "and nothing was revealed meanwhile", s.events);
 } catch(err) {
 	await p.threw(err);
 }
