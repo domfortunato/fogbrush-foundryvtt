@@ -1,4 +1,5 @@
 import FogBrushConfig from "./apps/FogBrushConfig.js";
+import FogBrushToolbar from "./apps/FogBrushToolbar.js";
 
 /**
  * A whole-number percentage, `min` (0) to 100. A label or hint is passed only when given: DataField takes an
@@ -85,6 +86,23 @@ export function registerSettings() {
 		scope: "client",
 		config: false,
 		type: percent(0)
+	});
+	// The floating toolbar (this browser): the Fog Brush tools in a window a GM can drag anywhere, instead of the
+	// column on the left bar. Its window keeps where it was dragged in toolbarPosition.
+	game.settings.register("fog-brush", "floatingToolbar", {
+		name: "FOGBRUSH.SETTINGS.floatingToolbar.name",
+		hint: "FOGBRUSH.SETTINGS.floatingToolbar.hint",
+		scope: "client",
+		config: true,
+		type: Boolean,
+		default: false,
+		onChange: () => FogBrushToolbar.sync()
+	});
+	game.settings.register("fog-brush", "toolbarPosition", {
+		scope: "client",
+		config: false,
+		type: Object,
+		default: {}
 	});
 	worldSetting("fadeDuration", {
 		type: new NumberField({

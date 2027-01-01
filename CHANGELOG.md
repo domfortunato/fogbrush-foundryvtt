@@ -3,6 +3,19 @@
 Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becomes `## X.Y.Z`:
 `npm run release X.Y.Z` takes that section as the release notes.
 
+## Unreleased
+
+### Added
+- **Floating Toolbar** in the module settings, off by default, each GM's own: the Fog Brush tools,
+  toggles and buttons in a small window you can drag anywhere, instead of the column on Foundry's left
+  bar. It shows while the Fog Brush control is active, opens where you last left it, and stays open
+  when Escape is pressed; close it to put the tools back on the left bar. The brush palette opens
+  under it.
+- The API doc has an example of a Scene Region that reveals a room when a player's token walks in.
+
+### Changed
+- The module's author shows as Dom Bosco aka domfortunato.
+
 ## 2.0.0
 
 Fog Brush's first release: a module that lets a GM draw fog of war by hand, over Foundry's own

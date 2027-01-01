@@ -1,0 +1,9 @@
+<div class="fog-brush-toolbar-rows">
+	{{#each rows}}
+	<menu class="fog-brush-toolbar-row">
+		{{#each this}}
+		<li><button type="button" class="ui-control icon {{icon}}{{#if active}} active{{/if}}" data-action="tool" data-tool="{{name}}" data-tooltip="{{title}}" aria-label="{{localize title}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}"></button></li>
+		{{/each}}
+	</menu>
+	{{/each}}
+</div>

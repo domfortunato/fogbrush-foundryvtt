@@ -5,6 +5,7 @@
 
 import FogBrushConfig from "../apps/FogBrushConfig.js";
 import FogBrushPalette from "../apps/FogBrushPalette.js";
+import FogBrushToolbar from "../apps/FogBrushToolbar.js";
 import { getRoomVertices } from "../roomGeometry.js";
 import { historySources, onlyHistoryChanged, settingKeys } from "../history.js";
 import { closedPolygonPoints, percentToHex } from "../helpers.js";
@@ -63,7 +64,8 @@ export default class FogBrushLayer extends MaskLayer {
 		if (!this.visible) return;
 		this.#setPaletteOpen(toggle !== undefined ? !!toggle : this.#paletteOpen);
 		if ( !this.#paletteOpen ) return;
-		const palette = new FogBrushPalette({ position: { top: 180, left: 100 } });
+		// Under the floating toolbar while it shows, else where core opens its own palettes
+		const palette = new FogBrushPalette({ position: FogBrushToolbar.paletteBelow() ?? { top: 180, left: 100 } });
 		await palette.render({ force: true });
 	}
 

@@ -1,3 +1,4 @@
+import FogBrushToolbar from "./apps/FogBrushToolbar.js";
 import FogBrushLayer from "./layers/FogBrushLayer.js";
 import { addTileOverFogBox } from "./layers/OverFog.js";
 import { createAPI } from "./api.js";
@@ -79,6 +80,13 @@ Hooks.once("init", async () => {
 });
 
 Hooks.on("controlToken", controlToken);
+// The floating toolbar follows core's toolbar: each time it renders (a control, tool or toggle changed, a canvas draw).
+Hooks.on("renderSceneControls", () => FogBrushToolbar.sync());
+// Floating Toolbar shows in Configure Settings for GMs only (players have no Fog Brush tools); the user is known
+// from setup, not at init, where the setting is registered.
+Hooks.once("setup", () => {
+	game.settings.settings.get("fog-brush.floatingToolbar").config = game.user.isGM;
+});
 Hooks.once("ready", migrateSettings);
 Hooks.on("renderTileConfig", addTileOverFogBox);
 

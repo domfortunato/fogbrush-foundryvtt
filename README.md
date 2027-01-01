@@ -41,6 +41,8 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   bridge, a tower, a signpost); every other Tile stays under it.
 - Works on touch screens: every tool draws where the finger is.
 - Optional, in the module settings:
+  - **Floating Toolbar** (each GM's own): the Fog Brush tools in a small window you can drag
+    anywhere, instead of the column on the left bar. Close the window to put them back.
   - **Fade Fog Changes**: fog a GM reveals or hides fades in on everyone else's screen.
   - **Reveal Rooms When a Door Opens**: opening a door reveals the room on each side of it, for play
     without tokens.

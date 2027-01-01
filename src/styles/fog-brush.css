@@ -9,3 +9,43 @@
 #fog-brush-palette .range-value {
 	flex: 0 0 38px;
 }
+
+/* The floating toolbar, and the left bar's tools column hidden while it shows. */
+body.fog-brush-toolbar-on #scene-controls-tools {
+	display: none;
+}
+
+#fog-brush-toolbar .window-content {
+	padding: 6px;
+}
+
+#fog-brush-toolbar .fog-brush-toolbar-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+#fog-brush-toolbar .fog-brush-toolbar-row {
+	display: flex;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+#fog-brush-toolbar .fog-brush-toolbar-row li {
+	margin: 0;
+}
+
+#fog-brush-toolbar .fog-brush-toolbar-row button {
+	width: 34px;
+	height: 34px;
+	margin: 0;
+	font-size: 15px;
+}
+
+#fog-brush-toolbar .fog-brush-toolbar-row button.active {
+	color: var(--color-warm-1, #ee9b3a);
+	border-color: var(--color-warm-2, #ee9b3a);
+	box-shadow: 0 0 4px var(--color-warm-3, #c0530d);
+}

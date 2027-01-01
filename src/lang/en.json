@@ -34,6 +34,10 @@
 				"name": "Preview Player Vision",
 				"hint": "Selecting a player-owned token will preview the canvas as if seen by a player."
 			},
+			"floatingToolbar": {
+				"name": "Floating Toolbar",
+				"hint": "Show the Fog Brush tools in a small window you can drag anywhere, instead of the column on the left bar. Close the window to put them back."
+			},
 			"zIndex": {
 				"name": "Z-Index",
 				"hint": "Displays the overlay over specific canvas layers and its objects.",

@@ -24,7 +24,8 @@
     "dev:edge": "node tools/dev/e2e-edge.mjs",
     "dev:lifecycle": "node tools/dev/e2e-lifecycle.mjs",
     "dev:map": "node tools/dev/e2e-map.mjs",
-    "dev:region": "node tools/dev/e2e-region.mjs"
+    "dev:region": "node tools/dev/e2e-region.mjs",
+    "dev:toolbar": "node tools/dev/e2e-toolbar.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
