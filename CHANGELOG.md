@@ -3,7 +3,7 @@
 Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becomes `## X.Y.Z`:
 `npm run release X.Y.Z` takes that section as the release notes.
 
-## Unreleased
+## 2.1.0
 
 ### Added
 - **Floating Toolbar** in the module settings, off by default, each GM's own: the Fog Brush tools,
