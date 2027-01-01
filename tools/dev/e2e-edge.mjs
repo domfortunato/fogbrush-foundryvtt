@@ -6,8 +6,12 @@
 // And on a Scene with padding (the margin core adds around the map, which core shades 2.5% black and outlines with
 // a 25%-black line at the map's edge): a reveal that runs past the map's edge leaves a player's padding fogged, so
 // a player sees neither the shade nor the line; the Gamemaster's fog covers only the map, as before.
+// And the fog's own edges, with the blur on: the Gamemaster's fog (black at 60% over the white map) stays solid to
+// the map's bottom edge, at scale 1 and at a fractional scale, and to the window's right edge, with no pale rim where
+// the blur reaches past either.
 import {
-	CLEAR, hidePause, maskAt, near, probe, probeScene, scaled, screenAt, screenPixel, until, untilMask, viewScene
+	CLEAR, hidePause, maskAt, near, pngFirstPixel, probe, probeScene, scaled, screenAt, screenPixel, until, untilMask,
+	viewScene
 } from "./lib.mjs";
 
 const p = probe("dev:edge", { watchdogMs: 300000 });
@@ -106,6 +110,48 @@ try {
 	const gmPadding = await gm.evaluate(() => (canvas.fogBrush.dimensions === canvas.dimensions.sceneRect)
 		&& !canvas.fogBrush.paddingFog);
 	p.check(gmPadding, "the Gamemaster's fog covers only the map, as before (the padding is not fogged for the GM)");
+
+	// The fog's own edges. The blur's work texture is larger than what it blurs on the right and at the bottom (the
+	// left and top repeat their edge pixels by themselves), so those are the edges read: up from the map's bottom
+	// edge, away from the reveal, and in from the window's right edge with Foundry's interface hidden.
+	const brightness = (px) => Math.round((px[0] + px[1] + px[2]) / 3);
+	const gmBlur = await gm.evaluate(() => ({
+		blur: canvas.fogBrush.getSetting("blurEnable"), filters: canvas.fogBrush.fogColorLayer.filters?.length ?? 0
+	}));
+	await hidePause(gm);
+	const bottom = r.y + 1500;
+	const mapEdge = async (scale) => {
+		const x = r.x + 1000;
+		await gm.evaluate(({ x, y, scale }) => canvas.pan({ x, y, scale }), { x, y: bottom - 100, scale });
+		await gm.waitForTimeout(scaled(500));
+		const ref = brightness(await screenPixel(gm, { x, y: bottom - 200 }));
+		const rim = [];
+		for (let d = 1; d <= 30; d++) rim.push(brightness(await screenPixel(gm, { x, y: bottom - d })));
+		return { scale, ref, rim, worst: Math.max(...rim.map((v) => Math.abs(v - ref))) };
+	};
+	const edges = [await mapEdge(1), await mapEdge(0.73)];
+	for (const e of edges) console.log(`  note  up from the map's bottom edge at scale ${e.scale}: ${e.rim.join(" ")}; fog ${e.ref}`);
+	p.check(gmBlur.blur && (gmBlur.filters === 1) && edges.every((e) => (e.ref < 200) && (e.worst <= 4)),
+		"with the blur on, the Gamemaster's fog stays solid to the map's bottom edge, at scale 1 and 0.73 (no pale rim)",
+		{ gmBlur, edges });
+
+	await gm.evaluate(() => {
+		const style = document.createElement("style");
+		style.textContent = "#interface { visibility: hidden !important; }";
+		document.head.append(style);
+	});
+	await gm.evaluate(({ x, y }) => canvas.pan({ x, y, scale: 1 }), { x: r.x + 1000, y: r.y + 1100 });
+	await gm.waitForTimeout(scaled(500));
+	const width = gm.viewportSize().width;
+	const column = async (x) => {
+		return brightness(pngFirstPixel(await gm.screenshot({ clip: { x, y: 500, width: 1, height: 1 } })));
+	};
+	const windowRef = await column(width - 100);
+	const windowRim = [];
+	for (let d = 1; d <= 20; d++) windowRim.push(await column(width - d));
+	console.log(`  note  in from the window's right edge: ${windowRim.join(" ")}; fog ${windowRef}`);
+	p.check((windowRef < 200) && windowRim.every((v) => Math.abs(v - windowRef) <= 4),
+		"and to the window's right edge", { windowRef, windowRim });
 } catch(err) {
 	await p.threw(err);
 }

@@ -117,6 +117,15 @@ try {
 		"drawn at the fog opacity, the colour over it at that opacity times Darken 40%", on);
 	p.check(on.player.map?.side <= 400 && on.gm.map?.side === on.player.map?.side,
 		"blurred into a small texture (at most 400px on its longer side at Blur 50)", { gm: on.gm.map?.side, player: on.player.map?.side });
+	// Opaque to its edges: the blur repeats the map's edge outward rather than fading it to nothing
+	const copyEdges = await pl.evaluate(() => {
+		const texture = canvas.fogBrush.blurredMap.texture;
+		const { width: w, height: h } = texture;
+		const alpha = ([x, y]) => canvas.app.renderer.extract.pixels(texture, new PIXI.Rectangle(x, y, 1, 1))[3];
+		return [[w - 1, h >> 1], [w >> 1, h - 1], [w - 1, h - 1], [0, h >> 1], [w >> 1, 0]].map(alpha);
+	});
+	p.check(copyEdges.every((a) => a === 255), "the blurred copy is opaque to its edges, the map's edge repeated outward",
+		copyEdges);
 
 	// Darken 0: under fog the player sees the blurred map as it is. The copy drawn before is freed.
 	await pl.evaluate(() => globalThis.__fbOldMap = canvas.fogBrush.blurredMap.texture);
