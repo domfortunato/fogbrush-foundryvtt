@@ -1001,21 +1001,22 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 			}
 		}
 	});
-	// The map's clouds from the map's corner (0, 0 here), the padding's from the padded canvas's (-25, -25)
+	// The map's clouds from the map's corner (0, 0 here); the padding's bands, one from the padded canvas's (-25, -25)
 	layer.clouds = sprite(0);
-	layer.paddingClouds = sprite(-25);
+	layer.paddingClouds = { children: [sprite(-25)] };
+	const band = layer.paddingClouds.children[0];
 	const added = [];
 	canvas.dimensions.size = 100;
 	const remove = (fn) => added.includes(fn) && added.splice(added.indexOf(fn), 1);
 	canvas.app = { ticker: { deltaMS: 1000, add: (fn) => added.push(fn), remove } };
 	const clouds = () => ({
-		alpha: [layer.clouds.alpha, layer.paddingClouds.alpha], tint: [layer.clouds.tint, layer.paddingClouds.tint],
-		scale: layer.clouds.tileScale.x, at: [layer.clouds.tilePosition.at, layer.paddingClouds.tilePosition.at]
+		alpha: [layer.clouds.alpha, layer.paddingClouds.alpha], tint: [layer.clouds.tint, band.tint],
+		scale: [layer.clouds.tileScale.x, band.tileScale.x], at: [layer.clouds.tilePosition.at, band.tilePosition.at]
 	});
 	layer.showFogAs();
 	// Half strength at the GM's 60%; the largest billows three grid spaces (300 px) wide, eight to the 512 px texture
 	assert.deepEqual(clouds(), {
-		alpha: [0.3, 0.3], tint: [0x343a4a, 0x343a4a], scale: 4.6875, at: [[0, 0], [25, 25]]
+		alpha: [0.3, 0.3], tint: [0x343a4a, 0x343a4a], scale: [4.6875, 4.6875], at: [[0, 0], [25, 25]]
 	});
 	assert.equal(added.length, 0, "still: nothing on the ticker");
 	layer.setPlayerView(true);

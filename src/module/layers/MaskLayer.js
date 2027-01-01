@@ -54,6 +54,21 @@ const MAX_FADES = 2;
 const ORIGIN = Object.freeze({ x: 0, y: 0 });
 
 /**
+ * The Scene's padding (the margin core adds around the map) as rectangles: the bands above and below the map across
+ * the whole canvas, then the bands either side of it. Empty bands are left out.
+ * @param {{rect: PIXI.Rectangle, sceneRect: PIXI.Rectangle}} dimensions   The canvas's dimensions
+ * @returns {PIXI.Rectangle[]}
+ */
+function paddingBands({ rect, sceneRect: s }) {
+	return [
+		new PIXI.Rectangle(rect.x, rect.y, rect.width, s.y - rect.y),
+		new PIXI.Rectangle(rect.x, s.bottom, rect.width, rect.bottom - s.bottom),
+		new PIXI.Rectangle(rect.x, s.y, s.x - rect.x, s.height),
+		new PIXI.Rectangle(s.right, s.y, rect.right - s.right, s.height)
+	].filter((band) => (band.width > 0) && (band.height > 0));
+}
+
+/**
  * PIXI's blur, reaching past the edge of what it blurs only as far as the pixels just inside it, so what is solid up
  * to an edge stays solid there. PIXI's own repeatEdgePixels only drops the blur's padding: its shader goes on sampling
  * past the edge into its work texture, which is larger than what it blurs on the right and at the bottom (a power of
@@ -274,23 +289,28 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
 	 * Clouds over the fog colour (the Cloud Fog setting): a texture seeded from the Scene, so every client draws the
-	 * same clouds, laid over the map as the colour is, cut by the same mask and softened the same way; and a second
-	 * over the padding, cut to its shape, so the margin matches. Both are anchored to the canvas's origin, so they line
-	 * up with each other. showFogAs gives them their colour, strength, size and drift.
+	 * same clouds, laid over the map as the colour is, cut by the same mask and softened the same way; and over the
+	 * padding, a container of one more per band of the padding fog, so the margin matches. All are anchored to the
+	 * canvas's origin, so they line up with each other. showFogAs gives them their colour, strength, size and drift.
 	 */
 	#drawClouds() {
-		this.clouds = this.paddingClouds = this.paddingCloudsShape = null;
+		this.clouds = this.paddingClouds = null;
 		if (!this.getSetting("clouds")) return;
 		const texture = cloudTexture(cloudSeed(canvas.scene.id));
 		this.clouds = this.#fogSprite(texture, canvas.dimensions.sceneRect, CLOUDS_Z, { soft: true, tiling: true });
 		if (!this.paddingFog) return;
-		const { x, y, width, height } = canvas.dimensions.rect;
-		// The padding's own shape as the mask: a Graphics sharing the padding fog's geometry
-		this.paddingCloudsShape = new PIXI.Graphics(this.paddingFog.geometry);
-		this.paddingClouds = new PIXI.TilingSprite(texture, width, height);
-		this.paddingClouds.position.set(x, y);
+		this.paddingClouds = new PIXI.Container();
 		this.paddingClouds.zIndex = PADDING_CLOUDS_Z;
-		this.paddingClouds.mask = this.paddingCloudsShape;
+		for (const { x, y, width, height } of paddingBands(canvas.dimensions)) {
+			const band = new PIXI.TilingSprite(texture, width, height);
+			band.position.set(x, y);
+			this.paddingClouds.addChild(band);
+		}
+	}
+
+	/** Every sprite of the clouds: the map's, then the padding's bands. */
+	#cloudSprites() {
+		return [this.clouds, ...(this.paddingClouds?.children ?? [])].filter((sprite) => sprite && !sprite.destroyed);
 	}
 
 	/**
@@ -302,7 +322,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	#showClouds(alpha, dim) {
 		const ticker = canvas.app?.ticker;
 		ticker?.remove(this.#onCloudTick);
-		const sprites = [this.clouds, this.paddingClouds].filter(Boolean);
+		const sprites = this.#cloudSprites();
 		if (!sprites.length) return;
 		const strength = this.getSetting("cloudsStrength") / 100;
 		const tint = this.colorSetting("cloudsColor");
@@ -321,8 +341,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/** Lay the clouds' texture from the canvas's origin, moved by the drift so far. */
 	#placeClouds() {
-		for (const sprite of [this.clouds, this.paddingClouds]) {
-			if (!sprite || sprite.destroyed) continue;
+		for (const sprite of this.#cloudSprites()) {
 			sprite.tilePosition.set(this.#cloudDrift.x - sprite.x, this.#cloudDrift.y - sprite.y);
 		}
 	}
@@ -615,14 +634,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * @returns {PIXI.Graphics|null}
 	 */
 	#drawPaddingFog() {
-		const { rect, sceneRect: s } = canvas.dimensions;
-		if ((s.width >= rect.width) && (s.height >= rect.height)) return null;
+		const bands = paddingBands(canvas.dimensions);
+		if (!bands.length) return null;
 		const fog = new PIXI.Graphics();
 		fog.beginFill(0xffffff);
-		fog.drawRect(rect.x, rect.y, rect.width, s.y - rect.y);
-		fog.drawRect(rect.x, s.bottom, rect.width, rect.bottom - s.bottom);
-		fog.drawRect(rect.x, s.y, s.x - rect.x, s.height);
-		fog.drawRect(s.right, s.y, rect.right - s.right, s.height);
+		for (const band of bands) fog.drawShape(band);
 		fog.endFill();
 		fog.zIndex = PADDING_FOG_Z;
 		return fog;
@@ -785,7 +801,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.#dropSoftMask();
 		// The clouds' texture is kept for the Scene's next draw (cloudTexture); core destroys their sprites
 		canvas.app.ticker.remove(this.#onCloudTick);
-		this.clouds = this.paddingClouds = this.paddingCloudsShape = null;
+		this.clouds = this.paddingClouds = null;
 		const mapTexture = this.blurredMap?.texture;
 		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
 		if (video) game.video.stop(video);
@@ -899,8 +915,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.clouds) this.addChild(this.clouds);
 		this.addChild(this.maskSprite);
 		if (this.paddingFog) this.addChild(this.paddingFog);
-		// The padding clouds' mask is in the layer too, so it moves with the canvas
-		if (this.paddingClouds) this.addChild(this.paddingCloudsShape, this.paddingClouds);
+		if (this.paddingClouds) this.addChild(this.paddingClouds);
 		this.addChild(this.overFog);
 	}
 

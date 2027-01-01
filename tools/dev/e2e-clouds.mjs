@@ -3,7 +3,7 @@
 // banner's: #0c0e16, opaque for the GM as for the player (so both screens can be compared pixel for pixel):
 // - off (the default), no clouds on either canvas, and the fog is flat;
 // - on, each canvas lays the clouds in Fog Brush's layer, over the fog colour and under the Fog Picture, cut by the
-//   fog's mask and softened by Soft Fog Edges, and a second over the padding, cut to the padding's shape; the same
+//   fog's mask and softened by Soft Fog Edges, and over the padding one per band of the padding fog; the same
 //   clouds on both screens (the texture's pixels, its size and where it starts: the canvas's origin);
 // - under fog, the clouds vary the fog and stay between the fog colour and the cloud colour, the same on the GM's
 //   screen as the player's; the padding is clouded too; the revealed map is untouched;
@@ -37,14 +37,25 @@ const look = (page) => page.evaluate(() => {
 	} : null);
 	const c = L.clouds;
 	const pc = L.paddingClouds;
+	const bands = pc?.children ?? [];
+	// The padding fog's rectangles, which the padding's clouds should cover band for band
+	const rects = L.paddingFog?.geometry.graphicsData.map((d) => d.shape) ?? [];
+	const same = (a, b) => ["x", "y", "width", "height"].every((k) => Math.abs(a[k] - b[k]) < 1e-6);
+	const origins = bands.map((b) => one(b).origin);
 	return {
 		clouds: c ? {
 			...one(c), masked: c.mask === L.maskSprite, soft: Boolean(c.filters?.includes(L.blur)),
 			over: c.zIndex > L.fogColorLayer.zIndex, under: c.zIndex < L.fogImageOverlayLayer.zIndex
 		} : null,
 		padding: pc ? {
-			...one(pc), shaped: (pc.mask instanceof PIXI.Graphics) && (pc.mask.parent === L),
-			sameTexture: pc.texture === c?.texture, overPaddingFog: pc.zIndex > L.paddingFog.zIndex
+			alpha: pc.alpha, tint: bands.length ? new PIXI.Color(bands[0].tint).toNumber() : null,
+			tints: new Set(bands.map((b) => new PIXI.Color(b.tint).toNumber())).size,
+			scale: bands[0]?.tileScale.x,
+			// One origin for every band, or none
+			origin: origins.every((o) => o.every((v, i) => Math.abs(v - origins[0][i]) < 1e-6)) ? origins[0] : null,
+			tiling: (bands.length > 0) && bands.every((b) => b instanceof PIXI.TilingSprite), inLayer: pc.parent === L,
+			shaped: (rects.length > 0) && (bands.length === rects.length) && bands.every((b, i) => same(b, rects[i])),
+			sameTexture: bands.every((b) => b.texture === c?.texture), overPaddingFog: pc.zIndex > L.paddingFog.zIndex
 		} : null
 	};
 });
@@ -102,11 +113,8 @@ try {
 	p.check((spread(off.fog.fog) <= 2) && near(off.fog.fog[0], FOG_COLOUR, 3),
 		"and the player's fog is flat: the fog colour", { spread: spread(off.fog.fog), first: off.fog.fog[0] });
 
-	// On, at the defaults: the cloud colour #343a4a, Strength 100, Size 50, Drift 0
-	await pl.evaluate(() => {
-		globalThis.__fbDraws = 0;
-		Hooks.on("canvasReady", () => globalThis.__fbDraws++);
-	});
+	// On, at the defaults: the cloud colour #343a4a, Strength 100, Size 50, Drift 0 (switching them on draws the
+	// canvas; what follows is counted from here)
 	await setFlags(gm, { clouds: true });
 	p.check(Boolean(await until(pl, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 })),
 		"switched on for the Scene, the player's canvas draws clouds");
@@ -117,12 +125,12 @@ try {
 		&& l.padding.overPaddingFog;
 	p.check(placed(on.gm) && placed(on.player),
 		"in Fog Brush's layer, over the colour and under the Fog Picture, cut by the fog's mask and softened; and over "
-		+ "the padding, cut to its shape, from the same texture", on);
+		+ "the padding, band for band on the padding fog's rectangles, from the same texture", on);
 	// The largest billows three grid spaces (300 px) wide, eight of them to the 512 px texture
 	const size = (l) => near(l.clouds?.scale, 4.6875, 1e-6) && near(l.padding?.scale, 4.6875, 1e-6);
 	const origin = (l) => near(l.clouds?.origin, [0, 0], 1e-6) && near(l.padding?.origin, [0, 0], 1e-6);
-	const tone = (l) => (l.clouds?.tint === 0x343a4a) && (l.padding?.tint === 0x343a4a) && near(l.clouds.alpha, 1)
-		&& near(l.padding.alpha, 1);
+	const tone = (l) => (l.clouds?.tint === 0x343a4a) && (l.padding?.tint === 0x343a4a) && (l.padding.tints === 1)
+		&& near(l.clouds.alpha, 1) && near(l.padding.alpha, 1);
 	p.check([on.gm, on.player].every((l) => size(l) && origin(l) && tone(l)),
 		"both canvases: the cloud colour at full strength, billows three grid spaces wide, laid from the canvas's "
 		+ "origin, map and padding alike", on);
@@ -145,9 +153,11 @@ try {
 	const r = await shownAndBare(pl, R, [R], { hidePause: true });
 	p.check(near(r.shown[0], r.bare[0], 3), "where revealed, the player sees the map itself, no clouds", r);
 
-	// Colour and strength, in place
+	// Colour and strength, in place: no canvas draws from here until the clouds are switched off
 	await pl.evaluate(() => {
 		globalThis.__fbTexture = canvas.fogBrush.clouds.texture;
+		globalThis.__fbDraws = 0;
+		Hooks.on("canvasReady", () => globalThis.__fbDraws++);
 	});
 	await setFlags(gm, { cloudsColor: "#ff0000", cloudsStrength: 50 });
 	await until(pl, () => canvas.fogBrush.clouds?.alpha === 0.5, null, { timeout: 20000 });
