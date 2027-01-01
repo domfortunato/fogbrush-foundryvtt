@@ -58,12 +58,19 @@ let rendered;
 let flags;
 let beforeWrite;
 
-function deferred() {
-	let resolve;
-	const promise = new Promise((done) => {
-		resolve = done;
-	});
-	return { promise, resolve };
+/**
+ * Hold every Scene write until release(), as a slow connection would; entered settles as the first write starts.
+ * With fail, each held write then fails.
+ */
+function holdWrites({ fail = false } = {}) {
+	const saving = Promise.withResolvers();
+	const entered = Promise.withResolvers();
+	beforeWrite = async () => {
+		entered.resolve();
+		await saving.promise;
+		if (fail) throw new Error("Offline");
+	};
+	return { entered: entered.promise, release: saving.resolve };
 }
 
 const isPlainObject = (v) => !!v && (typeof v === "object") && !Array.isArray(v) && (v !== _del);
@@ -158,14 +165,31 @@ test("Apply Fog paints white for area, point and door and shares single-step Und
 	assert.equal(active(), 2);
 });
 
-test("Apply Fog retains permission, disabled and invalid-geometry guards", async () => {
+test("every reveal and Apply Fog call keeps the disabled, busy, permission and queued-context guards", async () => {
 	const area = { shape: "rectangle", x: 0, y: 0, width: 10, height: 10 };
-	flags.set("visible", false);
-	assert.equal((await api.applyArea(area)).reason, "disabled");
-	flags.set("visible", true);
+	const calls = {
+		revealArea: () => api.revealArea(area),
+		applyArea: () => api.applyArea(area),
+		revealFromPoint: () => api.revealFromPoint({ x: 20, y: 20 }),
+		applyFromPoint: () => api.applyFromPoint({ x: 20, y: 30 })
+	};
+	for (const [name, call] of Object.entries(calls)) {
+		// Fog switched off is skipped, not switched on
+		flags.set("visible", false);
+		assert.equal((await call()).reason, "disabled", name);
+		flags.set("visible", true);
+		layer.lock = true;
+		assert.equal((await call()).reason, "busy", name);
+		layer.lock = false;
+		const pending = call();
+		canvas.scene = { id: "other" };
+		assert.equal((await pending).reason, "context-changed", name);
+		canvas.scene = scene;
+		game.user.isGM = false;
+		await assert.rejects(call(), { code: "NOT_GM" }, name);
+		game.user.isGM = true;
+	}
 	await assert.rejects(api.applyArea({ ...area, width: -1 }), { code: "INVALID_INPUT" });
-	game.user.isGM = false;
-	await assert.rejects(api.applyFromPoint({ x: 20, y: 30 }), { code: "NOT_GM" });
 	assert.equal(writes.length, 0);
 });
 
@@ -260,12 +284,6 @@ test("the Room Tool draws nothing, so saves no empty step, from a point outside 
 	assert.deepEqual(drawn, [[50, 50, 51, 50, 50, 51]]);
 });
 
-test("disabled fog is skipped without enabling it", async () => {
-	flags.set("visible", false);
-	assert.equal((await api.revealFromPoint({ x: 20, y: 20 })).reason, "disabled");
-	assert.equal(writes.length, 0);
-});
-
 test("manual operations, buffered drawing, and saves in progress stay separate", async () => {
 	for (const [key, value] of [["op", "polygon"], ["lock", true], ["historyBuffer", [{}]]]) {
 		const previous = layer[key];
@@ -277,17 +295,13 @@ test("manual operations, buffered drawing, and saves in progress stay separate",
 });
 
 test("rapid API calls wait their turn and preserve both history entries", async () => {
-	const saving = deferred();
-	const entered = deferred();
-	beforeWrite = async () => {
-		entered.resolve(); await saving.promise;
-	};
+	const hold = holdWrites();
 	const first = api.revealFromPoint({ x: 10, y: 20 });
 	const second = api.revealFromPoint({ x: 30, y: 40 });
-	await entered.promise;
+	await hold.entered;
 	assert.equal(sweeps.length, 1);
 	assert.equal(layer.lock, true);
-	saving.resolve();
+	hold.release();
 	assert.equal((await first).status, "committed");
 	assert.equal((await second).status, "committed");
 	assert.equal(active(), 2);
@@ -344,15 +358,11 @@ test("level changes, including switching away and back, cancel queued calls", as
 });
 
 test("an in-flight save finishes on its captured scene without drawing onto the new scene", async () => {
-	const saving = deferred();
-	const entered = deferred();
-	beforeWrite = async () => {
-		entered.resolve(); await saving.promise;
-	};
+	const hold = holdWrites();
 	const pending = api.revealFromPoint({ x: 20, y: 20 });
-	await entered.promise;
+	await hold.entered;
 	canvas.scene = { id: "other" };
-	saving.resolve();
+	hold.release();
 	assert.equal((await pending).sceneId, "scene");
 	assert.equal(writes.length, 1);
 	assert.equal(rendered.length, 0);
@@ -416,13 +426,9 @@ test("manual commits release their lock after failure and keep what was drawn", 
 });
 
 test("manual drawing, Undo, reset, and blank cannot interleave with an API save", async () => {
-	const saving = deferred();
-	const entered = deferred();
-	beforeWrite = async () => {
-		entered.resolve(); await saving.promise;
-	};
+	const hold = holdWrites();
 	const pending = api.revealDoorSides({ wall: door() });
-	await entered.promise;
+	await hold.entered;
 	Object.defineProperty(canvas, "mousePosition", { get() {
 		throw new Error("Drawing should be blocked");
 	} });
@@ -431,7 +437,7 @@ test("manual drawing, Undo, reset, and blank cannot interleave with an API save"
 	assert.equal(await layer._onUndoKey(), false);
 	await layer.resetMask();
 	await layer.blankMask();
-	saving.resolve();
+	hold.release();
 	await pending;
 	assert.equal(writes.length, 1);
 });
@@ -439,15 +445,11 @@ test("manual drawing, Undo, reset, and blank cannot interleave with an API save"
 test("reset, blank, and Undo block API writes while saving, and unlock on failure", async () => {
 	flags.set("history", { events: [[{ old: true }]], pointer: 1 });
 	for (const operation of ["resetMask", "blankMask", "_onUndoKey"]) {
-		const saving = deferred();
-		const entered = deferred();
-		beforeWrite = async () => {
-			entered.resolve(); await saving.promise; throw new Error("Offline");
-		};
+		const hold = holdWrites({ fail: true });
 		const pending = layer[operation]();
-		await entered.promise;
+		await hold.entered;
 		assert.equal((await api.revealFromPoint({ x: 20, y: 20 })).reason, "busy");
-		saving.resolve();
+		hold.release();
 		await assert.rejects(pending);
 		assert.equal(layer.lock, false);
 	}
@@ -470,15 +472,11 @@ test("late manual history completions cannot redraw on a new scene", async () =>
 		canvas.scene = scene;
 		flags.set("history", { events: [[{ a: 1 }], [{ b: 2 }]], pointer: 2 });
 		if (operation === "commitHistory") layer.historyBuffer.push({ manual: true });
-		const saving = deferred();
-		const entered = deferred();
-		beforeWrite = async () => {
-			entered.resolve(); await saving.promise;
-		};
+		const hold = holdWrites();
 		const pending = layer[operation]();
-		await entered.promise;
+		await hold.entered;
 		canvas.scene = { id: "new-scene" };
-		saving.resolve();
+		hold.release();
 		await pending;
 		assert.equal(rendered.length, 0, operation);
 	}
@@ -508,17 +506,6 @@ test("area validation rejects degenerate, non-finite, intersecting and oversized
 	assert.equal(writes.length, 0);
 	await api.revealArea({ shape: "polygon", vertices: [0, 0, 0, 10, 10, 10, 10, 0, 0, 0] });
 	assert.equal(writes.length, 1);
-});
-
-test("area reveals retain disabled, busy, permission and queued-context guards", async () => {
-	const area = { shape: "rectangle", x: 0, y: 0, width: 10, height: 10 };
-	flags.set("visible", false); assert.equal((await api.revealArea(area)).reason, "disabled");
-	flags.set("visible", true); layer.lock = true; assert.equal((await api.revealArea(area)).reason, "busy");
-	layer.lock = false;
-	const pending = api.revealArea(area); canvas.scene = { id: "other" };
-	assert.equal((await pending).reason, "context-changed"); canvas.scene = scene;
-	game.user.isGM = false; await assert.rejects(api.revealArea(area), { code: "NOT_GM" });
-	assert.equal(writes.length, 0);
 });
 
 test("a new batch is saved alone, under its own key, after the batches already saved", async () => {
