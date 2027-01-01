@@ -104,19 +104,28 @@ export default class FogBrushToolbar extends HandlebarsApplicationMixin(Applicat
 		return { left: Math.round(rect.left), top: Math.round(rect.bottom + PALETTE_GAP) };
 	}
 
-	/** Where it was dragged, kept for the next time (a client setting), a moment after the drag. */
-	#savePosition = foundry.utils.debounce((left, top) => {
-		const saved = game.settings.get("fog-brush", "toolbarPosition") ?? {};
-		if ((saved.left === left) && (saved.top === top)) return;
-		game.settings.set("fog-brush", "toolbarPosition", { left, top });
-	}, 300);
+	/**
+	 * Where it was dragged, kept for the next time (a client setting). Only a drag: core also moves a window inside a
+	 * browser window made narrower, and that spot is not where it should reopen.
+	 * @inheritDoc
+	 */
+	_onFirstRender(context, options) {
+		super._onFirstRender(context, options);
+		// Core drags a window by its header, and ends the drag on the pointer's release
+		this.window.header?.addEventListener("pointerdown", (event) => {
+			if (event.target.closest(".header-control")) return;
+			const { left, top } = this.position;
+			this.element.addEventListener("pointerup", () => {
+				if ((this.position.left !== left) || (this.position.top !== top)) this.#savePosition();
+			}, { once: true });
+		});
+	}
 
-	/** @inheritDoc */
-	_onPosition(position) {
-		super._onPosition(position);
-		if (Number.isFinite(position?.left) && Number.isFinite(position?.top)) {
-			this.#savePosition(Math.round(position.left), Math.round(position.top));
-		}
+	#savePosition() {
+		const left = Math.round(this.position.left);
+		const top = Math.round(this.position.top);
+		if (!Number.isFinite(left) || !Number.isFinite(top)) return;
+		game.settings.set("fog-brush", "toolbarPosition", { left, top });
 	}
 
 	/**
@@ -142,20 +151,29 @@ export default class FogBrushToolbar extends HandlebarsApplicationMixin(Applicat
 	_onClose(options) {
 		super._onClose(options);
 		if (FogBrushToolbar.instance === this) FogBrushToolbar.instance = null;
-		document.body.classList.remove("fog-brush-toolbar-on");
+		// Closed as core's toolbar went to another control, which may have come back while it closed
+		if (options.fogBrushSync) {
+			queueMicrotask(() => FogBrushToolbar.sync());
+			return;
+		}
 		// Closed by its close button: the floating toolbar is turned off and the tools go back to the left bar
-		if (!options.fogBrushSync && FogBrushToolbar.enabled) game.settings.set("fog-brush", "floatingToolbar", false);
+		document.body.classList.remove("fog-brush-toolbar-on");
+		if (FogBrushToolbar.enabled) game.settings.set("fog-brush", "floatingToolbar", false);
 	}
 
 	/**
 	 * Show the toolbar while it is turned on and the Fog Brush control is active, hiding the left bar's tools column
-	 * meanwhile; otherwise close it. Called whenever core's toolbar renders (a control, tool or toggle changed, a
-	 * canvas draw) and when the setting changes.
+	 * meanwhile; otherwise close it. Called whenever core's toolbar renders (a control changed, a canvas draw) or
+	 * changes a tool or toggle without rendering, and when the setting changes.
 	 */
 	static sync() {
 		const show = FogBrushToolbar.enabled && !!game.user?.isGM && !!canvas?.ready
 			&& (ui.controls?.control?.name === "fogBrush");
 		document.body.classList.toggle("fog-brush-toolbar-on", show);
+		const toolbar = FogBrushToolbar.instance;
+		// Closing (its fade after the close button, or closed here): a render now would open it again once closed.
+		// When it has closed, it is settled there.
+		if (toolbar?.state === ApplicationV2.RENDER_STATES.CLOSING) return;
 		if (show) {
 			FogBrushToolbar.instance ??= new FogBrushToolbar();
 			const opening = !FogBrushToolbar.instance.rendered;
@@ -163,9 +181,7 @@ export default class FogBrushToolbar extends HandlebarsApplicationMixin(Applicat
 			// often (a tool, a canvas draw, another package), which would lift it over the window in use.
 			const rendering = FogBrushToolbar.instance.render({ force: opening });
 			if (opening) rendering.then(() => FogBrushToolbar.#clearPalette());
-		} else if (FogBrushToolbar.instance) {
-			const toolbar = FogBrushToolbar.instance;
-			FogBrushToolbar.instance = null;
+		} else if (toolbar) {
 			toolbar.close({ animate: false, fogBrushSync: true });
 		}
 	}

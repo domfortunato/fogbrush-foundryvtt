@@ -4,31 +4,50 @@ import { beforeEach, test } from "node:test";
 // The floating toolbar's own logic, with Foundry's window, settings and toolbar substituted. What it looks like and
 // how core draws it are the browser probe's (dev:toolbar).
 
+/** Listeners added to a stand-in element, to be fired by the test. */
+const target = () => {
+	const listeners = {};
+	return {
+		listeners,
+		addEventListener: (type, fn) => {
+			listeners[type] = fn;
+		}
+	};
+};
+
 /** Core's ApplicationV2, as far as the toolbar uses it. */
 class ApplicationV2 {
+	static RENDER_STATES = { CLOSING: -2, CLOSED: -1, NONE: 0, RENDERING: 1, RENDERED: 2 };
+
 	constructor(options = {}) {
 		this.options = options;
 		this.position = { ...options.position };
+		this.state = ApplicationV2.RENDER_STATES.NONE;
 		this.renders = [];
 		this.closed = [];
 		this.rect = { left: 110, top: 70, right: 400, bottom: 150 };
-		this.element = { getBoundingClientRect: () => this.rect };
+		this.element = { ...target(), getBoundingClientRect: () => this.rect };
+		this.window = { header: target() };
 	}
 
 	get rendered() {
-		return this.renders.length > 0 && !this.closed.length;
+		return this.state === ApplicationV2.RENDER_STATES.RENDERED;
 	}
 
 	async render(options) {
 		this.renders.push(options);
+		this.state = ApplicationV2.RENDER_STATES.RENDERED;
 		return this;
 	}
 
 	async close(options = {}) {
 		this.closed.push(options);
+		this.state = ApplicationV2.RENDER_STATES.CLOSED;
 		this._onClose(options);
 		return this;
 	}
+
+	_onFirstRender() {}
 
 	_onClose() {}
 
@@ -145,17 +164,34 @@ test("a click does what the same button on the left bar does: a tool is picked, 
 	assert.equal(activations.length, 3, "nothing without a canvas");
 });
 
-test("it opens where it was last dragged, else beside the left bar, and keeps where it is dragged", () => {
+test("it opens where it was last dragged, else beside the left bar, and keeps where it is dragged, only that", () => {
 	assert.deepEqual(new FogBrushToolbar().position, { left: 110, top: 70 });
 	settings.set("toolbarPosition", { left: 300, top: 420 });
 	const toolbar = new FogBrushToolbar();
 	assert.deepEqual(toolbar.position, { left: 300, top: 420 });
-	toolbar._onPosition({ left: 300.4, top: 419.6 });
-	assert.equal(writes.length, 0, "the same place is not saved again");
-	toolbar._onPosition({ left: 512.6, top: 80.2 });
-	assert.deepEqual(writes, [["toolbarPosition", { left: 513, top: 80 }]]);
-	toolbar._onPosition({ left: "auto" });
-	assert.equal(writes.length, 1, "a position with no place (a size change) saves nothing");
+	toolbar._onFirstRender({}, {});
+	const { header } = toolbar.window;
+	const press = (closest = null) => header.listeners.pointerdown({ target: { closest: () => closest } });
+	const release = () => toolbar.element.listeners.pointerup?.();
+
+	// Core keeps a window inside a browser window made narrower: that spot is not saved
+	toolbar.position = { left: 120, top: 420 };
+	toolbar._onPosition(toolbar.position);
+	assert.equal(writes.length, 0, "moved by core, not by a drag");
+
+	press();
+	release();
+	assert.equal(writes.length, 0, "a press on the header that moves nothing saves nothing");
+	press();
+	toolbar.position = { left: 512.6, top: 80.2 };
+	release();
+	assert.deepEqual(writes, [["toolbarPosition", { left: 513, top: 80 }]], "a drag by the header is saved");
+
+	delete toolbar.element.listeners.pointerup;
+	press({});
+	toolbar.position = { left: 600, top: 90 };
+	release();
+	assert.equal(writes.length, 1, "a press on a header button is no drag");
 });
 
 test("it opens while the setting is on and the Fog Brush control is active, with the left bar's tools hidden", async () => {
@@ -174,6 +210,15 @@ test("it opens while the setting is on and the Fog Brush control is active, with
 	assert.deepEqual(toolbar.closed, [{ animate: false, fogBrushSync: true }]);
 	assert.ok(!classes.has("fog-brush-toolbar-on"), "the left bar's tools are back");
 	assert.equal(writes.length, 0, "leaving the control keeps the setting on");
+
+	// Left while its first render is still under way: closed all the same (core closes it once drawn)
+	ui.controls.control = { name: "fogBrush" };
+	FogBrushToolbar.sync();
+	const drawing = FogBrushToolbar.instance;
+	drawing.state = ApplicationV2.RENDER_STATES.RENDERING;
+	ui.controls.control = { name: "tokens" };
+	FogBrushToolbar.sync();
+	assert.equal(drawing.closed.length, 1, "closed while still being drawn");
 
 	ui.controls.control = { name: "fogBrush" };
 	game.user.isGM = false;
@@ -195,6 +240,42 @@ test("Escape leaves it open; its close button turns the setting off, which puts 
 	assert.equal(FogBrushToolbar.instance, null);
 	assert.ok(!classes.has("fog-brush-toolbar-on"));
 });
+
+test("core's toolbar redrawn while it closes does not open it again; closed as the control changed, it follows the control",
+	async () => {
+		FogBrushToolbar.sync();
+		const toolbar = FogBrushToolbar.instance;
+		toolbar.state = ApplicationV2.RENDER_STATES.CLOSING;
+		FogBrushToolbar.sync();
+		assert.equal(toolbar.renders.length, 1, "no render waiting behind the close, which would draw it again once closed");
+		await toolbar.close({});
+		assert.equal(settings.get("floatingToolbar"), false, "closed by its button: off");
+		FogBrushToolbar.sync();
+		assert.equal(FogBrushToolbar.instance, null, "and it stays closed");
+
+		// Closed as the control changed; the control is back before the close has finished
+		settings.set("floatingToolbar", true);
+		FogBrushToolbar.sync();
+		const second = FogBrushToolbar.instance;
+		second.close = async function (options) {
+			this.closed.push(options);
+			this.state = ApplicationV2.RENDER_STATES.CLOSING;
+			return this;
+		};
+		ui.controls.control = { name: "tokens" };
+		FogBrushToolbar.sync();
+		ui.controls.control = { name: "fogBrush" };
+		FogBrushToolbar.sync();
+		assert.equal(second.renders.length, 1, "not drawn while closing");
+		second.state = ApplicationV2.RENDER_STATES.CLOSED;
+		second._onClose({ animate: false, fogBrushSync: true });
+		assert.equal(FogBrushToolbar.instance, null);
+		await Promise.resolve();
+		const third = FogBrushToolbar.instance;
+		assert.ok(third && (third !== second), "once closed, it opens again for the control that came back");
+		assert.deepEqual(third.renders, [{ force: true }]);
+		assert.equal(writes.length, 1, "the setting stays on (one write: the close button's)");
+	});
 
 test("it never moves into a browser window of its own", () => {
 	assert.equal(new FogBrushToolbar()._canDetach(), false);

@@ -80,8 +80,10 @@ Hooks.once("init", async () => {
 });
 
 Hooks.on("controlToken", controlToken);
-// The floating toolbar follows core's toolbar: each time it renders (a control, tool or toggle changed, a canvas draw).
+// The floating toolbar follows core's toolbar: each time it renders (a control changed, a canvas draw), and each time
+// it changes a tool or toggle, which it does without rendering when the tool's own switch does not ask for it.
 Hooks.on("renderSceneControls", () => FogBrushToolbar.sync());
+Hooks.on("activateSceneControls", () => FogBrushToolbar.sync());
 // Floating Toolbar shows in Configure Settings for GMs only (players have no Fog Brush tools); the user is known
 // from setup, not at init, where the setting is registered.
 Hooks.once("setup", () => {

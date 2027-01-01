@@ -10,9 +10,10 @@
 	flex: 0 0 38px;
 }
 
-/* The floating toolbar, and the left bar's tools column hidden while it shows. */
+/* The floating toolbar, and the left bar's tools column hidden while it shows. Hidden, not taken out: core sizes the
+   left bar from the column's height at each of its renders, and a column of no height makes that infinite. */
 body.fog-brush-toolbar-on #scene-controls-tools {
-	display: none;
+	visibility: hidden;
 }
 
 #fog-brush-toolbar .window-content {
