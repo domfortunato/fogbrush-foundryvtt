@@ -6,7 +6,6 @@
  */
 
 import BrushPreview from "./BrushPreview.js";
-import FogColorLayer from "./FogColorLayer.js";
 import OverFog, { playerTokenShapes, tileShapes } from "./OverFog.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
@@ -22,12 +21,14 @@ const BLURRED_MAP_BLUR = 16;
 const BLURRED_MAP_SIDE = 2048;
 
 /**
- * The Fog Picture's place in the layer, over the blurred map (4900) and the fog colour (5000), under the
- * fog over a player's padding (7000).
+ * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the Fog Picture, so a see-through
+ * picture lets the colour and the map show through; a player's fog over the Scene's padding; and the cut-outs of
+ * what shows over the fog, over everything else.
  */
+const BLURRED_MAP_Z = 4900;
+const FOG_COLOR_Z = 5000;
 const FOG_PICTURE_Z = 6000;
-
-/** Player Tokens Over the Fog's cut-outs, over everything else in the layer. */
+const PADDING_FOG_Z = 7000;
 const OVER_FOG_Z = 8000;
 
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
@@ -145,10 +146,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * How opaque the fog colour is drawn for a user: at the Player Fog Opacity for a player; at the GM opacity for
 	 * a Gamemaster; for an Assistant GM, at the Assistant GM opacity when one is set, else at the GM opacity.
 	 * (User#isGM is true for both: it is hasRole(ASSISTANT).)
-	 * @param {User} [user]
 	 * @returns {number}  0 to 1
 	 */
-	fogColorAlpha(user = game.user) {
+	fogColorAlpha() {
+		const user = game.user;
 		if (!user.isGM) return this.playerFogAlpha();
 		const assistant = user.role === CONST.USER_ROLES.ASSISTANT ? this.getSetting("assistantColorAlpha") : null;
 		return (Number.isFinite(assistant) ? assistant : this.getSetting("gmColorAlpha")) / 100;
@@ -238,10 +239,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-	 * Save what has been drawn since the last save as one undoable batch, to the Scene and level the operation
-	 * began on. The Scene update draws it (again, to the same result) and tells every other client.
-	 */
-	/**
 	 * Hold the history lock while `write` runs, so no two history writes interleave, and release it however
 	 * `write` ends. Each caller checks the lock is free first and decides what busy means for it.
 	 * @param {() => Promise<*>} write
@@ -255,6 +252,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		}
 	}
 
+	/**
+	 * Save what has been drawn since the last save as one undoable batch, to the Scene and level the operation
+	 * began on. The Scene update draws it (again, to the same result) and tells every other client.
+	 */
 	async commitHistory() {
 		// Nothing drawn since the last save, or a save in flight: nothing to do yet
 		if ((this.historyBuffer.length === 0) || this.lock) return;
@@ -333,13 +334,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (!this.maskTexture) return;
 		// Anything drawn straight onto the mask lands on what the fades end at
 		this.finishFades();
-		const opt = {
-			renderTexture: this.maskTexture,
-			clear: false,
-			transform: null,
-			skipUpdateTransform: false
-		};
-		canvas.app.renderer.render(brush, opt);
+		this.#renderInto(this.maskTexture, brush);
 	}
 
 	/* -------------------------------------------- */
@@ -358,11 +353,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	#fadeBase = null;
 
 	#onFadeTick = () => this.#fadeTick();
-
-	#maskSizedTexture() {
-		const { width, height } = canvas.dimensions;
-		return PIXI.RenderTexture.create({ width, height, resolution: this.maskTexture.baseTexture.resolution });
-	}
 
 	#renderInto(texture, displayObject, clear = false) {
 		const opt = { renderTexture: texture, clear, transform: null, skipUpdateTransform: false };
@@ -383,12 +373,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	fadeIn(ops, duration) {
 		if (!ops.length) return;
+		// The mask's own size and resolution: getMaskTexture gives the same for the same canvas
 		if (!this.#fades.length) {
-			this.#fadeBase = this.#maskSizedTexture();
+			this.#fadeBase = MaskLayer.getMaskTexture();
 			this.#drawTexture(this.#fadeBase, this.maskTexture, { clear: true });
 			canvas.app.ticker.add(this.#onFadeTick);
 		}
-		const texture = this.#maskSizedTexture();
+		const texture = MaskLayer.getMaskTexture();
 		const brushes = new PIXI.Container();
 		for (const op of ops) brushes.addChild(new BrushPreview(op));
 		this.#renderInto(texture, brushes, true);
@@ -450,7 +441,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// The fog's colour at its full opacity: the padding has no map under it to blur.
 		fog.tint = this.getSetting("playerColorTint");
 		fog.alpha = this.playerFogAlpha();
-		fog.zIndex = 7000;
+		fog.zIndex = PADDING_FOG_Z;
 		return fog;
 	}
 
@@ -498,14 +489,26 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// The background's texture is core's: only the copy's own objects go
 		copy.destroy({ children: true });
 		blur.destroy();
+		return this.#fogSprite(texture, r, BLURRED_MAP_Z, { soft: true });
+	}
 
+	/**
+	 * A sprite stretched over `rect` at `z` in the layer, shown only where the mask holds fog.
+	 * @param {PIXI.Texture|null} texture
+	 * @param {{x: number, y: number, width: number, height: number}} rect
+	 * @param {number} z
+	 * @param {object} [options]
+	 * @param {boolean} [options.soft]   Enable Blur softens its edges at a reveal
+	 * @returns {PIXI.Sprite}
+	 */
+	#fogSprite(texture, { x, y, width, height }, z, { soft = false } = {}) {
 		const sprite = new PIXI.Sprite(texture);
-		sprite.position.set(r.x, r.y);
-		sprite.width = r.width;
-		sprite.height = r.height;
-		sprite.zIndex = 4900;
+		sprite.position.set(x, y);
+		sprite.width = width;
+		sprite.height = height;
+		sprite.zIndex = z;
 		sprite.mask = this.maskSprite;
-		if (this.getSetting("blurEnable")) sprite.filters = [this.blur];
+		if (soft && this.getSetting("blurEnable")) sprite.filters = [this.blur];
 		return sprite;
 	}
 
@@ -562,8 +565,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.maskTexture = MaskLayer.getMaskTexture();
 		this.maskSprite = new PIXI.Sprite(this.maskTexture);
 
-		// The layer is the primary sprite to be displayed
-		this.fogColorLayer = new FogColorLayer(this.dimensions);
+		// The fog's colour over the layer's area; showFogAs sets its tint and opacity
+		this.fogColorLayer = this.#fogSprite(PIXI.Texture.WHITE, this.dimensions, FOG_COLOR_Z, { soft: true });
 		this.blurredMap = this.#drawBlurredMap();
 		this.paddingFog = this.#drawPaddingFog();
 
@@ -578,13 +581,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// Drawn sharp: Enable Blur's filter would blur the whole picture, not only its edges at a reveal.
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
-		this.fogImageOverlayLayer = new PIXI.Sprite(texture);
-		const { x, y, width, height } = canvas.dimensions.sceneRect;
-		this.fogImageOverlayLayer.position.set(x, y);
-		this.fogImageOverlayLayer.width = width;
-		this.fogImageOverlayLayer.height = height;
-		this.fogImageOverlayLayer.mask = this.maskSprite;
-		this.fogImageOverlayLayer.zIndex = FOG_PICTURE_Z;
+		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
 		this.showFogAs();
 
 		// What shows over the fog: Tiles marked so (each its own choice, so always asked), and the players' tokens
@@ -611,7 +608,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
-		this.addChild(this.fogColorLayer.mask);
+		this.addChild(this.maskSprite);
 		if (this.paddingFog) this.addChild(this.paddingFog);
 		this.addChild(this.overFog);
 	}
