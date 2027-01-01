@@ -49,9 +49,11 @@
     "polygonTool": "Poligono",
     "boxTool": "Rettangolo",
     "ellipseTool": "Ellisse",
-    "sceneConfig": "Configurazione scena",
+    "sceneConfig": "Configurazione della nebbia",
     "reset": "Reimposta Fog Brush",
-    "confirmReset": "Sicuro? La nebbia di guerra verrà reimpostata.",
+    "resetAction": "Reimposta",
+    "blank": "Rivela tutto",
+    "confirmReset": "Reimposta copre di nuovo di nebbia l'intera mappa; Rivela tutto la scopre per intero. Entrambi sostituiscono la cronologia della nebbia di questo livello: le modifiche precedenti non si potranno più annullare.",
     "confirmDisableFog": "Disattivare Fog Brush per questa scena?",
     "disableFog": "Disattiva Fog Brush"
   }

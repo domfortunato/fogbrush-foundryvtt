@@ -1,5 +1,6 @@
 {
 	"FOGBRUSH": {
+		"fogConfiguration": "Configuración de la niebla",
 		"BrushControls": {
 			"label": "Paleta de Fog Brush",
 			"opacity": "Opacidad del pincel",
@@ -29,9 +30,11 @@
 		"polygonTool": "Herramienta polígono",
 		"boxTool": "Herramienta rectángulo",
 		"ellipseTool": "Herramienta elipse",
-		"sceneConfig": "Configuración de la escena",
+		"sceneConfig": "Configuración de la niebla",
 		"reset": "Reiniciar Fog Brush",
-		"confirmReset": "¿Está seguro? Se reiniciará la niebla de guerra",
+		"resetAction": "Reiniciar",
+		"blank": "Revelar todo",
+		"confirmReset": "Reiniciar vuelve a cubrir de niebla todo el mapa; Revelar todo lo descubre entero. Cualquiera de los dos reemplaza el historial de la niebla de este nivel, y los cambios anteriores ya no se podrán deshacer.",
 
 		"confirmDisableFog": "¿Estás seguro de que quieres desactivar Fog Brush para esta escena?",
 		"disableFog": "Desactivar Fog Brush"

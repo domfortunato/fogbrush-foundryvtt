@@ -1,5 +1,6 @@
 {
 	"FOGBRUSH": {
+		"fogConfiguration": "霧の構成",
 		"BrushControls": {
 			"opacity": "ブラシの濃度",
 			"size": "ブラシサイズ",
@@ -9,14 +10,14 @@
 
 		"gmFogSettings": "霧の設定",
 		"gmColorTint": "GMの背景色",
-		"gmColorAlpha": "GMの背景の濃度",
+		"gmColorAlpha": "GMの背景の不透明度",
 
 		"playerColorTint": "プレイヤーの背景色",
 
 		"fogImageOverlaySettings": "フォグ オーバーレイ イメージ",
 		"fogImageOverlay": "画像",
 		"fogImageOverlayGMAlpha": "GM 画像の不透明度",
-		"fogImageOverlayPlayerAlpha": "プレーヤー画像の不透明度",
+		"fogImageOverlayPlayerAlpha": "プレイヤー画像の不透明度",
 
 		"blurEnable": "リビールブラーを有効にする",
 		"saveAsDef": "この設定をデフォルトに保存",
@@ -26,11 +27,13 @@
 		"brushTool": "ブラシツール",
 		"gridTool": "グリッドツール",
 		"polygonTool": "多角形ツール",
-		"boxTool": "ボックスツール",
+		"boxTool": "四角形ツール",
 		"ellipseTool": "楕円ツール",
-		"sceneConfig": "シーン設定",
+		"sceneConfig": "霧の構成",
 		"reset": "Fog Brushのリセット",
-		"confirmReset": "霧が初期化されます。本当によろしいですか？",
+		"resetAction": "リセット",
+		"blank": "すべて表示",
+		"confirmReset": "「リセット」はマップ全体を再び霧で覆い、「すべて表示」はマップ全体を表示します。どちらもこのレベルの霧の履歴を置き換えるため、それまでの変更は元に戻せなくなります。",
 
 		"confirmDisableFog": "このシーンでFog Brushをオフにしてよろしいですか？",
 		"disableFog": "Fog Brushを無効にする"

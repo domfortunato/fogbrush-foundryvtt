@@ -167,7 +167,8 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				else if (key in saved) flags[key] = _del;
 			}
 			if (refused.length) {
-				ui.notifications.warn(game.i18n.format("FOGBRUSH.notSaved", { fields: refused.join(", ") }));
+				const fields = game.i18n.getListFormatter().format(refused);
+				ui.notifications.warn("FOGBRUSH.notSaved", { format: { fields } });
 			}
 			for (const key of RETIRED_KEYS) if (key in saved) flags[key] = _del;
 			await this.#saveSceneFlags(flags);
