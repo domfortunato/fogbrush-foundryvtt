@@ -6,7 +6,7 @@
  */
 
 import BrushPreview from "./BrushPreview.js";
-import OverFog, { playerRulerShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
+import OverFog, { playerMovementShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -608,7 +608,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.showFogAs();
 
 		// What shows over the fog: Tiles marked so (each its own choice, so always asked), and the players' tokens
-		// when the Scene says so, their movement rulers drawn over it. Erasing must reach only this layer's fog, so on
+		// when the Scene says so, their drag ghosts and movement rulers drawn over it. Erasing must reach only this layer's fog, so on
 		// a frame with anything to cut the layer draws into a texture of its own (render), as core's interface group
 		// does for its tokens' cut-outs.
 		// Under token vision core goes on drawing Tiles out of sight, under its darkness: their cut is kept to what
@@ -621,7 +621,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.getSetting("playerTokensOverFog")) {
 			overFogSources.push(
 				{ shapes: () => playerTokenShapes(canvas.tokens?.placeables) },
-				{ shapes: () => playerRulerShapes(canvas.tokens, canvas.interface?.grid), over: true }
+				{ shapes: () => playerMovementShapes(canvas.tokens, canvas.interface?.grid), over: true }
 			);
 		}
 		this.overFog = new OverFog(...overFogSources);

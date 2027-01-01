@@ -26,7 +26,8 @@ Fog Brush's first release.
   default: tokens a player owns show over the fog, as the Scene lights them, with their names, and
   with their border when selected or hovered, so the party stays in sight before the fog around it is
   revealed. The ruler Foundry draws while they move (its path and the grid spaces it highlights)
-  shows over the fog too, drawn on top of it, so the map under it stays hidden. Every other token
+  and the ghost of a token being dragged show over the fog too, drawn on top of it, so the map under
+  them stays hidden; the ghost is not lit by the Scene. Every other token
   stays under the fog, as do bars and effects. Only tokens Foundry shows that user are drawn: a
   hidden token stays hidden.
 - **Show Over the Fog** on each Tile's Appearance tab, off by default: the Tile's image shows over

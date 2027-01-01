@@ -49,7 +49,7 @@ const { default: FogBrushLayer } = await import("../src/module/layers/FogBrushLa
 const { getDoorOrigins } = await import("../src/module/roomGeometry.js");
 const { CWSPNoDoors } = await import("../src/module/ClockwiseSweep.js");
 const { controlToken, migrateSettings } = await import("../src/module/settings.js");
-const { default: OverFog, TILE_OVER_FOG, playerRulerShapes, playerTokenShapes, tileShapes } =
+const { default: OverFog, TILE_OVER_FOG, playerMovementShapes, playerRulerShapes, playerTokenShapes, tileShapes } =
 	await import("../src/module/layers/OverFog.js");
 let layer;
 let scene;
@@ -769,6 +769,17 @@ test("the players' movement rulers go over the fog: their grid highlights, and t
 	assert.deepEqual(names(playerRulerShapes(layer([quiet, noRuler]), grid)), []);
 	assert.deepEqual(names(playerRulerShapes(layer([hero]), {})), ["path 1", "path 2"]);
 	assert.deepEqual(playerRulerShapes(), []);
+});
+
+test("a player's token being moved has its drag ghost drawn over the fog, under its ruler; no one else's", () => {
+	const ghost = { ...overFogToken("hero ghost"), document: { id: "hero" }, isPreview: true, ruler: { visible: true } };
+	const monsterGhost = { ...overFogToken("monster ghost", { player: false }), document: { id: "monster" },
+		isPreview: true, ruler: { visible: false } };
+	const tokens = { placeables: [], preview: { children: [ghost, monsterGhost] }, _rulerPaths: { children: [{ name: "path" }] } };
+	const grid = { highlightLayers: { "TokenRuler.hero.preview": { name: "hero preview highlight" } } };
+	assert.deepEqual(playerMovementShapes(tokens, grid).map((x) => x.name),
+		["hero ghost image", "hero ghost name", "hero preview highlight", "path"]);
+	assert.deepEqual(playerMovementShapes(), []);
 });
 
 test("what is drawn over the fog comes after the cuts, as it is, with no filters, and needs no cut of its own", () => {

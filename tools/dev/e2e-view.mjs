@@ -17,7 +17,7 @@
 //   token no player owns stays under it, and a hidden one is not cut out; off, both stay under the fog;
 // - with it on, the ruler core draws while the player drags the hero shows over the fog: its path in the player's
 //   colour (gridless), the grid spaces it highlights at core's half opacity over the fog's black (a square grid);
-//   once the hero has moved, the fog is plain again;
+//   so does the ghost core draws of the hero while it is dragged; once the hero has moved, the fog is plain again;
 // - a Tile marked Show Over the Fog (a box on its sheet's Appearance tab, whose live preview shows the effect
 //   before saving) shows over the fog on the player's screen as it does with the layer hidden, the fog beside
 //   it staying, and a hidden one is not cut out; with nothing over the fog the layer draws straight, not into a
@@ -316,8 +316,9 @@ try {
 	// The movement ruler, which core draws in its Tokens layer, under the fog: the player drags the hero (core refuses
 	// a player's drag while the game is paused, so it is unpaused meanwhile), the player's colour set to orange.
 	// Gridless, the ruler's path, read down a strip of plain fog between the hero and where it is held (core may dash
-	// the path): fog before, orange over the fog while held, fog once the hero has moved. Then on a square grid, the
-	// middle of a space the ruler highlights beside the path: core's half opacity of orange over the fog's black.
+	// the path): fog before, orange over the fog while held, fog once the hero has moved; and the ghost core draws of
+	// the hero where it is held, its white face at core's 0.8 over the fog's black (drawn over, so not lit). Then on a
+	// square grid, the middle of a space the ruler highlights beside the path: core's half orange over the black.
 	const ORANGE = [255, 128, 0];
 	const wasPaused = await gm.evaluate(() => game.paused);
 	const pause = (paused) => gm.evaluate((paused) => game.togglePause(paused, { broadcast: true }), paused);
@@ -368,7 +369,15 @@ try {
 		for (let y = Math.min(...ends); y <= Math.max(...ends); y += 6) points.push({ x: from.x, y });
 		return readAll(points);
 	};
-	const path = await dragHero(-2 * heroSize, pathStrip);
+	// The ghost's face, beside the path's line (core's mystery man is white there, below the eyes)
+	const ghostFace = (to) => ({ x: to.x - (heroSize * 0.1), y: to.y + (heroSize * 0.12) });
+	// Core's distance labels are HTML over the canvas: hidden, so that what is read is the canvas
+	await pl.addStyleTag({ content: "#measurement { visibility: hidden !important; }" });
+	const drag = await dragHero(-2 * heroSize,
+		async (from, to) => [...await pathStrip(from, to), await screenPixel(pl, ghostFace(to))]);
+	const strip = (px) => px.slice(0, -1);
+	const path = { ...drag, before: strip(drag.before), held: strip(drag.held), after: strip(drag.after) };
+	const ghost = { before: drag.before.at(-1), held: drag.held.at(-1) };
 	const litCounts = ({ before, held, after }) => Object.fromEntries(Object.entries({ before, held, after })
 		.map(([k, v]) => [k, `${v.filter((px) => !black(px)).length} of ${v.length} not fog`]));
 	const orange = path.held.filter((px) => near(px, ORANGE, 24)).length;
@@ -376,6 +385,10 @@ try {
 	p.check(Boolean(unpaused) && path.moved && path.before.every(black) && (orange >= 2) && path.after.every(black),
 		"dragged by the player, the ruler's path shows over the fog in the player's colour (fog before, and once moved)",
 		{ orange, drawnOver: path.drawnOver, moved: path.moved, ...litCounts(path) });
+	const GHOST = [204, 204, 204];
+	console.log(`  note  the ghost's face, held: ${ghost.held} (before ${ghost.before})`);
+	p.check(black(ghost.before) && near(ghost.held, GHOST, 16),
+		"the ghost of the hero being dragged shows over the fog: its white face at core's 0.8 on black (fog before)", ghost);
 	await gm.evaluate(() => canvas.scene.update({ grid: { type: 1 } }));
 	const squared = await until(pl, (id) => canvas.ready && canvas.grid.isSquare && canvas.tokens.get(id)?.mesh?.visible
 		&& Boolean(canvas.fogBrush?.overFog), ids.hero, { timeout: 30000 });

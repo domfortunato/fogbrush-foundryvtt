@@ -4,8 +4,8 @@
  * the Scene, and a token's nameplate in the interface group, under the fog: erasing the fog where each is lets it
  * show as core drew it. The layer draws into a texture of its own on a frame with anything to cut (MaskLayer#render),
  * so the erasing reaches only Fog Brush's fog, never what core draws under it. What core draws see-through on top
- * of the map (the players' movement rulers) is drawn again over the fog instead, after the cuts: a cut would show
- * the map through it.
+ * of the map (the players' drag ghosts and movement rulers) is drawn again over the fog instead, after the cuts: a
+ * cut would show the map through it.
  *
  * @typedef {object} OverFogSource
  * @property {() => Iterable<PIXI.DisplayObject>} shapes  What may be cut out, asked before every frame
@@ -142,6 +142,20 @@ export function playerRulerShapes(tokens, grid) {
 	}
 	if (players.length && (players.length === rulers.length)) shapes.push(...(tokens._rulerPaths?.children ?? []));
 	return shapes;
+}
+
+/**
+ * What Player Tokens Over the Fog draws over the fog while a player's token is moved: the ghost core draws of it
+ * while it is dragged (its preview's image, and name and border when shown), then its ruler (playerRulerShapes), in
+ * core's order. The ghost is drawn over the fog, not cut out of it: core draws it see-through, and a cut would show
+ * the map through it wherever it is dragged. Drawn on its own, its image is not lit by the Scene (core lights the
+ * whole picture at once), so in a dark Scene the ghost shows brighter than the token.
+ * @param {TokenLayer} [tokens]  canvas.tokens
+ * @param {GridLayer} [grid]  canvas.interface.grid
+ * @returns {PIXI.DisplayObject[]}
+ */
+export function playerMovementShapes(tokens, grid) {
+	return [...playerTokenShapes(tokens?.preview?.children), ...playerRulerShapes(tokens, grid)];
 }
 
 /** Where a Tile keeps its Show Over the Fog choice. */

@@ -65,7 +65,7 @@
 
 		"overFogSettings": "Over the Fog",
 		"playerTokensOverFog": "Player Tokens Over the Fog",
-		"playerTokensOverFogHint": "Tokens a player owns show over the fog, as the Scene lights them, with their names and their border when selected, and so does the ruler that measures their moves, so the party stays in sight before the fog around it is revealed. Every other token stays under the fog. A token's bars and effects stay under it too.",
+		"playerTokensOverFogHint": "Tokens a player owns show over the fog, as the Scene lights them, with their names and their border when selected, and so do the ruler and the ghost Foundry draws while they are moved, so the party stays in sight before the fog around it is revealed. Every other token stays under the fog. A token's bars and effects stay under it too.",
 		"tilesOverFogNote": "Tiles choose for themselves: tick Show Over the Fog on a Tile's Appearance tab.",
 		"tileOverFog": "Show Over the Fog",
 		"tileOverFogHint": "Fog Brush: this Tile's image shows over the fog, as the Scene lights it, to everyone who sees the Tile. Its see-through parts stay fogged. A hidden Tile stays hidden from players. With token vision, a player sees it over the fog only while their tokens can see it.",
