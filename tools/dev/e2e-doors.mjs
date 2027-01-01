@@ -34,7 +34,7 @@ try {
 			{ c: [1500, 0, 1500, 1500] }
 		]);
 	});
-	const drawn = await until(gm, () => canvas.walls.placeables.length === 4, null, { timeout: 15000 });
+	const drawn = await until(gm, () => canvas.walls.placeables.length === 4);
 	p.check(Boolean(drawn), "the Scene has its four walls, one a closed door");
 	const L = { x: 500, y: 750 };
 	const M = { x: 1250, y: 750 };

@@ -6,7 +6,7 @@
 // - after a reload the brush uses the opacity the setting saved (the palette shows the setting);
 // - the palette's own close button closes it and turns the toggle off.
 // The opacity is a client setting (each GM's own, kept in the browser): it is put back as it was found.
-import { clickTool, fogControl, probe, probeScene, reload, sweep, until, viewScene } from "./lib.mjs";
+import { clickTool, fogControl, probe, probeScene, reload, scaled, sweep, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:palette", { watchdogMs: 240000 });
 const PALETTE = "#fog-brush-palette";
@@ -20,6 +20,18 @@ const brush = (page) => page.evaluate(() => ({
 	toggle: ui.controls.tools?.togglePalette2?.active ?? null
 }));
 
+/** Open the palette from the control's toggle. */
+const openPalette = async (page) => {
+	await clickTool(page, "togglePalette2");
+	await page.waitForSelector(PALETTE, { timeout: scaled(10000) });
+};
+
+/** Click the palette's Hide (100) or Reveal (0) button and wait for the opacity setting to take it. */
+const setOpacity = async (page, value) => {
+	await page.locator(`${PALETTE} [data-action="brushOpacityToggle"][data-value="${value}"]`).first().click();
+	await until(page, (v) => game.settings.get("fog-brush", "brushOpacity") === v, value, { timeout: 10000 });
+};
+
 try {
 	const page = await p.gmPage();
 	await sweep(page);
@@ -28,8 +40,7 @@ try {
 	const sceneId = await probeScene(p, page, "palette");
 	await fogControl(page, "brush");
 
-	await clickTool(page, "togglePalette2");
-	await page.waitForSelector(PALETTE, { timeout: 10000 });
+	await openPalette(page);
 	let b = await brush(page);
 	p.check(b.palette && b.toggle === true, "the palette toggle opens the palette and shows on", b);
 	const inputs = await page.evaluate((sel) => ({
@@ -44,22 +55,20 @@ try {
 		el.value = 120;
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 	}, PALETTE);
-	b = await until(page, () => Number(canvas.fogBrush.brushSize) === 120 && canvas.fogBrush.brushSize, null, { timeout: 5000 });
+	b = await until(page, () => Number(canvas.fogBrush.brushSize) === 120 && canvas.fogBrush.brushSize, null,
+		{ timeout: 5000 });
 	p.check(Number(b) === 120, "the size slider sets the brush's size", b);
 
 	// Hide, then Reveal.
-	await page.locator(`${PALETTE} [data-action="brushOpacityToggle"][data-value="100"]`).first().click();
-	await until(page, () => game.settings.get("fog-brush", "brushOpacity") === 100, null, { timeout: 10000 });
+	await setOpacity(page, 100);
 	b = await brush(page);
 	p.check(b.setting === 100 && b.opacity === "0xffffff", "Hide sets the opacity setting to 100 and the brush to hiding (0xffffff)", b);
-	await page.locator(`${PALETTE} [data-action="brushOpacityToggle"][data-value="0"]`).first().click();
-	await until(page, () => game.settings.get("fog-brush", "brushOpacity") === 0, null, { timeout: 10000 });
+	await setOpacity(page, 0);
 	b = await brush(page);
 	p.check(b.setting === 0 && b.opacity === "0x000000", "Reveal sets the opacity setting to 0 and the brush to revealing (0x000000)", b);
 
 	// The saved opacity survives a reload.
-	await page.locator(`${PALETTE} [data-action="brushOpacityToggle"][data-value="100"]`).first().click();
-	await until(page, () => game.settings.get("fog-brush", "brushOpacity") === 100, null, { timeout: 10000 });
+	await setOpacity(page, 100);
 	await reload(page);
 	await viewScene(page, sceneId);
 	await fogControl(page, "brush");
@@ -67,12 +76,9 @@ try {
 	p.check(b.setting === 100 && b.opacity === "0xffffff", "after a reload the brush hides, as the saved opacity (100) says", b);
 
 	// The palette's own close button.
-	if (!b.palette) {
-		await clickTool(page, "togglePalette2");
-		await page.waitForSelector(PALETTE, { timeout: 10000 });
-	}
+	if (!b.palette) await openPalette(page);
 	await page.locator(`${PALETTE} [data-action="closePalette"]`).first().click();
-	await page.waitForTimeout(800);
+	await page.waitForTimeout(scaled(800));
 	b = await brush(page);
 	p.check(!b.palette, "the palette's close button closes it", b);
 	p.check(b.toggle === false, "closing the palette turns its toggle off", b);

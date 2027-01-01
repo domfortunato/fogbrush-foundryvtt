@@ -15,9 +15,10 @@
 //   the colour over it;
 //   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each;
 // - a Level with no background image falls back to the flat colour.
-import { CLEAR, FOG, PROBE_TAG, at, maskAt, pixels, probe, probeScene, revealFrac, shownAndBare, sweep, until, viewScene } from "./lib.mjs";
+import {
+	CLEAR, FOG, PROBE_TAG, at, maskAt, near, pixels, probe, probeScene, revealFrac, shownAndBare, until, viewScene
+} from "./lib.mjs";
 
-const PLAYER = `${PROBE_TAG} Player`;
 const IMAGE = "ui/backgrounds/setup.webp";
 const PICTURE = "ui/parchment.jpg";
 const p = probe("dev:map", { watchdogMs: 360000 });
@@ -64,13 +65,8 @@ const untilLook = (page, map, color) => until(page, ({ map, color }) => {
 		&& (Math.abs(L.fogColorLayer.alpha - color) < 0.01);
 }, { map, color }, { timeout: 20000 });
 
-const near = (a, b, tol = 0.01) => Math.abs(a - b) < tol;
-
 try {
-	const gm = await p.gmPage();
-	await sweep(gm);
-	const [playerId] = await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
-	const pl = await p.pageAs(PLAYER);
+	const { gm, pl, playerId } = await p.gmAndPlayer();
 
 	const sceneId = await probeScene(p, gm, "map");
 	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
@@ -145,10 +141,10 @@ try {
 	p.check(detail.map >= 3, "the illustration has detail where the strips run (neighbouring pixels differ)", detail);
 	p.check(detail.fog <= detail.map * 0.35, "under fog the player sees the map with its detail gone", detail);
 	const lit = fog.some((px) => px.some((c) => c > 12));
-	const kept = colours.fog.every((c, i) => Math.abs(c - colours.map[i]) < 60);
+	const kept = near(colours.fog, colours.map, 60);
 	p.check(lit && kept, "and its colours kept, not the fog colour", { lit, colours });
 	const r = await shownAndBare(pl, C, [R], { hidePause: true });
-	p.check(r.shown[0].every((c, i) => Math.abs(c - r.bare[0][i]) <= 3), "where revealed, the player sees the map itself", r);
+	p.check(near(r.shown[0], r.bare[0], 3), "where revealed, the player sees the map itself", r);
 
 	// Darken 100: the colour hides the blurred map
 	await setFlags(gm, { blurredMapDim: 100 });
@@ -159,15 +155,7 @@ try {
 	// Preview Player Vision, back at Darken 40
 	await setFlags(gm, { blurredMapDim: null });
 	await untilLook(gm, true, 0.24);
-	const tokenId = await gm.evaluate(async ({ name, playerId }) => {
-		const type = game.documentTypes.Actor.find((t) => t !== CONST.BASE_DOCUMENT_TYPE);
-		const ownership = { [playerId]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER };
-		const actor = await foundry.documents.Actor.create({ name, type, ownership });
-		const r = canvas.dimensions.sceneRect;
-		const [token] = await canvas.scene.createEmbeddedDocuments("Token", [{ actorId: actor.id, x: r.x + (r.width * 0.3), y: r.y + (r.height * 0.5) }]);
-		return token.id;
-	}, { name: `${PROBE_TAG} Hero`, playerId });
-	p.cleanup(() => gm.evaluate(async (name) => game.actors.getName(name)?.delete(), `${PROBE_TAG} Hero`));
+	const [tokenId] = await p.actorTokens(gm, [{ name: `${PROBE_TAG} Hero`, owner: playerId, fx: 0.3, fy: 0.5 }]);
 	await until(gm, (id) => Boolean(canvas.tokens.get(id)), tokenId, { timeout: 10000 });
 	// Core controls a token only on the active token layer
 	await gm.evaluate((id) => {

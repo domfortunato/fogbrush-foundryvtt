@@ -30,6 +30,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import zlib from "node:zlib";
 
 export const FOUNDRY_URL = (process.env.FOUNDRY_URL ?? "").replace(/\/$/, "");
@@ -48,9 +49,13 @@ export const SHOTS = process.env.MB_SHOTS ?? path.resolve("tools/dev/out");
  * on the machine's GPU through ANGLE's Direct3D 11. Unset, the default, as the farm runs.
  */
 export const GPU = process.env.MB_GPU === "1";
-export const LAUNCH = GPU ? { channel: "chromium", args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] } : {};
+export const LAUNCH = GPU
+	? { channel: "chromium", args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] }
+	: {};
 /** In the name of everything a probe creates. */
 export const PROBE_TAG = "[fog-brush-probe]";
+/** The temporary player most probes make (gmAndPlayer). */
+export const PLAYER = `${PROBE_TAG} Player`;
 /** The mask's red channel: 255 where there is fog, 0 where it is revealed. */
 export const FOG = 255;
 export const CLEAR = 0;
@@ -58,12 +63,13 @@ export const CLEAR = 0;
 export const scaled = (ms) => Math.round(ms * TIME_SCALE);
 
 /**
- * One probe's checks and summary line.
- *
- *   const p = probe("dev:setup")
- *   p.check(cond, "what was expected", "what was seen instead")
- *   await p.finish()   // runs the cleanups, prints the summary, closes the browser, exits
+ * Whether two numbers, or two colours ([r, g, b]) channel by channel, are within `tol` of each other (by default
+ * 0.01, for opacities).
  */
+export const near = (a, b, tol = 0.01) => (Array.isArray(a)
+	? Array.isArray(b) && (a.length === b.length) && a.every((x, i) => Math.abs(x - b[i]) <= tol)
+	: Math.abs(a - b) <= tol);
+
 /** The WebGL renderer a browser draws with, read on a blank page (SwiftShader means software). */
 async function webglRenderer(browser) {
 	const page = await browser.newPage();
@@ -78,11 +84,17 @@ async function webglRenderer(browser) {
 	}
 }
 
+/**
+ * One probe's checks and summary line.
+ *
+ *   const p = probe("dev:setup")
+ *   p.check(cond, "what was expected", "what was seen instead")
+ *   await p.finish()   // runs the cleanups, prints the summary, closes the browser, exits
+ */
 export function probe(label, { watchdogMs = 300000 } = {}) {
 	let passed = 0;
 	let total = 0;
 	const errors = [];
-	const warnings = [];
 	let browser = null;
 	const pages = [];
 	const cleanups = [];
@@ -93,7 +105,8 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 			passed++;
 			console.log(`  ok    ${what}`);
 		} else {
-			console.log(`  FAIL  ${what}${seen === undefined ? "" : ` (saw: ${typeof seen === "string" ? seen : JSON.stringify(seen)})`}`);
+			const saw = seen === undefined ? "" : ` (saw: ${typeof seen === "string" ? seen : JSON.stringify(seen)})`;
+			console.log(`  FAIL  ${what}${saw}`);
 		}
 		return Boolean(cond);
 	};
@@ -121,8 +134,8 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 	const timer = setTimeout(async () => {
 		console.log(`  FAIL  ${label} exceeded ${ms}ms: treating as a hang`);
 		total++;
-		await Promise.race([runCleanups(), new Promise((resolve) => setTimeout(resolve, 5000))]).catch(() => {});
-		await Promise.race([browser?.close(), new Promise((resolve) => setTimeout(resolve, 2000))]).catch(() => {});
+		await Promise.race([runCleanups(), sleep(5000)]).catch(() => {});
+		await Promise.race([browser?.close(), sleep(2000)]).catch(() => {});
 		summary();
 		process.exit(1);
 	}, ms);
@@ -135,15 +148,13 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 		}
 		const page = await (await browser.newContext({ viewport: VIEWPORT, ...contextOptions })).newPage();
 		await page.addInitScript(armCompatibility, `/modules/${MODULE_ID}/`);
-		watchPage(page, pageErrors, warnings);
+		watchPage(page, pageErrors);
 		pages.push(page);
 		return page;
 	}
 
 	return {
 		check,
-		errors,
-		warnings,
 		/** Something to undo however the probe ends; run last-registered first. */
 		cleanup: (fn) => cleanups.push(fn),
 		/**
@@ -159,8 +170,8 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 		 * Another page, in its own browser context (its own session), joined as the named user. Its console
 		 * errors go to `errorsOut` when given (a probe that checks them itself), else to the probe's own list.
 		 */
-		async pageAs(name, { errorsOut, context } = {}) {
-			const page = await newPage(errorsOut ?? errors, context);
+		async pageAs(name, { errorsOut } = {}) {
+			const page = await newPage(errorsOut ?? errors);
 			await joinAs(page, name);
 			// Log this user out before anything deletes it. A probe's temporary user is deleted by a cleanup
 			// registered before this page opened, and cleanups run last-first, so this runs ahead of it: close
@@ -171,7 +182,7 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 				await page.context().close().catch(() => {});
 				const other = pages.find((pg) => pg !== page && !pg.isClosed());
 				if (!other) return;
-				const gone = await until(other, (n) => game.users.getName(n)?.active !== true, name, { timeout: 15000 }).catch(() => true);
+				const gone = await until(other, (n) => game.users.getName(n)?.active !== true, name).catch(() => true);
 				if (!gone) console.log(`  note  cleanup: ${name} still shows as active after its page closed`);
 			});
 			return page;
@@ -183,11 +194,50 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 		 * @param {{name: string, role: number}[]} users
 		 */
 		async tempUsers(gm, users) {
-			const ids = await gm.evaluate(async (data) => (await foundry.documents.User.create(data)).map((u) => u.id), users);
+			const ids = await gm.evaluate(async (data) => {
+				return (await foundry.documents.User.create(data)).map((u) => u.id);
+			}, users);
 			cleanups.push(() => gm.evaluate(async (names) => {
 				for (const n of names) await game.users.getName(n)?.delete();
 			}, users.map((u) => u.name)));
 			return ids;
+		},
+		/**
+		 * How most probes begin: the Gamemaster's page, the world swept of what a probe that died left behind, a
+		 * temporary player (`name`, PLAYER by default) and any `more` users made, and a page as the player.
+		 * @returns {Promise<{gm: Page, pl: Page, playerId: string, ids: string[]}>}   ids: every user made, in order
+		 */
+		async gmAndPlayer({ name = PLAYER, more = [], errorsOut } = {}) {
+			const gm = await this.gmPage();
+			await sweep(gm);
+			const ids = await this.tempUsers(gm, [{ name, role: 1 }, ...more]);
+			const pl = await this.pageAs(name, { errorsOut });
+			return { gm, pl, playerId: ids[0], ids };
+		},
+		/**
+		 * Actors made for this probe, deleted however it ends, each with a token on the viewed Scene at a fraction
+		 * of the Scene's rectangle; returns the tokens' ids, in order.
+		 * @param {Page} gm
+		 * @param {{name: string, fx: number, fy: number, owner?: string, img?: string, token?: object}[]} list
+		 *   owner: a user id made the actor's owner; img: the actor's and the token's image; token: more token data
+		 */
+		async actorTokens(gm, list) {
+			cleanups.push(() => gm.evaluate(async (names) => {
+				for (const n of names) await game.actors.getName(n)?.delete();
+			}, list.map((a) => a.name)));
+			return gm.evaluate(async (list) => {
+				const type = game.documentTypes.Actor.find((t) => t !== CONST.BASE_DOCUMENT_TYPE);
+				const r = canvas.dimensions.sceneRect;
+				const actors = await foundry.documents.Actor.create(list.map(({ name, owner, img }) => ({
+					name, type, ...(img ? { img } : {}),
+					...(owner ? { ownership: { [owner]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } } : {})
+				})));
+				const tokens = await canvas.scene.createEmbeddedDocuments("Token", list.map(({ fx, fy, img, token }, i) => ({
+					actorId: actors[i].id, name: actors[i].name, x: r.x + (r.width * fx), y: r.y + (r.height * fy),
+					...(img ? { texture: { src: img } } : {}), ...token
+				})));
+				return tokens.map((t) => t.id);
+			}, list);
 		},
 		/** A screenshot into SHOTS, named for the probe; never fails the probe. */
 		async shot(page, name) {
@@ -222,11 +272,8 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 	};
 }
 
-/**
- * Console errors, page errors and any of this module's files that 404, minus what headless Chromium
- * and core always raise; warnings are kept apart (a probe checks the ones it cares about).
- */
-export function watchPage(page, errors = [], warnings = []) {
+/** Console errors, page errors and any of this module's files that 404, minus what headless Chromium and core always raise. */
+export function watchPage(page, errors = []) {
 	const ignore = [
 		/requires a screen resolution/i,
 		/hardware acceleration/i,
@@ -237,7 +284,6 @@ export function watchPage(page, errors = [], warnings = []) {
 	page.on("console", (m) => {
 		const where = m.location()?.url ? ` [${m.location().url.replace(FOUNDRY_URL, "")}]` : "";
 		if (m.type() === "error" && keep(m.text())) errors.push(`${m.text()}${where}`);
-		else if (m.type() === "warning") warnings.push(`${m.text()}${where}`);
 	});
 	page.on("pageerror", (e) => {
 		const frames = String(e.stack ?? "").split("\n").slice(1, 5).map((s) => s.trim()).join(" <- ");
@@ -245,9 +291,11 @@ export function watchPage(page, errors = [], warnings = []) {
 		if (keep(t)) errors.push(t);
 	});
 	page.on("response", (r) => {
-		if (r.status() === 404 && r.url().includes(`/modules/${MODULE_ID}/`)) errors.push(`404 ${r.url().replace(FOUNDRY_URL, "")}`);
+		if (r.status() === 404 && r.url().includes(`/modules/${MODULE_ID}/`)) {
+			errors.push(`404 ${r.url().replace(FOUNDRY_URL, "")}`);
+		}
 	});
-	return { errors, warnings };
+	return { errors };
 }
 
 /**
@@ -325,7 +373,8 @@ export async function joinAs(page, name = null) {
  */
 export async function waitReady(page, when) {
 	try {
-		await page.waitForFunction(() => globalThis.game?.ready === true && (!game.scenes.current || canvas.ready === true), null, { timeout: scaled(90000) });
+		const ready = () => globalThis.game?.ready === true && (!game.scenes.current || canvas.ready === true);
+		await page.waitForFunction(ready, null, { timeout: scaled(90000) });
 	} catch(err) {
 		const shown = await page.evaluate(() => `${location.pathname}: ${document.title}: ${document.body?.innerText?.replace(/\s+/g, " ").slice(0, 300)}`).catch(() => "?");
 		throw new Error(`the world never became ready ${when}; the page showed ${shown}`, { cause: err });
@@ -356,13 +405,13 @@ export async function dismissChrome(page) {
 }
 
 /** Poll in the page until fn(arg) returns a truthy value, or give up and return it falsy. */
-export async function until(page, fn, arg, { timeout = 15000, every = 150 } = {}) {
+export async function until(page, fn, arg, { timeout = 15000 } = {}) {
 	const end = Date.now() + scaled(timeout);
 	let v;
 	do {
 		v = await page.evaluate(fn, arg);
 		if (v) return v;
-		await page.waitForTimeout(every);
+		await page.waitForTimeout(150);
 	} while (Date.now() < end);
 	return v;
 }
@@ -372,7 +421,8 @@ export async function sweep(page) {
 	return page.evaluate(async (tag) => {
 		let n = 0;
 		for (const coll of [game.scenes, game.users]) {
-			const ids = coll.filter((d) => d.name?.includes(tag) && !(coll === game.users && d.id === game.user.id)).map((d) => d.id);
+			const mine = (d) => d.name?.includes(tag) && !(coll === game.users && d.id === game.user.id);
+			const ids = coll.filter(mine).map((d) => d.id);
 			if (ids.length) {
 				await coll.documentClass.deleteDocuments(ids);
 				n += ids.length;
@@ -384,19 +434,20 @@ export async function sweep(page) {
 
 /**
  * Make this probe's own Scene (gridless by default, 2000 x 1500, no padding unless asked, players may observe
- * it), view it, and delete it when the probe ends. Never activated: a world's active Scene is not a probe's.
+ * it), view it unless `view` is false, and delete it when the probe ends. Never activated: a world's active Scene
+ * is not a probe's.
  */
-export async function probeScene(p, page, name, { grid = { type: 0 }, width = 2000, height = 1500, padding = 0, flags = {} } = {}) {
-	const id = await page.evaluate(async ({ name, grid, width, height, padding, flags }) => {
+export async function probeScene(p, page, name, { grid = { type: 0 }, padding = 0, flags = {}, view = true } = {}) {
+	const id = await page.evaluate(async ({ name, grid, padding, flags }) => {
 		const scene = await foundry.documents.Scene.create({
-			name, width, height, padding, grid, flags, navigation: false, ownership: { default: 2 }
+			name, width: 2000, height: 1500, padding, grid, flags, navigation: false, ownership: { default: 2 }
 		});
 		return scene.id;
-	}, { name: `${PROBE_TAG} ${name}`, grid, width, height, padding, flags });
+	}, { name: `${PROBE_TAG} ${name}`, grid, padding, flags });
 	p.cleanup(() => page.evaluate(async (id) => {
 		await game.scenes.get(id)?.delete();
 	}, id));
-	await viewScene(page, id);
+	if (view) await viewScene(page, id);
 	return id;
 }
 
@@ -405,7 +456,7 @@ export async function viewScene(page, sceneId) {
 		const scene = game.scenes.get(sceneId);
 		if (scene && canvas.scene?.id !== sceneId) await scene.view();
 	}, sceneId);
-	const ok = await until(page, (sceneId) => canvas.ready && canvas.scene?.id === sceneId, sceneId, { timeout: 60000 });
+	const ok = await until(page, (id) => canvas.ready && canvas.scene?.id === id, sceneId, { timeout: 60000 });
 	if (!ok) throw new Error(`the Scene ${sceneId} never came onto the canvas`);
 	await page.waitForTimeout(scaled(600));
 	await dismissChrome(page);
@@ -421,7 +472,9 @@ export async function onProbeScene(page) {
 export async function fogControl(page, tool = null) {
 	await page.evaluate(({ tool }) => ui.controls.activate(tool ? { control: "fogBrush", tool } : { control: "fogBrush" }), { tool });
 	await page.waitForTimeout(scaled(400));
-	const r = await page.evaluate(() => ({ active: canvas.activeLayer?.options?.name ?? null, tool: canvas.fogBrush?.activeTool ?? null }));
+	const r = await page.evaluate(() => ({
+		active: canvas.activeLayer?.options?.name ?? null, tool: canvas.fogBrush?.activeTool ?? null
+	}));
 	if (r.active !== "fogBrush") throw new Error(`Fog Brush's control did not activate its layer (active layer: ${r.active})`);
 	if (tool && r.tool !== tool) throw new Error(`Fog Brush's ${tool} tool did not take (active tool: ${r.tool})`);
 }
@@ -462,21 +515,26 @@ export async function clickAt(page, point, { button = "left", clicks = 1 } = {})
 	await page.waitForTimeout(scaled(300));
 }
 
-/** Drag through canvas points, in small steps so core sees one move a frame. All points must fit on screen. */
-export async function dragThrough(page, points, { button = "left" } = {}) {
+/** Canvas points on screen: the view panned (scale 1) to their middle, and where each one is. All must fit. */
+async function onScreen(page, points) {
 	await onProbeScene(page);
-	const middle = { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
-	await screenAt(page, middle);
-	const screen = await page.evaluate((list) => list.map((p) => canvas.clientCoordinatesFromCanvas(p)), points);
+	const mean = (k) => points.reduce((sum, pt) => sum + pt[k], 0) / points.length;
+	await screenAt(page, { x: mean("x"), y: mean("y") });
+	return page.evaluate((list) => list.map((pt) => canvas.clientCoordinatesFromCanvas(pt)), points);
+}
+
+/** Drag through canvas points, in small steps so core sees one move a frame. All points must fit on screen. */
+export async function dragThrough(page, points) {
+	const screen = await onScreen(page, points);
 	await page.mouse.move(screen[0].x, screen[0].y, { steps: 3 });
 	await page.waitForTimeout(120);
-	await page.mouse.down({ button });
+	await page.mouse.down();
 	for (const point of screen.slice(1)) {
 		await page.mouse.move(point.x, point.y, { steps: 12 });
 		await page.waitForTimeout(140);
 	}
 	await page.waitForTimeout(120);
-	await page.mouse.up({ button });
+	await page.mouse.up();
 	await page.waitForTimeout(scaled(600));
 }
 
@@ -504,16 +562,14 @@ export async function tapAt(page, point) {
 
 /** A finger dragged through canvas points, in small steps. All points must fit on screen. */
 export async function touchThrough(page, points) {
-	await onProbeScene(page);
-	const middle = { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
-	await screenAt(page, middle);
-	const screen = await page.evaluate((list) => list.map((p) => canvas.clientCoordinatesFromCanvas(p)), points);
+	const screen = await onScreen(page, points);
 	await touch(page, "touchStart", screen[0]);
 	await page.waitForTimeout(80);
 	let last = screen[0];
 	for (const point of screen.slice(1)) {
 		for (let i = 1; i <= 12; i++) {
-			await touch(page, "touchMove", { x: last.x + ((point.x - last.x) * i / 12), y: last.y + ((point.y - last.y) * i / 12) });
+			const f = i / 12;
+			await touch(page, "touchMove", { x: last.x + ((point.x - last.x) * f), y: last.y + ((point.y - last.y) * f) });
 			await page.waitForTimeout(16);
 		}
 		last = point;
@@ -662,11 +718,11 @@ export async function untilMask(page, point, want, { timeout = 15000 } = {}) {
 }
 
 /** Wait until the Scene's saved history has `n` events in force, all saved; returns the state. */
-export async function untilEvents(page, n, { timeout = 15000 } = {}) {
+export async function untilEvents(page, n) {
 	await until(page, (n) => {
 		const L = canvas.fogBrush;
 		return L.activeHistory().length === n && L.historyBuffer.length === 0 && !L.lock;
-	}, n, { timeout });
+	}, n);
 	return fogState(page);
 }
 
@@ -674,10 +730,10 @@ export async function untilEvents(page, n, { timeout = 15000 } = {}) {
  * Wait until a page's canvas is ready with the fog colour drawn at opacity `want` (to within 0.01); returns that
  * opacity (true for 0), or false.
  */
-export const untilFogAlpha = (page, want, { timeout = 20000 } = {}) => until(page, (want) => {
+export const untilFogAlpha = (page, want) => until(page, (want) => {
 	const alpha = canvas.fogBrush?.fogColorLayer?.alpha;
 	return canvas.ready && (Math.abs((alpha ?? 0) - want) < 0.01) && (alpha || true);
-}, want, { timeout });
+}, want, { timeout: 20000 });
 
 /** The newest event's operations, as saved (none when the history is empty). */
 export const lastEventOps = (page) => page.evaluate(() => canvas.fogBrush.activeHistory().at(-1)?.ops ?? []);

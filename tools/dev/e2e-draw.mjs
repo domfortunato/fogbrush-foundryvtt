@@ -76,7 +76,8 @@ try {
 	s = await fogState(page);
 	const afterReload = await maskAt(page, pts);
 	p.check(s.events === 5 && s.pointer === 5 && s.localPointer === 5, "after a reload the five events are there and applied", s);
-	p.check(JSON.stringify(afterReload) === JSON.stringify(before) && JSON.stringify(before) === JSON.stringify([FOG, CLEAR, CLEAR, CLEAR, CLEAR, FOG]),
+	const want = JSON.stringify([FOG, CLEAR, CLEAR, CLEAR, CLEAR, FOG]);
+	p.check(JSON.stringify(afterReload) === want && JSON.stringify(before) === want,
 		"after a reload the mask is the same as before it", { before, afterReload });
 
 	// Ctrl+Z steps the history back one event: the hiding box goes.

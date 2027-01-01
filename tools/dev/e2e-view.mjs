@@ -25,15 +25,12 @@
 //   is under it): it shows over the fog; with the player's token under it, it fades and the unrevealed inside stays
 //   fog; with the token out again, it shows over the fog again.
 import {
-	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, pixels, probe, probeScene, reload, revealFrac,
-	scaled, shownAndBare, sweep, until, untilFogAlpha, untilMask, viewScene
+	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, near, pixels, probe, probeScene, reload,
+	revealFrac, scaled, shownAndBare, until, untilFogAlpha, untilMask, viewScene
 } from "./lib.mjs";
 
-const PLAYER = `${PROBE_TAG} Player`;
 const ASSISTANT = `${PROBE_TAG} Assistant`;
 const p = probe("dev:view", { watchdogMs: 420000 });
-
-const close = (a, b, tol) => Array.isArray(a) && Array.isArray(b) && a.every((x, i) => Math.abs(x - b[i]) <= tol);
 
 /** Switch Fog Brush on or off in the world's module configuration (pages take it on their next load). */
 const setModule = (page, on) => page.evaluate(async (on) => {
@@ -53,7 +50,8 @@ const armSampler = (page, pt) => page.evaluate((pt) => {
 		Hooks.off("updateScene", id);
 		const samples = globalThis.__fbSamples = [];
 		const t0 = performance.now();
-		const read = () => canvas.app.renderer.extract.pixels(canvas.fogBrush.maskTexture, new PIXI.Rectangle(pt.x, pt.y, 1, 1))[0];
+		const spot = new PIXI.Rectangle(pt.x, pt.y, 1, 1);
+		const read = () => canvas.app.renderer.extract.pixels(canvas.fogBrush.maskTexture, spot)[0];
 		samples.push([0, read()]);
 		const tick = () => {
 			const t = performance.now() - t0;
@@ -66,10 +64,7 @@ const armSampler = (page, pt) => page.evaluate((pt) => {
 const fadeSamples = (page) => page.evaluate(() => globalThis.__fbSamples);
 
 try {
-	const gm = await p.gmPage();
-	await sweep(gm);
-	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }, { name: ASSISTANT, role: 3 }]);
-	const pl = await p.pageAs(PLAYER);
+	const { gm, pl, playerId } = await p.gmAndPlayer({ more: [{ name: ASSISTANT, role: 3 }] });
 
 	const sceneId = await probeScene(p, gm, "view");
 	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
@@ -99,11 +94,11 @@ try {
 	console.log(`  note  player:     revealed ${q.shown[0]} (layer hidden ${q.bare[0]}), fogged ${q.shown[1]} (layer hidden ${q.bare[1]})`);
 	const lit = (px) => Array.isArray(px) && px.every((x) => x > 40);
 	p.check(lit(g.bare[0]) && lit(g.bare[1]) && lit(q.bare[0]) && lit(q.bare[1]), "with Fog Brush's layer hidden, both see the map (not black)", { gm: g.bare, player: q.bare });
-	p.check(close(g.shown[0], g.bare[0], 3), "where the fog is revealed, the Gamemaster sees the map as with the layer hidden", { shown: g.shown[0], hidden: g.bare[0] });
-	p.check(close(q.shown[0], q.bare[0], 3), "where the fog is revealed, a player sees the map as with the layer hidden", { shown: q.shown[0], hidden: q.bare[0] });
+	p.check(near(g.shown[0], g.bare[0], 3), "where the fog is revealed, the Gamemaster sees the map as with the layer hidden", { shown: g.shown[0], hidden: g.bare[0] });
+	p.check(near(q.shown[0], q.bare[0], 3), "where the fog is revealed, a player sees the map as with the layer hidden", { shown: q.shown[0], hidden: q.bare[0] });
 	const dimmed = g.bare[1].map((x) => Math.round(x * (1 - alpha)));
-	p.check(close(g.shown[1], dimmed, 8), "where it is not, the Gamemaster sees the map darkened by the GM opacity", { shown: g.shown[1], expected: dimmed });
-	p.check(close(q.shown[1], [0, 0, 0], 12), "where it is not, a player sees the fog colour (black)", q.shown[1]);
+	p.check(near(g.shown[1], dimmed, 8), "where it is not, the Gamemaster sees the map darkened by the GM opacity", { shown: g.shown[1], expected: dimmed });
+	p.check(near(q.shown[1], [0, 0, 0], 12), "where it is not, a player sees the fog colour (black)", q.shown[1]);
 
 	// The same points with the module switched off in the world, both pages reloaded.
 	p.cleanup(() => setModule(gm, true));
@@ -128,9 +123,9 @@ try {
 	const q2 = await shownAndBare(pl, C, [R, F]);
 	console.log(`  note  module off:          Gamemaster ${gOff[0]} / ${gOff[1]}, player ${qOff[0]} / ${qOff[1]}`);
 	console.log(`  note  module on, reloaded: Gamemaster ${g2.shown[0]} (layer hidden ${g2.bare[0]}) / ${g2.bare[1]}, player ${q2.shown[0]} (layer hidden ${q2.bare[0]}) / ${q2.bare[1]}`);
-	p.check(close(g2.shown[0], gOff[0], 3) && close(q2.shown[0], qOff[0], 3),
+	p.check(near(g2.shown[0], gOff[0], 3) && near(q2.shown[0], qOff[0], 3),
 		"where the fog is revealed, both see the map as with the module switched off", { gm: [g2.shown[0], gOff[0]], player: [q2.shown[0], qOff[0]] });
-	p.check(close(g2.bare[1], gOff[1], 3) && close(q2.bare[1], qOff[1], 3),
+	p.check(near(g2.bare[1], gOff[1], 3) && near(q2.bare[1], qOff[1], 3),
 		"with only the layer hidden, the map is as with the module switched off", { gm: [g2.bare[1], gOff[1]], player: [q2.bare[1], qOff[1]] });
 
 	// An Assistant GM's opacity, set on this Scene before the Assistant GM views it.
@@ -147,7 +142,7 @@ try {
 	const s = await shownAndBare(as, C, [R, F]);
 	const dimmedA = s.bare[1].map((x) => Math.round(x * 0.75));
 	console.log(`  note  Assistant GM: revealed ${s.shown[0]} (layer hidden ${s.bare[0]}), fogged ${s.shown[1]} (layer hidden ${s.bare[1]})`);
-	p.check(close(s.shown[1], dimmedA, 8) && close(s.shown[0], s.bare[0], 3), "on the Assistant GM's screen the fog darkens the map by 25%, and revealed fog not at all", { shown: s.shown, expected: [s.bare[0], dimmedA] });
+	p.check(near(s.shown[1], dimmedA, 8) && near(s.shown[0], s.bare[0], 3), "on the Assistant GM's screen the fog darkens the map by 25%, and revealed fog not at all", { shown: s.shown, expected: [s.bare[0], dimmedA] });
 	await gm.evaluate(() => canvas.scene.unsetFlag("fog-brush", "assistantColorAlpha"));
 	const back = await untilFogAlpha(as, alpha);
 	a = await alphas();
@@ -162,7 +157,7 @@ try {
 	const dimmedP = ps.bare[1].map((x) => Math.round(x * 0.6));
 	console.log(`  note  player at 40%: revealed ${ps.shown[0]} (layer hidden ${ps.bare[0]}),`
 		+ ` fogged ${ps.shown[1]} (layer hidden ${ps.bare[1]})`);
-	p.check(close(ps.shown[1], dimmedP, 8) && close(ps.shown[0], ps.bare[0], 3),
+	p.check(near(ps.shown[1], dimmedP, 8) && near(ps.shown[0], ps.bare[0], 3),
 		"on the player's screen fog at 40% darkens the map by 40%, and revealed fog not at all",
 		{ shown: ps.shown, expected: [ps.bare[0], dimmedP] });
 	await gm.evaluate(() => canvas.scene.unsetFlag("fog-brush", "playerFogAlpha"));
@@ -182,7 +177,7 @@ try {
 	let view = await gmView();
 	p.check(Boolean(asPlayer) && view.on === true && view.pressed === "true",
 		"the Player View button shows the Gamemaster the fog at a player's opacity, and stays pressed", view);
-	p.check(close(pv.shown[1], [0, 0, 0], 12) && close(pv.shown[0], pv.bare[0], 3),
+	p.check(near(pv.shown[1], [0, 0, 0], 12) && near(pv.shown[0], pv.bare[0], 3),
 		"in Player View the Gamemaster's screen shows the fog colour (black) where a player's does, and the map where it is revealed", pv.shown);
 	await gm.evaluate(async () => {
 		await canvas.draw();
@@ -230,32 +225,19 @@ try {
 	// Player Tokens Over the Fog: a token the player owns and one no player owns, both in the fog at the Scene's
 	// right edge, past every reveal above (they reach 80% across); core's mystery man as their image, white where
 	// it is read (on the face, below the eyes). Read with the view centred at 85% across, plain fog at 93%.
-	const playerId = await gm.evaluate((n) => game.users.getName(n)?.id, PLAYER);
-	const names = { hero: `${PROBE_TAG} Hero`, monster: `${PROBE_TAG} Monster` };
-	p.cleanup(() => gm.evaluate(async (names) => {
-		for (const n of Object.values(names)) await game.actors.getName(n)?.delete();
-	}, names));
-	const ids = await gm.evaluate(async ({ names, playerId }) => {
-		const type = game.documentTypes.Actor.find((t) => t !== CONST.BASE_DOCUMENT_TYPE);
-		const img = "icons/svg/mystery-man.svg";
-		const [hero, monster] = await foundry.documents.Actor.create([
-			{ name: names.hero, type, img, ownership: { [playerId]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } },
-			{ name: names.monster, type, img }
-		]);
-		const r = canvas.dimensions.sceneRect;
-		const at = (actor, fy) => ({
-			actorId: actor.id, name: actor.name, width: 2, height: 2, texture: { src: img },
-			displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, x: r.x + (r.width * 0.86), y: r.y + (r.height * fy)
-		});
-		const docs = await canvas.scene.createEmbeddedDocuments("Token", [at(hero, 0.3), at(monster, 0.6)]);
-		return { hero: docs[0].id, monster: docs[1].id };
-	}, { names, playerId });
+	const HERO = `${PROBE_TAG} Hero`;
+	const MAN = "icons/svg/mystery-man.svg";
+	const token = { width: 2, height: 2, displayName: await gm.evaluate(() => CONST.TOKEN_DISPLAY_MODES.ALWAYS) };
+	const [hero, monster] = await p.actorTokens(gm, [
+		{ name: HERO, owner: playerId, img: MAN, fx: 0.86, fy: 0.3, token },
+		{ name: `${PROBE_TAG} Monster`, img: MAN, fx: 0.86, fy: 0.6, token }
+	]);
+	const ids = { hero, monster };
 	const faces = await gm.evaluate((ids) => Object.fromEntries(Object.entries(ids).map(([k, id]) => {
 		const t = canvas.tokens.get(id);
 		return [k, { x: t.center.x, y: t.center.y + (t.w * 0.12) }];
 	})), ids);
-	await until(pl, (ids) => Object.values(ids).every((id) => canvas.tokens.get(id)?.mesh?.texture?.valid), ids,
-		{ timeout: 15000 });
+	await until(pl, (ids) => Object.values(ids).every((id) => canvas.tokens.get(id)?.mesh?.texture?.valid), ids);
 	const TC = await at(gm, 0.85, 0.5);
 	const TF = await at(gm, 0.93, 0.5);
 	const tokenLook = async () => {
@@ -267,7 +249,17 @@ try {
 		};
 	};
 	const white = (px) => px.every((c) => c >= 200);
-	const black = (px) => close(px, [0, 0, 0], 12);
+	/** A point and the plain fog at TF on the player's screen, with the layer shown and hidden. */
+	const lookAt = async (point) => {
+		const s = await shownAndBare(pl, TC, [point, TF], { hidePause: true });
+		return { shown: s.shown[0], bare: s.bare[0], fog: s.shown[1] };
+	};
+	/** Wait until a hidden token's or Tile's mesh is gone from the player's screen and nothing is cut out. */
+	const untilHidden = (kind, id) => until(pl, ({ kind, id }) => {
+		const t = canvas[kind].get(id);
+		return (!t || !t.mesh?.visible) && !(canvas.fogBrush.overFog?.shapes() ?? []).length;
+	}, { kind, id }, { timeout: 10000 });
+	const black = (px) => near(px, [0, 0, 0], 12);
 	let tl = await tokenLook();
 	console.log(`  note  tokens, off: hero ${tl.hero.shown} (layer hidden ${tl.hero.bare}), monster ${tl.monster.shown} (layer hidden ${tl.monster.bare})`);
 	p.check(white(tl.hero.bare) && white(tl.monster.bare), "with the layer hidden, the player sees both tokens' images (white where read)", tl);
@@ -290,13 +282,10 @@ try {
 		"on for the Scene, the player's fog is cut out for the hero's image and name only, the layer in a texture of its own", cut);
 	tl = await tokenLook();
 	console.log(`  note  tokens, on: hero ${tl.hero.shown} (layer hidden ${tl.hero.bare}), monster ${tl.monster.shown}, fog beside ${tl.fog}`);
-	p.check(close(tl.hero.shown, tl.hero.bare, 4), "the token the player owns shows over the fog, as with the layer hidden", tl.hero);
+	p.check(near(tl.hero.shown, tl.hero.bare, 4), "the token the player owns shows over the fog, as with the layer hidden", tl.hero);
 	p.check(black(tl.monster.shown) && black(tl.fog), "the token no player owns, and the fog beside them, stay fog", { monster: tl.monster.shown, fog: tl.fog });
 	await gm.evaluate((id) => canvas.tokens.get(id).document.update({ hidden: true }), ids.hero);
-	const hid = await until(pl, (id) => {
-		const t = canvas.tokens.get(id);
-		return (!t || !t.mesh?.visible) && !(canvas.fogBrush.overFog?.shapes() ?? []).length;
-	}, ids.hero, { timeout: 10000 });
+	const hid = await untilHidden("tokens", ids.hero);
 	p.check(Boolean(hid), "a hidden token the player owns is not cut out: the player is not shown it", hid);
 
 	// Show Over the Fog, each Tile's own choice. The tokens go, and a Tile with the same image stands where the hero
@@ -318,11 +307,8 @@ try {
 		const { x, y, width, height, texture: { anchorX, anchorY } } = canvas.scene.tiles.get(id);
 		return { x: x + ((0.5 - anchorX) * width), y: y + ((0.5 - anchorY) * height) + (width * 0.12) };
 	}, tileId);
-	await until(pl, (id) => canvas.tiles.get(id)?.mesh?.texture?.valid, tileId, { timeout: 15000 });
-	const tileLook = async () => {
-		const s = await shownAndBare(pl, TC, [tileFace, TF], { hidePause: true });
-		return { shown: s.shown[0], bare: s.bare[0], fog: s.shown[1] };
-	};
+	await until(pl, (id) => canvas.tiles.get(id)?.mesh?.texture?.valid, tileId);
+	const tileLook = () => lookAt(tileFace);
 	let tile = await tileLook();
 	console.log(`  note  tile, unmarked: ${tile.shown} (layer hidden ${tile.bare})`);
 	p.check(white(tile.bare) && black(tile.shown), "a Tile not marked stays under the fog on the player's screen (its image white with the layer hidden)", tile);
@@ -359,14 +345,11 @@ try {
 	}, tileId, { timeout: 10000 });
 	tile = await tileLook();
 	console.log(`  note  tile, marked: ${tile.shown} (layer hidden ${tile.bare}), fog beside ${tile.fog}`);
-	p.check(Boolean(tileOn) && close(tile.shown, tile.bare, 4),
+	p.check(Boolean(tileOn) && near(tile.shown, tile.bare, 4),
 		"the marked Tile shows over the fog on the player's screen, as with the layer hidden, the layer in a texture of its own", tile);
 	p.check(black(tile.fog), "the fog beside the marked Tile stays fog", tile.fog);
 	await gm.evaluate((id) => canvas.scene.tiles.get(id).update({ hidden: true }), tileId);
-	const tileHid = await until(pl, (id) => {
-		const t = canvas.tiles.get(id);
-		return (!t || !t.mesh?.visible) && !(canvas.fogBrush.overFog?.shapes() ?? []).length;
-	}, tileId, { timeout: 10000 });
+	const tileHid = await untilHidden("tiles", tileId);
 	tile = await tileLook();
 	p.check(Boolean(tileHid) && black(tile.shown), "a hidden marked Tile is not cut out: the player is not shown it", { tileHid, shown: tile.shown });
 
@@ -374,18 +357,22 @@ try {
 	// darkness stands apart from it, a wall from top to bottom at x 1550 between the Tile (shown again) and the hero,
 	// whose token has sight and stands left of the wall.
 	const BLUE = [48, 80, 128];
-	await gm.evaluate(async ({ id, hero }) => {
+	const heroToken = await gm.evaluate(async ({ id, hero, img }) => {
 		await canvas.scene.tiles.get(id).update({ hidden: false });
 		await canvas.scene.createEmbeddedDocuments("Wall", [{ c: [1550, 0, 1550, 1500] }]);
 		const actor = game.actors.getName(hero);
-		await canvas.scene.createEmbeddedDocuments("Token", [{
-			actorId: actor.id, name: actor.name, texture: { src: "icons/svg/mystery-man.svg" }, x: 1000, y: 600,
+		const [token] = await canvas.scene.createEmbeddedDocuments("Token", [{
+			actorId: actor.id, name: actor.name, texture: { src: img }, x: 1000, y: 600,
 			sight: { enabled: true, range: 100 }
 		}]);
 		await canvas.scene.update({
 			tokenVision: true, "environment.globalLight.enabled": true, "flags.fog-brush.playerColorTint": "#305080"
 		});
-	}, { id: tileId, hero: names.hero });
+		return token.id;
+	}, { id: tileId, hero: HERO, img: MAN });
+	/** Move the hero's token at once, with no animation and no path. */
+	const teleport = (x, y) => gm.evaluate(({ id, x, y }) => canvas.scene.tokens.get(id).move([{ x, y, action: "displace" }]),
+		{ id: heroToken, x, y });
 	const sightReady = await until(pl, (id) => canvas.ready && canvas.scene.tokenVision && canvas.visibility.visible
 		&& (canvas.fogBrush.getSetting("playerColorTint") === "#305080") && canvas.tiles.get(id)?.mesh?.visible
 		&& (canvas.tokens.placeables.length === 1) && !canvas.visibility.testVisibility({ x: 1720, y: 450 }), tileId,
@@ -400,16 +387,14 @@ try {
 	await pl.waitForTimeout(scaled(800));
 	tile = await tileLook();
 	console.log(`  note  tile, out of sight: ${tile.shown} (layer hidden ${tile.bare}), fog beside ${tile.fog}`);
-	p.check(close(tile.shown, BLUE, 6) && close(tile.fog, BLUE, 6),
+	p.check(near(tile.shown, BLUE, 6) && near(tile.fog, BLUE, 6),
 		"a marked Tile out of the player's sight stays fog, no silhouette of core's darkness through it", tile);
-	const heroToken = await gm.evaluate(() => canvas.scene.tokens.contents[0].id);
-	await gm.evaluate((id) => canvas.scene.tokens.get(id).move([{ x: 1880, y: 1000, action: "displace" }]), heroToken);
-	const inSight = await until(pl, () => canvas.visibility.testVisibility({ x: 1720, y: 450 }), null,
-		{ timeout: 15000 });
+	await teleport(1880, 1000);
+	const inSight = await until(pl, () => canvas.visibility.testVisibility({ x: 1720, y: 450 }));
 	await pl.waitForTimeout(scaled(800));
 	tile = await tileLook();
 	console.log(`  note  tile, in sight: ${tile.shown} (layer hidden ${tile.bare})`);
-	p.check(Boolean(inSight) && white(tile.bare) && close(tile.shown, tile.bare, 4),
+	p.check(Boolean(inSight) && white(tile.bare) && near(tile.shown, tile.bare, 4),
 		"once the player's token sees it, the marked Tile shows over the fog, as with the layer hidden", { inSight, ...tile });
 
 	// A roof: token vision off again, the marked Tile given core's parchment picture (opaque), raised above the tokens
@@ -427,33 +412,29 @@ try {
 			&& m.texture?.valid && String(m.texture.baseTexture?.resource?.src ?? "").includes("parchment");
 	}, tileId, { timeout: 30000 });
 	const ROOF = { x: 1800, y: 530 };
-	const roofLook = async () => {
-		const s = await shownAndBare(pl, TC, [ROOF, TF], { hidePause: true });
-		const occluded = await pl.evaluate((id) => canvas.tiles.get(id)?.mesh?.occluded ?? null, tileId);
-		return { shown: s.shown[0], bare: s.bare[0], fog: s.shown[1], occluded };
-	};
+	const roofLook = async () => ({
+		...await lookAt(ROOF), occluded: await pl.evaluate((id) => canvas.tiles.get(id)?.mesh?.occluded ?? null, tileId)
+	});
 	const bright = (px) => px.every((c) => c >= 150);
 	let roof = await roofLook();
 	console.log(`  note  roof, the hero outside: ${roof.shown} (layer hidden ${roof.bare})`);
-	p.check(Boolean(roofReady) && (roof.occluded === false) && bright(roof.bare) && close(roof.shown, roof.bare, 4),
+	p.check(Boolean(roofReady) && (roof.occluded === false) && bright(roof.bare) && near(roof.shown, roof.bare, 4),
 		"a marked roof shows over the fog, as with the layer hidden (token vision off)", roof);
 	const parchment = roof.bare;
-	const teleport = (x, y) => gm.evaluate(({ id, x, y }) => canvas.scene.tokens.get(id).move([{ x, y, action: "displace" }]),
-		{ id: heroToken, x, y });
 	await teleport(1670, 400);
 	const under = await until(pl, (id) => canvas.tiles.get(id)?.mesh?.occluded === true, tileId, { timeout: 10000 });
 	await pl.waitForTimeout(scaled(1500));
 	roof = await roofLook();
 	console.log(`  note  roof, the hero under it: ${roof.shown} (layer hidden ${roof.bare})`);
-	const insideBare = !close(roof.bare, parchment, 20) && !close(roof.bare, BLUE, 30);
-	p.check(Boolean(under) && close(roof.shown, BLUE, 6) && insideBare,
+	const insideBare = !near(roof.bare, parchment, 20) && !near(roof.bare, BLUE, 30);
+	p.check(Boolean(under) && near(roof.shown, BLUE, 6) && insideBare,
 		"with the player's token under it, the roof fades and the unrevealed inside stays fog", roof);
 	await teleport(1880, 1000);
 	const out = await until(pl, (id) => canvas.tiles.get(id)?.mesh?.occluded === false, tileId, { timeout: 10000 });
 	await pl.waitForTimeout(scaled(1500));
 	roof = await roofLook();
 	console.log(`  note  roof, the hero out again: ${roof.shown} (layer hidden ${roof.bare})`);
-	p.check(Boolean(out) && bright(roof.bare) && close(roof.shown, roof.bare, 4),
+	p.check(Boolean(out) && bright(roof.bare) && near(roof.shown, roof.bare, 4),
 		"with the token out again, the roof shows over the fog again", roof);
 } catch(err) {
 	await p.threw(err);

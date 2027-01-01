@@ -6,9 +6,10 @@
 // And on a Scene with padding (the margin core adds around the map, which core shades 2.5% black and outlines with
 // a 25%-black line at the map's edge): a reveal that runs past the map's edge leaves a player's padding fogged, so
 // a player sees neither the shade nor the line; the Gamemaster's fog covers only the map, as before.
-import { CLEAR, PROBE_TAG, hidePause, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, untilMask, viewScene } from "./lib.mjs";
+import {
+	CLEAR, hidePause, maskAt, near, probe, probeScene, scaled, screenAt, screenPixel, until, untilMask, viewScene
+} from "./lib.mjs";
 
-const PLAYER = `${PROBE_TAG} Player`;
 const p = probe("dev:edge", { watchdogMs: 300000 });
 
 /** Brightness (mean of r, g, b) along a horizontal line through `y`, from x0 to x1, every `step` px. The line is
@@ -46,10 +47,7 @@ async function paper(page) {
 }
 
 try {
-	const gm = await p.gmPage();
-	await sweep(gm);
-	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
-	const pl = await p.pageAs(PLAYER);
+	const { gm, pl } = await p.gmAndPlayer();
 
 	const sceneId = await probeScene(p, gm, "edge");
 	await paper(gm);
@@ -103,9 +101,10 @@ try {
 	const padding = line.filter(([x]) => x <= r.x - 6);
 	const pad = band(line, r.x, 40);
 	console.log(`  note  across the map's edge (x ${r.x}): ${line.map(([x, v]) => `${x}:${v}`).join(" ")}; fog elsewhere ${fog}`);
-	p.check(padding.every(([, v]) => Math.abs(v - fog) <= 1), "outside the map, the revealed padding shows the player the fog, as the fog elsewhere", { fog, padding });
+	p.check(padding.every(([, v]) => near(v, fog, 1)), "outside the map, the revealed padding shows the player the fog, as the fog elsewhere", { fog, padding });
 	p.check(pad.dip <= 3, "and no line at the map's edge: never darker than the map or the fog beside it", pad);
-	const gmPadding = await gm.evaluate(() => canvas.fogBrush.dimensions === canvas.dimensions.sceneRect && !canvas.fogBrush.paddingFog);
+	const gmPadding = await gm.evaluate(() => (canvas.fogBrush.dimensions === canvas.dimensions.sceneRect)
+		&& !canvas.fogBrush.paddingFog);
 	p.check(gmPadding, "the Gamemaster's fog covers only the map, as before (the padding is not fogged for the GM)");
 } catch(err) {
 	await p.threw(err);

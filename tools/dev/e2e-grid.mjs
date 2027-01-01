@@ -35,7 +35,7 @@ try {
 		return {
 			centers: cells.map((c) => canvas.grid.getCenterPoint(c)),
 			corners: cells.map((c) => canvas.grid.getTopLeftPoint(c)),
-			beside: [canvas.grid.getCenterPoint({ i: 3, j: 6 }), canvas.grid.getCenterPoint({ i: 4, j: 4 }), canvas.grid.getCenterPoint({ i: 2, j: 4 })]
+			beside: [{ i: 3, j: 6 }, { i: 4, j: 4 }, { i: 2, j: 4 }].map((c) => canvas.grid.getCenterPoint(c))
 		};
 	});
 	await dragThrough(page, sq.centers);
@@ -60,7 +60,9 @@ try {
 			const center = canvas.grid.getCenterPoint(cell);
 			const corners = canvas.grid.getVertices(cell);
 			// 80% of the way from the centre to each corner: inside the hex, near its edge.
-			const near = corners.map((v) => ({ x: center.x + ((v.x - center.x) * 0.8), y: center.y + ((v.y - center.y) * 0.8) }));
+			const near = corners.map((v) => ({
+				x: center.x + ((v.x - center.x) * 0.8), y: center.y + ((v.y - center.y) * 0.8)
+			}));
 			const beside = canvas.grid.getAdjacentOffsets(cell).map((o) => canvas.grid.getCenterPoint(o));
 			return { center, corners, near, beside };
 		});
@@ -68,11 +70,17 @@ try {
 		s = await untilEvents(page, 1);
 		const hops = await lastEventOps(page);
 		p.check(s.events === 1 && hops.length === 1 && hops[0]?.shape === 3, `${label}: a click saves one event of one POLYGON`, { events: s.events, ops: hops.map((o) => o.shape) });
+		const flat = hops[0]?.vertices ?? [];
 		const verts = [];
-		for (let k = 0; k + 1 < (hops[0]?.vertices?.length ?? 0); k += 2) verts.push({ x: hops[0].vertices[k], y: hops[0].vertices[k + 1] });
+		for (let k = 0; k + 1 < flat.length; k += 2) verts.push({ x: flat[k], y: flat[k + 1] });
 		const off = hex.corners.map((c) => Math.min(...verts.map((v) => Math.hypot(v.x - c.x, v.y - c.y))));
+		const rounded = (pts) => pts.map((v) => [Math.round(v.x), Math.round(v.y)]);
 		p.check(off.length === 6 && off.every((d) => d <= 2), `${label}: the polygon's corners are Foundry's corners for the clicked hex (within 2 px)`,
-			{ worstOffsetPx: Math.round(Math.max(...off)), foundry: hex.corners.map((c) => [Math.round(c.x), Math.round(c.y)]), module: verts.slice(0, 6).map((v) => [Math.round(v.x), Math.round(v.y)]) });
+			{
+				worstOffsetPx: Math.round(Math.max(...off)),
+				foundry: rounded(hex.corners),
+				module: rounded(verts.slice(0, 6))
+			});
 		m = await maskAt(page, [hex.center, ...hex.near]);
 		p.check(m?.every((x) => x === CLEAR), `${label}: the hex is revealed from its centre out to near its corners`, m);
 		m = await maskAt(page, hex.beside);

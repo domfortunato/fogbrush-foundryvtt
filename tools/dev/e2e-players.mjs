@@ -6,17 +6,16 @@
 //   and no Fog Brush control;
 // - a box and a brush stroke the Gamemaster reveals, and a box hidden again, reach the player's mask
 //   without a reload, and a reload of the player's page shows the same.
-import { CLEAR, FOG, PROBE_TAG, at, dragThrough, fogControl, maskAt, probe, probeScene, reload, scaled, sweep, untilEvents, untilMask, viewScene } from "./lib.mjs";
+import {
+	CLEAR, FOG, at, dragThrough, fogControl, maskAt, probe, probeScene, reload, scaled, untilEvents, untilMask,
+	viewScene
+} from "./lib.mjs";
 
-const PLAYER = `${PROBE_TAG} Player`;
 const p = probe("dev:players", { watchdogMs: 300000 });
 const playerErrors = [];
 
 try {
-	const gm = await p.gmPage();
-	await sweep(gm);
-	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
-	const pl = await p.pageAs(PLAYER, { errorsOut: playerErrors });
+	const { gm, pl } = await p.gmAndPlayer({ errorsOut: playerErrors });
 
 	// The Scene is made while the player is connected.
 	const sceneId = await probeScene(p, gm, "players");
@@ -68,7 +67,8 @@ try {
 	await reload(pl);
 	await viewScene(pl, sceneId);
 	const replayed = await maskAt(pl, pts);
-	p.check(JSON.stringify(live) === JSON.stringify([FOG, CLEAR, CLEAR, FOG]) && JSON.stringify(replayed) === JSON.stringify(live),
+	const want = JSON.stringify([FOG, CLEAR, CLEAR, FOG]);
+	p.check(JSON.stringify(live) === want && JSON.stringify(replayed) === want,
 		"after the player's reload the mask is what it was live", { live, replayed });
 	p.check(playerErrors.length === 0, "the player's client logged no errors", playerErrors.slice(0, 5));
 } catch(err) {

@@ -7,13 +7,14 @@
 //   where the stroke began;
 // - a finger's box runs from where it came down to where it lifted;
 // - polygon vertices tapped in turn, closed by tapping the first again, make that polygon.
-import { CLEAR, FOG, at, fogControl, lastEventOps, maskAt, probe, probeScene, sweep, tapAt, touchThrough, untilEvents } from "./lib.mjs";
+import {
+	CLEAR, FOG, at, fogControl, lastEventOps, maskAt, near, probe, probeScene, sweep, tapAt, touchThrough, untilEvents
+} from "./lib.mjs";
 
 const p = probe("dev:touch", { watchdogMs: 300000 });
 
 /** The newest saved event's first operation. */
 const lastOp = async (page) => (await lastEventOps(page))[0] ?? null;
-const near = (a, b) => Math.abs(a - b) <= 2;
 
 try {
 	const gm = await p.gmPage({ context: { hasTouch: true } });
@@ -55,7 +56,8 @@ try {
 	await touchThrough(gm, [b0, b1]);
 	s = await untilEvents(gm, 3);
 	const box = await lastOp(gm);
-	p.check(s.events === 3 && box && near(box.x, b0.x) && near(box.y, b0.y) && near(box.x + box.width, b1.x) && near(box.y + box.height, b1.y),
+	const corners = box && near([box.x, box.y, box.x + box.width, box.y + box.height], [b0.x, b0.y, b1.x, b1.y], 2);
+	p.check(s.events === 3 && corners,
 		"a finger's box runs from where it came down to where it lifted", { box, from: b0, to: b1 });
 	const boxMask = await maskAt(gm, [await P(0.3, 0.68), await P(0.5, 0.68)]);
 	p.check(boxMask?.[0] === CLEAR && boxMask?.[1] === FOG, "the box is revealed, and nothing beside it", boxMask);
@@ -68,7 +70,7 @@ try {
 	const poly = await lastOp(gm);
 	// The saved polygon repeats its first vertex at the end, closing the shape (helpers.js closedPolygonPoints).
 	const verts = poly?.vertices ?? [];
-	const matches = verts.length === 10 && [...v, v[0]].every((pt, i) => near(verts[2 * i], pt.x) && near(verts[(2 * i) + 1], pt.y));
+	const matches = verts.length === 10 && near(verts, [...v, v[0]].flatMap((pt) => [pt.x, pt.y]), 2);
 	p.check(s.events === 4 && poly?.shape === 3 && matches, "polygon vertices tapped in turn are the polygon's vertices", { events: s.events, shape: poly?.shape, verts, tapped: v });
 	const polyMask = await maskAt(gm, [await P(0.72, 0.65), await P(0.95, 0.65)]);
 	p.check(polyMask?.[0] === CLEAR && polyMask?.[1] === FOG, "the polygon is revealed, and nothing beside it", polyMask);

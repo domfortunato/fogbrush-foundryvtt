@@ -18,9 +18,8 @@
 // - a Scene made with the fog off stays off;
 // - Force Snap puts a box's corners on grid vertices.
 // Every setting the probe changes is put back as it was found.
-import { CLEAR, FOG, PROBE_TAG, at, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, maskAt, onProbeScene, probe, probeScene, scaled, screenAt, sweep, until, untilEvents, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, maskAt, onProbeScene, probe, probeScene, scaled, screenAt, until, untilEvents, viewScene } from "./lib.mjs";
 
-const PLAYER = `${PROBE_TAG} Lifecycle Player`;
 const PALETTE = "#fog-brush-palette";
 const p = probe("dev:lifecycle", { watchdogMs: 480000 });
 
@@ -42,10 +41,7 @@ const redrawn = async (page, fn, arg) => {
 const dialogCount = (page) => page.evaluate(() => document.querySelectorAll(".application.dialog").length);
 
 try {
-	const gm = await p.gmPage();
-	await sweep(gm);
-	await p.tempUsers(gm, [{ name: PLAYER, role: 1 }]);
-	const pl = await p.pageAs(PLAYER);
+	const { gm, pl } = await p.gmAndPlayer({ name: `${PROBE_TAG} Lifecycle Player` });
 
 	const found = await gm.evaluate(() => ({
 		zIndex: game.settings.get("fog-brush", "zIndex"),
@@ -105,7 +101,8 @@ try {
 	p.check(zi.layer === zi.setting, "the layer keeps the setting's zIndex when another layer is active", zi);
 	await fogControl(gm, "brush");
 	await gm.evaluate(() => game.settings.set("fog-brush", "zIndex", 220));
-	zi = await until(gm, () => canvas.fogBrush.zIndex === 220 && { layer: canvas.fogBrush.zIndex }, null, { timeout: 5000 });
+	zi = await until(gm, () => canvas.fogBrush.zIndex === 220 && { layer: canvas.fogBrush.zIndex }, null,
+		{ timeout: 5000 });
 	p.check(zi?.layer === 220, "a change to the zIndex setting moves the layer at once", zi);
 	await viewScene(pl, sceneId);
 	const plz = await until(pl, () => canvas.fogBrush.zIndex === 220 && { layer: canvas.fogBrush.zIndex, setting: game.settings.get("fog-brush", "zIndex") }, null, { timeout: 10000 });
@@ -136,7 +133,7 @@ try {
 	await gm.evaluate(async (id) => {
 		await game.scenes.get(id).setFlag("fog-brush", "gmColorAlpha", 50);
 	}, sceneId);
-	draws = await until(pl, () => window.__fbDraws, null, { timeout: 15000 });
+	draws = await until(pl, () => window.__fbDraws);
 	p.check(draws === 1, "a player's canvas redraws once for a change to the Scene's fog settings", draws);
 
 	// A brush stroke released over the scene controls.
@@ -250,7 +247,10 @@ try {
 		Mask.maxTextureSize = () => 1024;
 		return canvas.draw();
 	});
-	const size = await gm.evaluate(() => ({ w: canvas.fogBrush.maskTexture.baseTexture.realWidth, h: canvas.fogBrush.maskTexture.baseTexture.realHeight }));
+	const size = await gm.evaluate(() => {
+		const base = canvas.fogBrush.maskTexture.baseTexture;
+		return { w: base.realWidth, h: base.realHeight };
+	});
 	p.check(size.w <= 1024 && size.h <= 1024 && size.w > 0, "with a 1024 texture limit the mask fits within it", size);
 	const n = (await fogState(gm)).events;
 	await gm.evaluate(() => game.modules.get("fog-brush").api.revealArea({ shape: "rectangle", x: 1500, y: 200, width: 300, height: 300 }));
@@ -299,7 +299,8 @@ try {
 	await untilEvents(gm, k + 1);
 	const snapped = await gm.evaluate(() => canvas.fogBrush.activeHistory().at(-1)?.ops?.[0] ?? null);
 	const onGrid = (v) => Number.isFinite(v) && Math.abs(v % 100) < 1e-6;
-	p.check(snapped && onGrid(snapped.x) && onGrid(snapped.y) && onGrid(snapped.x + snapped.width) && onGrid(snapped.y + snapped.height),
+	const corners = snapped && [snapped.x, snapped.y, snapped.x + snapped.width, snapped.y + snapped.height];
+	p.check(corners && corners.every(onGrid),
 		"with Force Snap a box's corners are grid vertices", snapped);
 } catch(err) {
 	await p.threw(err);

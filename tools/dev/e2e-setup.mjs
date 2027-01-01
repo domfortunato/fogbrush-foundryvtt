@@ -52,7 +52,9 @@ try {
 			layer: L?.constructor?.name ?? null,
 			mask: L?.maskTexture ? { w: L.maskTexture.width, h: L.maskTexture.height } : null,
 			canvas: { w: canvas.dimensions.width, h: canvas.dimensions.height },
-			fogColor: L?.fogColorLayer ? { alpha: L.fogColorLayer.alpha, masked: L.fogColorLayer.mask === L.maskSprite } : null,
+			fogColor: L?.fogColorLayer
+				? { alpha: L.fogColorLayer.alpha, masked: L.fogColorLayer.mask === L.maskSprite }
+				: null,
 			key: L?.getHistoryKey?.() ?? null,
 			level: canvas.level?.id ?? null
 		};
@@ -80,7 +82,10 @@ try {
 	const wantTools = ["fogBrushToggle", "brush", "room", "polygon", "box", "ellipse", "eraser", "togglePalette2", "playerView", "sceneConfig", "reset"];
 	p.check(wantTools.every((t) => c.tools.includes(t)), "the control has its tools", c.tools);
 	await fogControl(page);
-	const after = await page.evaluate(() => ({ tool: canvas.fogBrush.activeTool, opacity: canvas.fogBrush.brushOpacity, size: canvas.fogBrush.brushSize }));
+	const after = await page.evaluate(() => {
+		const L = canvas.fogBrush;
+		return { tool: L.activeTool, opacity: L.brushOpacity, size: L.brushSize };
+	});
 	p.check(after.tool === "brush", "opening the control picks the brush", after);
 	p.check(after.opacity === "0x000000", "the brush starts on reveal (0x000000)", after);
 	p.check(Number(after.size) > 0, "the brush has a size", after);

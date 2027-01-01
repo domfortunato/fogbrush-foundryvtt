@@ -38,7 +38,9 @@ try {
 	const active = await page.evaluate((id) => game.modules.get(id)?.active === true, MODULE_ID);
 	if (!active) throw new Error(`${MODULE_ID} is still not active after enabling it and reloading`);
 
-	const leftovers = await page.evaluate((tag) => [...game.scenes, ...game.users].filter((d) => d.name?.includes(tag)).map((d) => d.name), PROBE_TAG);
+	const leftovers = await page.evaluate((tag) => {
+		return [...game.scenes, ...game.users].filter((d) => d.name?.includes(tag)).map((d) => d.name);
+	}, PROBE_TAG);
 	if (leftovers.length) throw new Error(`the world holds a probe's leftovers, so it is no baseline: ${leftovers.join(", ")}`);
 
 	// The world's state, cheaply: how many of each document, and every world setting's value.
