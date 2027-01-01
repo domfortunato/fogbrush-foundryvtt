@@ -5,13 +5,14 @@
 // line across the left edge of a revealed box, with the fog's blur on, then off.
 // And on a Scene with padding (the margin core adds around the map, which core shades 2.5% black and outlines with
 // a 25%-black line at the map's edge): a reveal that runs past the map's edge leaves a player's padding fogged, so
-// a player sees neither the shade nor the line; the Gamemaster's fog covers only the map, as before.
+// a player sees neither the shade nor the line. The Gamemaster's padding is fogged too, in the GM's own colour and
+// opacity, and Player View shows it as players see it.
 // And the fog's own edges, with the blur on: the Gamemaster's fog (black at 60% over the white map) stays solid to
 // the map's bottom edge, at scale 1 and at a fractional scale, and to the window's right edge, with no pale rim where
 // the blur reaches past either.
 import {
-	CLEAR, hidePause, maskAt, near, pngFirstPixel, probe, probeScene, scaled, screenAt, screenPixel, until, untilMask,
-	viewScene
+	CLEAR, clickTool, fogControl, hidePause, maskAt, near, pngFirstPixel, probe, probeScene, scaled, screenAt,
+	screenPixel, shownAndBare, until, untilMask, viewScene
 } from "./lib.mjs";
 
 const p = probe("dev:edge", { watchdogMs: 300000 });
@@ -107,14 +108,52 @@ try {
 	console.log(`  note  across the map's edge (x ${r.x}): ${line.map(([x, v]) => `${x}:${v}`).join(" ")}; fog elsewhere ${fog}`);
 	p.check(padding.every(([, v]) => near(v, fog, 1)), "outside the map, the revealed padding shows the player the fog, as the fog elsewhere", { fog, padding });
 	p.check(pad.dip <= 3, "and no line at the map's edge: never darker than the map or the fog beside it", pad);
-	const gmPadding = await gm.evaluate(() => (canvas.fogBrush.dimensions === canvas.dimensions.sceneRect)
-		&& !canvas.fogBrush.paddingFog);
-	p.check(gmPadding, "the Gamemaster's fog covers only the map, as before (the padding is not fogged for the GM)");
+
+	// The Gamemaster's padding: fogged in the GM's colour and opacity (black at 60%, as over the map), each point read
+	// with Fog Brush's layer shown and hidden, so what is under the fog is known. Player View shows it as players see
+	// it (white, opaque: paper), and switching Player View off brings the GM's back. A padding point beside the map,
+	// away from the reveal, and the map's fog for comparison.
+	const brightness = (px) => Math.round((px[0] + px[1] + px[2]) / 3);
+	const gmPoints = [{ x: r.x - 150, y: r.y + 100 }, { x: r.x + 300, y: r.y + 200 }];
+	const gmRead = async () => {
+		const look = await gm.evaluate(() => {
+			const f = canvas.fogBrush;
+			const pad = f.paddingFog;
+			return {
+				pad: pad ? { tint: new PIXI.Color(pad.tint).toNumber(), alpha: pad.alpha, visible: pad.visible } : null,
+				colour: new PIXI.Color(f.fogColorLayer.tint).toNumber(), colourAlpha: f.fogColorLayer.alpha,
+				playerView: f.playerView
+			};
+		});
+		const { shown, bare } = await shownAndBare(gm, { x: r.x, y: r.y + 150 }, gmPoints, { hidePause: true });
+		const [pad, map] = shown.map(brightness);
+		const [padBare, mapBare] = bare.map(brightness);
+		return { look, pad, map, padBare, mapBare };
+	};
+	// What a fog of brightness `tint` at `alpha` over `bare` gives
+	const over = (bare, tint, alpha) => Math.round((bare * (1 - alpha)) + (tint * alpha));
+	const gmLook = await gmRead();
+	console.log(`  note  the Gamemaster's padding ${gmLook.pad} (bare ${gmLook.padBare}), `
+		+ `map fog ${gmLook.map} (bare ${gmLook.mapBare})`);
+	p.check(gmLook.look.pad?.visible !== false && gmLook.look.pad?.tint === 0x000000
+		&& near(gmLook.look.pad?.alpha, 0.6) && near(gmLook.pad, over(gmLook.padBare, 0, 0.6), 4)
+		&& near(gmLook.map, over(gmLook.mapBare, 0, 0.6), 4),
+	"the Gamemaster's padding is fogged in the GM's colour and opacity (black at 60%), as the map is", gmLook);
+	await fogControl(gm);
+	await clickTool(gm, "playerView");
+	const asPlayer = await gmRead();
+	await clickTool(gm, "playerView");
+	const back = await gmRead();
+	console.log(`  note  Player View: padding ${asPlayer.pad}, map fog ${asPlayer.map}; off again: padding ${back.pad}`);
+	p.check(asPlayer.look.playerView && asPlayer.look.pad?.tint === 0xffffff && near(asPlayer.look.pad?.alpha, 1)
+		&& (asPlayer.pad >= 250) && !back.look.playerView && back.look.pad?.tint === 0x000000
+		&& near(back.pad, over(back.padBare, 0, 0.6), 4),
+	"Player View shows the GM the padding as players see it (opaque white), and the GM's look once off", { asPlayer, back });
+	await gm.evaluate(() => ui.controls.activate({ control: "tokens" }));
 
 	// The fog's own edges. The blur's work texture is larger than what it blurs on the right and at the bottom (the
 	// left and top repeat their edge pixels by themselves), so those are the edges read: up from the map's bottom
 	// edge, away from the reveal, and in from the window's right edge with Foundry's interface hidden.
-	const brightness = (px) => Math.round((px[0] + px[1] + px[2]) / 3);
 	const gmBlur = await gm.evaluate(() => ({
 		blur: canvas.fogBrush.getSetting("blurEnable"), filters: canvas.fogBrush.fogColorLayer.filters?.length ?? 0
 	}));
