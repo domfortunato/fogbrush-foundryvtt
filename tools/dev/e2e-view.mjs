@@ -350,6 +350,14 @@ try {
 		await pl.waitForTimeout(scaled(600));
 		const drawnOver = await overCount();
 		const held = await read(from, to);
+		const ghostState = await pl.evaluate(() => canvas.tokens.preview.children.map((t) => ({
+			alpha: t.alpha, meshAlpha: t.mesh?.alpha, worldAlpha: t.mesh?.worldAlpha, blend: t.mesh?.blendMode,
+			occlusion: t.mesh?.occlusionMode, state: t.mesh?._occlusionState, tint: t.mesh?.tint,
+			unoccluded: t.mesh?.unoccludedAlpha, occluded: t.mesh?.occludedAlpha, visible: t.mesh?.visible,
+			dragging: t._original?.mouseInteractionManager?.isDragging, originalAlpha: t._original?.mesh?.alpha,
+			hidden: t.mesh?.hidden, parentAlpha: t.mesh?.parent?.worldAlpha
+		})));
+		console.log(`  note  the ghost while held: ${JSON.stringify(ghostState)}`);
 		await pl.mouse.up();
 		// Off the hero, over bare map: core shows a hovered token's ruler
 		await pl.mouse.move(b.x - 400, b.y, { steps: 5 });
