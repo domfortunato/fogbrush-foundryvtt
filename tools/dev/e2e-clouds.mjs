@@ -10,7 +10,9 @@
 // - their colour and strength change in place, without a canvas draw;
 // - Drift moves them, mostly east, about half a grid space a second at 100, map and padding together; at 0 they
 //   stay still;
-// - off again: no clouds, and the Scene's texture is kept for its next draw, which uses it again.
+// - off again: no clouds, and the Scene's texture is kept for its next draw, which uses it again;
+// - over a Blurred Map, Darken lays less of the fog colour but leaves the clouds at their strength, on the map as
+//   over the padding.
 import { at, near, pixels, probe, probeScene, revealFrac, scaled, shownAndBare, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:clouds", { watchdogMs: 300000 });
@@ -210,6 +212,19 @@ try {
 	await until(pl, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 });
 	const reused = await pl.evaluate(() => canvas.fogBrush.clouds.texture === globalThis.__fbTexture);
 	p.check(reused, "switched on again, the canvas uses the same texture");
+
+	// Over a Blurred Map (core's setup illustration as the Level's background) at Darken 33: the colour at a third of
+	// the player's opacity, the clouds at their strength alone, as over the padding
+	await gm.evaluate((src) => canvas.level.update({ "background.src": src }), "ui/backgrounds/setup.webp");
+	await until(pl, () => canvas.ready
+		&& Boolean(canvas.primary.background?.texture?.baseTexture?.resource?.src?.includes("setup.webp")), null,
+	{ timeout: 30000 });
+	await setFlags(gm, { blurredMap: true, blurredMapDim: 33 });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.blurredMap && canvas.fogBrush.clouds, null, { timeout: 30000 });
+	const overMap = { look: await look(pl), colour: await pl.evaluate(() => canvas.fogBrush.fogColorLayer.alpha) };
+	p.check(near(overMap.colour, 0.33) && near(overMap.look.clouds?.alpha, 1) && near(overMap.look.padding?.alpha, 1),
+		"over a Blurred Map at Darken 33, the colour is laid at a third, the clouds at full strength, map and padding",
+		{ colour: overMap.colour, clouds: overMap.look.clouds?.alpha, padding: overMap.look.padding?.alpha });
 } catch(err) {
 	await p.threw(err);
 }
