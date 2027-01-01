@@ -286,23 +286,26 @@ try {
 	p.check(black(tl.monster.shown) && black(tl.fog), "the token no player owns, and the fog beside them, stay fog", { monster: tl.monster.shown, fog: tl.fog });
 	// Selected by the player, the hero's border (core draws it just outside the token, under the fog) shows over the
 	// fog too. Read 1px above the hero's top edge, on the border's coloured inner line, at three points along it.
+	// Core had the player's client take control of the hero as it was made (Token#_onCreate): released first, then
+	// selected again, which leaves it as core had it.
 	const edge = await pl.evaluate((id) => {
 		const t = canvas.tokens.get(id);
 		return [0.3, 0.5, 0.7].map((f) => ({ x: t.x + (t.w * f), y: t.y - 1 }));
 	}, ids.hero);
-	const unselected = await shownAndBare(pl, TC, edge, { hidePause: true });
+	const borderCut = (id) => (canvas.fogBrush.overFog?.shapes() ?? []).includes(canvas.tokens.get(id)?.border);
 	await pl.evaluate((id) => {
 		canvas.tokens.activate();
-		canvas.tokens.get(id).control({ releaseOthers: true });
+		canvas.tokens.get(id).release();
 	}, ids.hero);
-	const bordered = await until(pl, (id) => {
-		return (canvas.fogBrush.overFog?.shapes() ?? []).includes(canvas.tokens.get(id)?.border);
-	}, ids.hero);
+	const released = await until(pl, (id) => !canvas.tokens.get(id)?.border?.visible, ids.hero);
+	const unselected = await shownAndBare(pl, TC, edge, { hidePause: true });
+	await pl.evaluate((id) => canvas.tokens.get(id).control({ releaseOthers: true }), ids.hero);
+	const bordered = await until(pl, borderCut, ids.hero);
 	const selected = await shownAndBare(pl, TC, edge, { hidePause: true });
-	await pl.evaluate((id) => canvas.tokens.get(id).release(), ids.hero);
 	console.log(`  note  the hero's border, selected: ${selected.shown.join(" ")} (layer hidden ${selected.bare.join(" ")})`);
 	const asBare = selected.shown.every((px, i) => near(px, selected.bare[i], 4));
-	p.check(unselected.shown.every(black) && Boolean(bordered) && !selected.bare.some(black) && asBare,
+	const fogFirst = Boolean(released) && unselected.shown.every(black);
+	p.check(fogFirst && Boolean(bordered) && !selected.bare.some(black) && asBare,
 		"selected by the player, the hero's border shows over the fog, as with the layer hidden (unselected, fog)",
 		{ unselected: unselected.shown, selected });
 	await gm.evaluate((id) => canvas.tokens.get(id).document.update({ hidden: true }), ids.hero);
