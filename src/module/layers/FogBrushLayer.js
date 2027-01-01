@@ -197,8 +197,9 @@ export default class FogBrushLayer extends MaskLayer {
 		this.setPreviewTint();
 		if (tool === "grid") this._initGrid();
 		if (tool === "room") this.#showWalls(true);
-		// The brush, a grid space and a room show where they would draw before the pointer first moves
-		if (["brush", "grid", "room"].includes(tool)) this.#tools[tool].move(canvas.mousePosition);
+		// The brush, a grid space and a room show where they would draw before the pointer first moves. The toolbar
+		// can change the tool before the layer is first activated, when there are no previews yet.
+		if (this.#previewsReady && ["brush", "grid", "room"].includes(tool)) this.#tools[tool].move(canvas.mousePosition);
 		// As it is: forced, a minimised palette would open and jump in front at every change
 		this.palette?.render();
 		ui.controls.render({ reset: true });

@@ -119,7 +119,7 @@ try {
 	}));
 	p.check(tex.oldDestroyed && tex.replaced, "a canvas draw destroys the old mask texture and makes a new one", tex);
 
-	// A player redraws for a Scene setting, not for another level's history.
+	// A player redraws for a Scene setting, not for another level's history nor for the fog's look.
 	await pl.evaluate(() => {
 		window.__fbDraws = 0;
 		Hooks.on("canvasReady", () => window.__fbDraws++);
@@ -130,11 +130,17 @@ try {
 	await pl.waitForTimeout(scaled(2500));
 	let draws = await pl.evaluate(() => window.__fbDraws);
 	p.check(draws === 0, "a player's canvas does not redraw when another level's fog history is written", draws);
-	await gm.evaluate(async (id) => {
-		await game.scenes.get(id).setFlag("fog-brush", "gmColorAlpha", 50);
-	}, sceneId);
+	const setFlag = (key, value) => gm.evaluate(async ({ id, key, value }) => {
+		await game.scenes.get(id).setFlag("fog-brush", key, value);
+	}, { id: sceneId, key, value });
+	await setFlag("playerFogAlpha", 70);
+	const looked = await until(pl, () => (Math.abs(canvas.fogBrush.fogColorLayer.alpha - 0.7) < 0.01)
+		&& { draws: window.__fbDraws });
+	p.check(looked?.draws === 0, "a player sees a change to the fog's look (Player Fog Opacity 70) without a canvas draw",
+		looked || await pl.evaluate(() => ({ draws: window.__fbDraws, alpha: canvas.fogBrush.fogColorLayer.alpha })));
+	await setFlag("blurEnable", false);
 	draws = await until(pl, () => window.__fbDraws);
-	p.check(draws === 1, "a player's canvas redraws once for a change to the Scene's fog settings", draws);
+	p.check(draws === 1, "a player's canvas redraws once for another change to the Scene's fog settings (Soft Fog Edges)", draws);
 
 	// A brush stroke released over the scene controls.
 	await fogControl(gm, "brush");

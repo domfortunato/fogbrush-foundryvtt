@@ -799,6 +799,15 @@ test("the layer takes the drawing tool the toolbar shows when core presses anoth
 	assert.deepEqual(changed, ["brush"]);
 });
 
+test("the toolbar can change the tool before the layer is first activated and has made its previews", () => {
+	globalThis.ui = { controls: { render() {} } };
+	canvas.interface = { grid: { clearHighlightLayer() {} } };
+	canvas.mousePosition = { x: 10, y: 10 };
+	layer.activeTool = "box";
+	layer.followToolbar({ control: { name: "fogBrush" }, tool: { name: "brush" } });
+	assert.equal(layer.activeTool, "brush");
+});
+
 test("an operation is saved to the Scene it began on, whatever the canvas shows when it ends", async () => {
 	brushLayer();
 	layer._onClickLeft(at(10, 10));

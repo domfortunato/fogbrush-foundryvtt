@@ -51,11 +51,14 @@ const look = (page) => page.evaluate(() => {
 	};
 });
 
-/** Set Fog Brush flags on the probe Scene (null drops one); the GM's canvas draws again as the window's Save does. */
+/**
+ * Set Fog Brush flags on the probe Scene (null drops one). The GM's canvas shows them as the window's Save does: a
+ * change to the fog's look in place, anything else by drawing again.
+ */
 const setFlags = (gm, flags) => gm.evaluate(async (flags) => {
 	for (const [key, value] of Object.entries(flags)) if (value === null) flags[key] = _del;
 	await canvas.scene.update({ flags: { "fog-brush": flags } });
-	await canvas.draw();
+	if (!canvas.fogBrush.showSettingsChange(Object.keys(flags))) await canvas.draw();
 }, flags);
 
 /** Wait for a page's canvas to show a blurred map or none, and the colour at an opacity. */
@@ -127,15 +130,21 @@ try {
 	p.check(copyEdges.every((a) => a === 255), "the blurred copy is opaque to its edges, the map's edge repeated outward",
 		copyEdges);
 
-	// Darken 0: under fog the player sees the blurred map as it is. The copy drawn before is freed.
-	await pl.evaluate(() => globalThis.__fbOldMap = canvas.fogBrush.blurredMap.texture);
+	// Darken 0: under fog the player sees the blurred map as it is. Only the look changes: the canvas does not draw
+	// again, and the blurred copy is kept.
+	await pl.evaluate(() => {
+		globalThis.__fbOldMap = canvas.fogBrush.blurredMap.texture;
+		globalThis.__fbDraws = 0;
+		Hooks.on("canvasReady", () => globalThis.__fbDraws++);
+	});
 	await setFlags(gm, { blurredMapDim: 0 });
 	p.check(Boolean(await untilLook(pl, true, 0)), "at Darken 0 the player's fog colour is drawn at 0");
-	const freed = await pl.evaluate(() => {
-		const old = globalThis.__fbOldMap;
-		return { valid: old?.valid, base: old?.baseTexture ?? null };
-	});
-	p.check(freed.valid === false && freed.base === null, "the canvas drawing again freed the last blurred copy's texture", freed);
+	const sameCopy = await pl.evaluate(() => ({
+		draws: globalThis.__fbDraws, same: canvas.fogBrush.blurredMap.texture === globalThis.__fbOldMap,
+		valid: Boolean(globalThis.__fbOldMap?.valid)
+	}));
+	p.check(sameCopy.draws === 0 && sameCopy.same && sameCopy.valid, "without drawing the canvas again: the same blurred copy",
+		sameCopy);
 
 	const fog = [];
 	const map = [];
@@ -192,6 +201,12 @@ try {
 	}, { alpha }, { timeout: 30000 });
 	const drawn = { player: Boolean(await pictured(pl, 1)), gm: Boolean(await pictured(gm, 0.6)) };
 	p.check(drawn.player && drawn.gm, `the Fog Picture (${PICTURE}) is drawn, at a player's 100% and the GM's 60%`, drawn);
+	// A new picture draws the canvas again, and the blurred copy drawn before is freed
+	const freed = await pl.evaluate(() => {
+		const old = globalThis.__fbOldMap;
+		return { draws: globalThis.__fbDraws, valid: old?.valid, freed: !old?.baseTexture };
+	});
+	p.check(freed.draws >= 1 && freed.valid === false && freed.freed, "the canvas drawing again freed the last blurred copy's texture", freed);
 	const picture = (page) => page.evaluate(() => {
 		const L = canvas.fogBrush;
 		const s = L.fogImageOverlayLayer;
