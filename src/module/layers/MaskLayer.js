@@ -22,8 +22,8 @@ const BLURRED_MAP_SIDE = 2048;
 
 /**
  * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the Fog Picture, so a see-through
- * picture lets the colour and the map show through; a player's fog over the Scene's padding; and the cut-outs of
- * what shows over the fog, over everything else.
+ * picture lets the colour and the map show through; the fog over the Scene's padding; and the cut-outs of what
+ * shows over the fog, over everything else.
  */
 const BLURRED_MAP_Z = 4900;
 const FOG_COLOR_Z = 5000;
@@ -228,18 +228,23 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
 	 * Show the fog as a player sees it, or as this user sees it as a GM: the colour's tint and opacity, the blurred
-	 * map's opacity and the overlay image's. A GM previewing a player's view (Preview Player Vision, or the toolbar's
-	 * Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity and the colour over it
-	 * at that opacity times the Darken setting.
+	 * map's opacity, the overlay image's and the padding's. A GM previewing a player's view (Preview Player Vision, or
+	 * the toolbar's Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity and the
+	 * colour over it at that opacity times the Darken setting; the padding, with no map under it, at the fog's opacity.
 	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does (seesAsPlayer)
 	 */
 	showFogAs(asPlayer = this.seesAsPlayer()) {
 		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
+		const tint = this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint");
 		if (this.blurredMap) this.blurredMap.alpha = alpha;
 		const dim = this.blurredMap ? this.getSetting("blurredMapDim") / 100 : 1;
 		this.fogColorLayer.alpha = alpha * dim;
-		this.fogColorLayer.tint = this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint");
+		this.fogColorLayer.tint = tint;
 		this.fogImageOverlayLayer.alpha = this.getSetting(asPlayer ? "fogImageOverlayPlayerAlpha" : "fogImageOverlayGMAlpha") / 100;
+		if (this.paddingFog) {
+			this.paddingFog.alpha = alpha;
+			this.paddingFog.tint = tint;
+		}
 	}
 
 	/**
@@ -255,10 +260,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (!keys.every((key) => (key === "visible") || LOOK_KEYS.has(key))) return false;
 		this.visible = this.getSetting("visible") ?? false;
 		this.showFogAs();
-		if (this.paddingFog) {
-			this.paddingFog.tint = this.colorSetting("playerColorTint");
-			this.paddingFog.alpha = this.playerFogAlpha();
-		}
 		return true;
 	}
 
@@ -515,14 +516,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-	 * A player's fog over the Scene's padding (the margin core adds around the map), drawn whatever the mask holds.
-	 * Core shades the padding and outlines the map just outside its edge; a reveal that runs past the map's edge
-	 * (a brush, a box) would uncover both, which on a light fog reads as a grey line with a soft shadow. The saved
-	 * history is left as it is. A Gamemaster's fog covers only the map, so a GM gets none.
+	 * The fog over the Scene's padding (the margin core adds around the map), drawn whatever the mask holds, for
+	 * players and GMs alike: the map's edge never shows as a hard border against a bare margin. Core shades the padding
+	 * and outlines the map just outside its edge; a reveal that runs past the map's edge (a brush, a box) would uncover
+	 * both, which on a light fog reads as a grey line with a soft shadow. The saved history is left as it is. Its tint
+	 * and opacity are the fog colour's at the fog's opacity, as this user sees the fog (showFogAs).
 	 * @returns {PIXI.Graphics|null}
 	 */
 	#drawPaddingFog() {
-		if (game.user.isGM) return null;
 		const { rect, sceneRect: s } = canvas.dimensions;
 		if ((s.width >= rect.width) && (s.height >= rect.height)) return null;
 		const fog = new PIXI.Graphics();
@@ -532,9 +533,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		fog.drawRect(rect.x, s.y, s.x - rect.x, s.height);
 		fog.drawRect(s.right, s.y, rect.right - s.right, s.height);
 		fog.endFill();
-		// The fog's colour at its full opacity: the padding has no map under it to blur.
-		fog.tint = this.colorSetting("playerColorTint");
-		fog.alpha = this.playerFogAlpha();
 		fog.zIndex = PADDING_FOG_Z;
 		return fog;
 	}

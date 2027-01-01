@@ -696,7 +696,7 @@ test("another GM switching the fog off or on, or changing only its colours and o
 	flags.set("gmColorTint", "#336699");
 	layer._updateScene(scene, changed({ visible: true, gmColorAlpha: 25, gmColorTint: "#336699" }), {}, "other-gm");
 	assert.equal(layer.visible, true);
-	assert.deepEqual(look(), { ...GM_LOOK, alpha: 0.25, tint: 0x336699 });
+	assert.deepEqual(look(), { ...GM_LOOK, alpha: 0.25, tint: 0x336699, padding: [0.25, 0x336699] });
 	flags.delete("gmColorAlpha");
 	layer._updateScene(scene, changed({ "-=gmColorAlpha": null }), {}, "other-gm");
 	assert.equal(look().alpha, 0.6);
@@ -943,21 +943,45 @@ test("the Fog Picture's soft mask is drawn before a frame only when the mask or 
 	}
 });
 
-/** The fog's look on this screen, after Player View or a token's control: opacity, tint and overlay opacity. */
+/**
+ * The fog's look on this screen, after Player View or a token's control: opacity, tint, overlay opacity, and the
+ * padding's opacity and tint.
+ */
 function fogLook() {
 	layer.settings = {
 		gmColorAlpha: 60, playerFogAlpha: 100, gmColorTint: 0x000000, playerColorTint: 0x111111,
-		fogImageOverlayGMAlpha: 30, fogImageOverlayPlayerAlpha: 100
+		fogImageOverlayGMAlpha: 30, fogImageOverlayPlayerAlpha: 100, blurredMapDim: 40
 	};
 	layer.fogColorLayer = {};
 	layer.fogImageOverlayLayer = {};
+	layer.paddingFog = {};
 	layer.visible = true;
 	return () => ({
-		alpha: layer.fogColorLayer.alpha, tint: layer.fogColorLayer.tint, overlay: layer.fogImageOverlayLayer.alpha
+		alpha: layer.fogColorLayer.alpha, tint: layer.fogColorLayer.tint, overlay: layer.fogImageOverlayLayer.alpha,
+		padding: [layer.paddingFog.alpha, layer.paddingFog.tint]
 	});
 }
-const GM_LOOK = { alpha: 0.6, tint: 0x000000, overlay: 0.3 };
-const PLAYER_LOOK = { alpha: 1, tint: 0x111111, overlay: 1 };
+const GM_LOOK = { alpha: 0.6, tint: 0x000000, overlay: 0.3, padding: [0.6, 0x000000] };
+const PLAYER_LOOK = { alpha: 1, tint: 0x111111, overlay: 1, padding: [1, 0x111111] };
+
+test("a GM's padding is fogged in the GM's look, a player's in theirs, and the Blurred Map leaves it undarkened", () => {
+	const look = fogLook();
+	layer.showFogAs();
+	assert.deepEqual(look().padding, GM_LOOK.padding);
+	game.user.isGM = false;
+	layer.showFogAs();
+	assert.deepEqual(look().padding, PLAYER_LOOK.padding);
+	game.user.isGM = true;
+	// With the Blurred Map the colour over the map is darkened to 40%; the padding has no map under it
+	layer.blurredMap = {};
+	layer.showFogAs();
+	assert.equal(layer.blurredMap.alpha, 0.6);
+	assert.ok(Math.abs(look().alpha - 0.24) < 1e-9, `colour ${look().alpha}`);
+	assert.deepEqual(look().padding, [0.6, 0x000000]);
+	// No padding (a Scene without any): nothing to set
+	layer.paddingFog = null;
+	assert.doesNotThrow(() => layer.showFogAs());
+});
 
 test("Player View shows a GM the fog as players see it, and switching it off brings the GM's look back", () => {
 	const look = fogLook();

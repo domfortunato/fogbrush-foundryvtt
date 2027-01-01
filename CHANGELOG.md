@@ -8,6 +8,9 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
 ### Changed
 - Soft Fog Edges soften the Fog Picture's edges too, where fog has been removed, as softly as the fog
   colour's. The picture itself stays sharp.
+- A GM sees the fog over a Scene's padding (the margin around the map) too, in the GM's fog colour
+  and opacity, so the map's edge no longer shows as a hard border against a bare margin. Player View
+  shows it as players see it.
 
 ## 2.1.0
 
