@@ -49,7 +49,8 @@ const { default: FogBrushLayer } = await import("../src/module/layers/FogBrushLa
 const { getDoorOrigins } = await import("../src/module/roomGeometry.js");
 const { CWSPNoDoors } = await import("../src/module/ClockwiseSweep.js");
 const { controlToken, migrateSettings } = await import("../src/module/settings.js");
-const { default: OverFog, TILE_OVER_FOG, playerTokenShapes, tileShapes } = await import("../src/module/layers/OverFog.js");
+const { default: OverFog, TILE_OVER_FOG, playerRulerShapes, playerTokenShapes, tileShapes } =
+	await import("../src/module/layers/OverFog.js");
 let layer;
 let scene;
 let api;
@@ -729,6 +730,74 @@ test("Player Tokens Over the Fog cuts out each shown player token's image, borde
 		"hero image", "hero name", "selected hero image", "selected hero border", "selected hero name", "quiet hero image"
 	]);
 	assert.deepEqual(playerTokenShapes(), []);
+});
+
+/** A token as the movement rulers' source reads it: its id, owner, whether a drag preview, its ruler shown or not. */
+function rulerToken(id, { player = true, preview = false, shown = true, ruler = true } = {}) {
+	return {
+		document: { id }, actor: { hasPlayerOwner: player }, isPreview: preview,
+		ruler: ruler ? { visible: shown } : null
+	};
+}
+
+test("the players' movement rulers go over the fog: their grid highlights, and the paths only while every ruler shown is a player's", () => {
+	const named = (name) => ({ name });
+	const grid = {
+		highlightLayers: {
+			"TokenRuler.hero": named("hero highlight"),
+			"TokenRuler.hero.preview": named("hero preview highlight"),
+			"TokenRuler.ally": named("ally highlight"),
+			"TokenRuler.quiet": named("quiet highlight")
+		}
+	};
+	const layer = (placeables, previews = []) => ({
+		placeables, preview: { children: previews }, _rulerPaths: { children: [named("path 1"), named("path 2")] }
+	});
+	const hero = rulerToken("hero");
+	const heroPreview = rulerToken("hero", { preview: true });
+	const quiet = rulerToken("quiet", { shown: false });
+	const noRuler = rulerToken("plain", { ruler: false });
+	const names = (shapes) => shapes.map((x) => x.name);
+	assert.deepEqual(names(playerRulerShapes(layer([hero, quiet, noRuler], [heroPreview]), grid)),
+		["hero highlight", "hero preview highlight", "path 1", "path 2"]);
+	// A friendly token no player owns shows its ruler too: the paths, whose token core does not say, stay under
+	const ally = rulerToken("ally", { player: false });
+	assert.deepEqual(names(playerRulerShapes(layer([hero, ally], [heroPreview]), grid)),
+		["hero highlight", "hero preview highlight"]);
+	assert.deepEqual(names(playerRulerShapes(layer([ally]), grid)), []);
+	// No ruler shown, a gridless Scene (no highlight layers), nothing to read
+	assert.deepEqual(names(playerRulerShapes(layer([quiet, noRuler]), grid)), []);
+	assert.deepEqual(names(playerRulerShapes(layer([hero]), {})), ["path 1", "path 2"]);
+	assert.deepEqual(playerRulerShapes(), []);
+});
+
+test("what is drawn over the fog comes after the cuts, as it is, with no filters, and needs no cut of its own", () => {
+	const seen = [];
+	const shape = (name, blendMode = PIXI.BLEND_MODES.NORMAL) => ({
+		name, visible: true, renderable: true, worldAlpha: 1, blendMode, filters: ["glow"],
+		render() {
+			seen.push(`${name} blend ${this.blendMode} filters ${this.filters}`);
+		}
+	});
+	const path = shape("path");
+	// A blend mode of its own (PIXI's ADD is 1), kept
+	const ADD = 1;
+	const highlight = shape("highlight", ADD);
+	const rulers = { shapes: () => [path, highlight], over: true };
+	let tokens = [];
+	const cuts = new OverFog(rulers, () => tokens);
+	assert.equal(cuts.collect(), false);
+	cuts.render({});
+	const { NORMAL, ERASE } = PIXI.BLEND_MODES;
+	assert.deepEqual(seen, [`path blend ${NORMAL} filters null`, `highlight blend ${ADD} filters null`]);
+	assert.deepEqual(path.filters, ["glow"]);
+	seen.length = 0;
+	tokens = [shape("hero")];
+	assert.equal(cuts.collect(), true);
+	cuts.render({});
+	assert.deepEqual(seen, [`hero blend ${ERASE} filters null`, `path blend ${NORMAL} filters null`,
+		`highlight blend ${ADD} filters null`]);
+	assert.equal(highlight.blendMode, ADD);
 });
 
 test("the cut-outs draw each shape with ERASE blending and no filters, then put it back", () => {

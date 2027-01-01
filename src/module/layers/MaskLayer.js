@@ -6,7 +6,7 @@
  */
 
 import BrushPreview from "./BrushPreview.js";
-import OverFog, { playerTokenShapes, tileShapes } from "./OverFog.js";
+import OverFog, { playerRulerShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -608,8 +608,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.showFogAs();
 
 		// What shows over the fog: Tiles marked so (each its own choice, so always asked), and the players' tokens
-		// when the Scene says so. Erasing must reach only this layer's fog, so on a frame with anything to cut the
-		// layer draws into a texture of its own (render), as core's interface group does for its tokens' cut-outs.
+		// when the Scene says so, their movement rulers drawn over it. Erasing must reach only this layer's fog, so on
+		// a frame with anything to cut the layer draws into a texture of its own (render), as core's interface group
+		// does for its tokens' cut-outs.
 		// Under token vision core goes on drawing Tiles out of sight, under its darkness: their cut is kept to what
 		// the user's tokens see (core's VisionMaskFilter, made each draw as core's Regions layer makes its own), so it
 		// never shows that darkness through the fog. Core stops drawing tokens out of sight itself.
@@ -618,7 +619,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			sight: foundry.canvas.rendering.filters.VisionMaskFilter.create()
 		}];
 		if (this.getSetting("playerTokensOverFog")) {
-			overFogSources.push({ shapes: () => playerTokenShapes(canvas.tokens?.placeables) });
+			overFogSources.push(
+				{ shapes: () => playerTokenShapes(canvas.tokens?.placeables) },
+				{ shapes: () => playerRulerShapes(canvas.tokens, canvas.interface?.grid), over: true }
+			);
 		}
 		this.overFog = new OverFog(...overFogSources);
 		this.overFog.zIndex = OVER_FOG_Z;

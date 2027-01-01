@@ -15,6 +15,9 @@
 // - with Player Tokens Over the Fog on for the Scene, a token the player owns shows over the fog on the
 //   player's screen as it does with the layer hidden, and so does its border once the player selects it, while a
 //   token no player owns stays under it, and a hidden one is not cut out; off, both stay under the fog;
+// - with it on, the ruler core draws while the player drags the hero shows over the fog: its path in the player's
+//   colour (gridless), the grid spaces it highlights at core's half opacity over the fog's black (a square grid);
+//   once the hero has moved, the fog is plain again;
 // - a Tile marked Show Over the Fog (a box on its sheet's Appearance tab, whose live preview shows the effect
 //   before saving) shows over the fog on the player's screen as it does with the layer hidden, the fog beside
 //   it staying, and a hidden one is not cut out; with nothing over the fog the layer draws straight, not into a
@@ -25,12 +28,13 @@
 //   is under it): it shows over the fog; with the player's token under it, it fades and the unrevealed inside stays
 //   fog; with the token out again, it shows over the fog again.
 import {
-	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, maskAt, near, pixels, probe, probeScene, reload,
-	revealFrac, scaled, shownAndBare, until, untilFogAlpha, untilMask, viewScene
+	CLEAR, FOG, PROBE_TAG, at, clickTool, fogControl, fogState, hidePause, maskAt, near, pixels, probe, probeScene,
+	reload,
+	revealFrac, scaled, screenAt, screenPixel, shownAndBare, until, untilFogAlpha, untilMask, viewScene
 } from "./lib.mjs";
 
 const ASSISTANT = `${PROBE_TAG} Assistant`;
-const p = probe("dev:view", { watchdogMs: 420000 });
+const p = probe("dev:view", { watchdogMs: 480000 });
 
 /** Switch Fog Brush on or off in the world's module configuration (pages take it on their next load). */
 const setModule = (page, on) => page.evaluate(async (on) => {
@@ -308,6 +312,93 @@ try {
 	p.check(fogFirst && Boolean(bordered) && !selected.bare.some(black) && asBare,
 		"selected by the player, the hero's border shows over the fog, as with the layer hidden (unselected, fog)",
 		{ unselected: unselected.shown, selected });
+
+	// The movement ruler, which core draws in its Tokens layer, under the fog: the player drags the hero (core refuses
+	// a player's drag while the game is paused, so it is unpaused meanwhile), the player's colour set to orange.
+	// Gridless, the ruler's path, read down a strip of plain fog between the hero and where it is held (core may dash
+	// the path): fog before, orange over the fog while held, fog once the hero has moved. Then on a square grid, the
+	// middle of a space the ruler highlights beside the path: core's half opacity of orange over the fog's black.
+	const ORANGE = [255, 128, 0];
+	const wasPaused = await gm.evaluate(() => game.paused);
+	const pause = (paused) => gm.evaluate((paused) => game.togglePause(paused, { broadcast: true }), paused);
+	p.cleanup(() => pause(wasPaused));
+	await gm.evaluate((id) => game.users.get(id).update({ color: "#ff8000" }), playerId);
+	await pause(false);
+	const unpaused = await until(pl, () => !game.paused && (game.user.color.css === "#ff8000"));
+	const readAll = async (points) => {
+		const out = [];
+		for (const point of points) out.push(await screenPixel(pl, point));
+		return out;
+	};
+	const overCount = () => pl.evaluate(() => (canvas.fogBrush.overFog?.current ?? [])
+		.filter((s) => s.over).reduce((n, s) => n + s.shapes.length, 0));
+	/** The player drags the hero by dy: `read(from, to)` before, while held, and once it has moved and stands still. */
+	const dragHero = async (dy, read) => {
+		const { from, to, y } = await pl.evaluate(({ id, dy }) => {
+			const t = canvas.tokens.get(id);
+			const { x, y } = t.center;
+			return { from: { x, y }, to: { x, y: y + dy }, y: t.document.y };
+		}, { id: ids.hero, dy });
+		await hidePause(pl);
+		await screenAt(pl, { x: from.x, y: (from.y + to.y) / 2 });
+		const before = await read(from, to);
+		const [a, b] = await pl.evaluate((pts) => pts.map((pt) => canvas.clientCoordinatesFromCanvas(pt)), [from, to]);
+		await pl.mouse.move(a.x, a.y, { steps: 3 });
+		await pl.mouse.down();
+		await pl.mouse.move(b.x, b.y, { steps: 20 });
+		await pl.waitForTimeout(scaled(600));
+		const drawnOver = await overCount();
+		const held = await read(from, to);
+		await pl.mouse.up();
+		const moved = await until(pl, ({ id, y }) => {
+			const t = canvas.tokens.get(id);
+			return (Math.abs(t.document.y - y) >= 100) && !t.ruler?.visible;
+		}, { id: ids.hero, y }, { timeout: 10000 });
+		await pl.waitForTimeout(scaled(800));
+		return { before, held, after: await read(from, to), drawnOver, moved: Boolean(moved) };
+	};
+	const heroSize = await pl.evaluate((id) => canvas.tokens.get(id).h, ids.hero);
+	const pathStrip = (from, to) => {
+		const points = [];
+		const top = Math.min(from.y, to.y) + (heroSize / 2) + 20;
+		for (let y = top; y <= Math.max(from.y, to.y) - (heroSize / 2) - 20; y += 6) points.push({ x: from.x, y });
+		return readAll(points);
+	};
+	const path = await dragHero(-2 * heroSize, pathStrip);
+	const orange = path.held.filter((px) => near(px, ORANGE, 24)).length;
+	console.log(`  note  the ruler's path, held: ${orange} of ${path.held.length} read orange; drawn over: ${path.drawnOver}`);
+	p.check(Boolean(unpaused) && path.moved && path.before.every(black) && (orange >= 2) && path.after.every(black),
+		"dragged by the player, the ruler's path shows over the fog in the player's colour (fog before, and once moved)",
+		{ orange, drawnOver: path.drawnOver, moved: path.moved, seen: path.held.filter((px) => !black(px)) });
+	await gm.evaluate(() => canvas.scene.update({ grid: { type: 1 } }));
+	const squared = await until(pl, (id) => canvas.ready && canvas.grid.isSquare && canvas.tokens.get(id)?.mesh?.visible
+		&& Boolean(canvas.fogBrush?.overFog), ids.hero, { timeout: 30000 });
+	await pl.evaluate((id) => {
+		canvas.tokens.activate();
+		canvas.tokens.get(id).control({ releaseOthers: true });
+	}, ids.hero);
+	await pl.waitForTimeout(scaled(600));
+	// The middles of the two spaces either side of the path, halfway along it and where the hero is dropped (core
+	// may highlight only the spaces a move starts and ends on). The hero stands on the last two once moved.
+	const spaces = (from, to) => pl.evaluate(({ from, to }) => {
+		const size = canvas.grid.size;
+		const middle = (v) => (Math.floor(v / size) * size) + (size / 2);
+		const rows = [middle((from.y + to.y) / 2), middle(to.y)];
+		return rows.flatMap((y) => [from.x - (size / 2), from.x + (size / 2)].map((x) => ({ x: middle(x), y })));
+	}, { from, to }).then(readAll);
+	const squares = await dragHero(2 * heroSize, spaces);
+	const half = ORANGE.map((c) => c / 2);
+	console.log(`  note  the spaces the ruler highlights, held: ${squares.held.join(" ")} (half orange ${half.join(",")})`);
+	const halfOrange = squares.held.some((px) => near(px, half, 12));
+	const fogAround = squares.before.every(black) && squares.after.slice(0, 2).every(black);
+	p.check(Boolean(squared) && squares.moved && halfOrange && fogAround,
+		"on a square grid, the spaces the ruler highlights show over the fog, half orange on black (fog before and after)",
+		squares);
+	await gm.evaluate(() => canvas.scene.update({ grid: { type: 0 } }));
+	await until(pl, () => canvas.ready && canvas.grid.isGridless, null, { timeout: 30000 });
+	await until(gm, () => canvas.ready && canvas.grid.isGridless, null, { timeout: 30000 });
+	await pause(wasPaused);
+
 	await gm.evaluate((id) => canvas.tokens.get(id).document.update({ hidden: true }), ids.hero);
 	const hid = await untilHidden("tokens", ids.hero);
 	p.check(Boolean(hid), "a hidden token the player owns is not cut out: the player is not shown it", hid);

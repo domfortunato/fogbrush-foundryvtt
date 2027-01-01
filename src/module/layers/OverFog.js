@@ -3,13 +3,16 @@
  * Fog, and Tiles marked Show Over the Fog). Core draws a token's or Tile's image below the interface group, lit by
  * the Scene, and a token's nameplate in the interface group, under the fog: erasing the fog where each is lets it
  * show as core drew it. The layer draws into a texture of its own on a frame with anything to cut (MaskLayer#render),
- * so the erasing reaches only Fog Brush's fog, never what core draws under it.
+ * so the erasing reaches only Fog Brush's fog, never what core draws under it. What core draws see-through on top
+ * of the map (the players' movement rulers) is drawn again over the fog instead, after the cuts: a cut would show
+ * the map through it.
  *
  * @typedef {object} OverFogSource
  * @property {() => Iterable<PIXI.DisplayObject>} shapes  What may be cut out, asked before every frame
  * @property {PIXI.Filter} [sight]  For what core goes on drawing out of the user's sight (Tiles), core's
  *   VisionMaskFilter: the fog is cut away only where the user's tokens can see, so a cut never shows the darkness
  *   core lays over what they cannot. Core switches it off while it does not limit what this user sees.
+ * @property {boolean} [over]  Drawn over the fog as core draws it, not cut out of it
  */
 export default class OverFog extends PIXI.Container {
 	/** @param {...(OverFogSource|(() => Iterable<PIXI.DisplayObject>))} sources  A bare function: a source with no sight */
@@ -32,19 +35,22 @@ export default class OverFog extends PIXI.Container {
 
 	/**
 	 * Ask again before a frame is drawn (the layer does, before it draws).
-	 * @returns {boolean} Whether this frame has anything to cut out
+	 * @returns {boolean} Whether this frame has anything to cut out (what is drawn over the fog needs no cut)
 	 */
 	collect() {
-		this.current = this.sources.map(({ shapes, sight }) => ({ shapes: shown(shapes()), sight }));
-		return this.current.some(({ shapes }) => shapes.length > 0);
+		this.current = this.sources.map(({ shapes, sight, over }) => ({ shapes: shown(shapes()), sight, over }));
+		return this.current.some(({ shapes, over }) => !over && (shapes.length > 0));
 	}
 
 	/** @override */
 	render(renderer) {
-		for (const { shapes, sight } of this.current) {
-			if (!shapes.length) continue;
+		for (const { shapes, sight, over } of this.current) {
+			if (over || !shapes.length) continue;
 			if (sight?.enabled) this.#renderInSight(renderer, shapes, sight);
 			else for (const shape of shapes) drawAs(renderer, shape, PIXI.BLEND_MODES.ERASE);
+		}
+		for (const { shapes, over } of this.current) {
+			if (over) for (const shape of shapes) drawAs(renderer, shape, shape.blendMode);
 		}
 	}
 
@@ -112,6 +118,29 @@ export function playerTokenShapes(tokens = []) {
 		if (token.border?.visible) shapes.push(token.border);
 		if (token.nameplate?.visible) shapes.push(token.nameplate);
 	}
+	return shapes;
+}
+
+/**
+ * What Player Tokens Over the Fog draws over the fog of the movement rulers core shows this user: the grid spaces
+ * highlighted for each token a player owns, and the rulers' paths. Core's paths carry no token (a TokenRuler keeps
+ * its path to itself, in the Tokens layer's `_rulerPaths`, marked internal), so they go over the fog only while every
+ * ruler core shows belongs to a token a player owns: a friendly token's ruler never shows where the fog hides it.
+ * @param {TokenLayer} [tokens]  canvas.tokens
+ * @param {GridLayer} [grid]  canvas.interface.grid
+ * @returns {PIXI.DisplayObject[]}
+ */
+export function playerRulerShapes(tokens, grid) {
+	const rulers = [...(tokens?.placeables ?? []), ...(tokens?.preview?.children ?? [])]
+		.filter((token) => token.ruler?.visible);
+	const players = rulers.filter((token) => token.actor?.hasPlayerOwner);
+	const shapes = [];
+	for (const token of players) {
+		// The name TokenRuler#draw gives its highlight layer
+		const highlight = grid?.highlightLayers?.[`TokenRuler.${token.document.id}${token.isPreview ? ".preview" : ""}`];
+		if (highlight) shapes.push(highlight);
+	}
+	if (players.length && (players.length === rulers.length)) shapes.push(...(tokens._rulerPaths?.children ?? []));
 	return shapes;
 }
 
