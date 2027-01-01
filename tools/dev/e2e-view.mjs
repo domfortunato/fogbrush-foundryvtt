@@ -345,10 +345,12 @@ try {
 	const overCount = () => pl.evaluate(() => (canvas.fogBrush.overFog?.current ?? [])
 		.filter((s) => s.over).reduce((n, s) => n + s.shapes.length, 0));
 	/**
-	 * The player drags the hero by dy: `read(from, to)` before, while held, and once it has moved and stands still;
-	 * `bare(from, to)`, if given, while held with Fog Brush's layer hidden.
+	 * The player drags the hero by dy: `read(from, to, at)` before, while held, and once it has moved and stands
+	 * still, `at` where the ghost stands while held (core may leave it a little short of the pointer), else `to`.
+	 * With `ghost`, while held: how the ghost reads with Fog Brush's layer hidden, and, should `ghost.ok(held, white)`
+	 * say no, a screenshot of both.
 	 */
-	const dragHero = async (dy, read, bare) => {
+	const dragHero = async (dy, read, ghost) => {
 		const { from, to, y } = await pl.evaluate(({ id, dy }) => {
 			const t = canvas.tokens.get(id);
 			const { x, y } = t.center;
@@ -356,45 +358,37 @@ try {
 		}, { id: ids.hero, dy });
 		await hidePause(pl);
 		await screenAt(pl, { x: from.x, y: (from.y + to.y) / 2 });
-		const before = await read(from, to);
+		const before = await read(from, to, to);
 		const [a, b] = await pl.evaluate((pts) => pts.map((pt) => canvas.clientCoordinatesFromCanvas(pt)), [from, to]);
 		await pl.mouse.move(a.x, a.y, { steps: 3 });
 		await pl.mouse.down();
 		await pl.mouse.move(b.x, b.y, { steps: 20 });
 		await pl.waitForTimeout(scaled(600));
 		const drawnOver = await overCount();
-		const held = await read(from, to);
-		// The brightness core's shader gives the ghost's white: its alpha (core's hover fade is held off, above)
-		const { ghostWhite, ghostFade } = await pl.evaluate(() => {
+		// Where the ghost stands, and the brightness core's shader gives its white: its alpha (core's hover fade is
+		// held off, above)
+		const { at, ghostWhite, ghostFade } = await pl.evaluate(() => {
 			const mesh = canvas.tokens.preview.children[0]?.mesh;
 			return {
+				at: mesh && { x: mesh.x, y: mesh.y },
 				ghostWhite: mesh ? Math.round(255 * mesh.worldAlpha * mesh.unoccludedAlpha) : null,
 				ghostFade: mesh && { ...mesh._occlusionState, hover: mesh._hoverFadeState.occlusion }
 			};
 		});
-		console.log(`  note  the ghost while held: white ${ghostWhite}, occlusion ${JSON.stringify(ghostFade)}`);
-		// What is drawn over the fog, and where the ghost stands against where the pointer is
-		const overShapes = await pl.evaluate((to) => {
-			const mesh = canvas.tokens.preview.children[0]?.mesh;
-			const over = (canvas.fogBrush.overFog?.current ?? []).filter((s) => s.over).flatMap((s) => s.shapes);
-			return {
-				ghost: mesh && {
-					dx: Math.round(mesh.x - to.x), dy: Math.round(mesh.y - to.y), visible: mesh.visible,
-					renderable: mesh.renderable, valid: mesh.texture?.valid, drawnOver: over.includes(mesh),
-					parent: mesh.parent?.constructor.name, shader: mesh.shader?.constructor.name
-				},
-				over: over.map((x) => x.constructor.name)
-			};
-		}, to);
-		console.log(`  note  drawn over the fog while held: ${JSON.stringify(overShapes)}`);
+		const held = await read(from, to, at ?? to);
+		const off = at && { x: Math.round(at.x - to.x), y: Math.round(at.y - to.y) };
+		console.log(`  note  the ghost while held: white ${ghostWhite}, occlusion ${JSON.stringify(ghostFade)}, `
+			+ `off the pointer by ${JSON.stringify(off)}`);
 		let heldBare = null;
-		if (bare) {
+		if (ghost) {
+			const ok = ghost.ok(held, ghostWhite);
+			if (!ok) await p.shot(pl, "ghost-held");
 			await pl.evaluate(() => canvas.fogBrush.visible = false);
 			await pl.waitForTimeout(scaled(200));
-			heldBare = await bare(from, to);
+			heldBare = await ghost.bare(at ?? to);
+			if (!ok) await p.shot(pl, "ghost-held-layer-hidden");
 			await pl.evaluate(() => canvas.fogBrush.visible = true);
 			await pl.waitForTimeout(scaled(100));
-			console.log(`  note  held, with the layer hidden: ${JSON.stringify(heldBare)}`);
 		}
 		await pl.mouse.up();
 		// Off the hero, over bare map: core shows a hovered token's ruler
@@ -404,7 +398,8 @@ try {
 			return (Math.abs(t.document.y - y) >= 100) && (Math.abs(t.y - t.document.y) < 1) && !t.ruler?.visible;
 		}, { id: ids.hero, y }, { timeout: 10000 });
 		await pl.waitForTimeout(scaled(800));
-		return { before, held, after: await read(from, to), drawnOver, ghostWhite, heldBare, moved: Boolean(moved) };
+		const after = await read(from, to, to);
+		return { before, held, after, drawnOver, ghostWhite, heldBare, moved: Boolean(moved) };
 	};
 	const heroSize = await pl.evaluate((id) => canvas.tokens.get(id).h, ids.hero);
 	// Clear of the hero at both ends, and of its name below it once it stands where it was dropped
@@ -416,12 +411,13 @@ try {
 		return readAll(points);
 	};
 	// The ghost's face, beside the path's line (core's mystery man is white there, below the eyes)
-	const ghostFace = (to) => ({ x: to.x - (heroSize * 0.1), y: to.y + (heroSize * 0.12) });
+	const ghostFace = (at) => ({ x: at.x - (heroSize * 0.1), y: at.y + (heroSize * 0.12) });
+	const ghostShown = (px, white) => (white >= 90) && near(px, [white, white, white], 16);
 	// Core's distance labels are HTML over the canvas: hidden, so that what is read is the canvas
 	await pl.addStyleTag({ content: "#measurement { visibility: hidden !important; }" });
 	const drag = await dragHero(-2 * heroSize,
-		async (from, to) => [...await pathStrip(from, to), await screenPixel(pl, ghostFace(to))],
-		(from, to) => screenPixel(pl, ghostFace(to)));
+		async (from, to, at) => [...await pathStrip(from, to), await screenPixel(pl, ghostFace(at))],
+		{ ok: (held, white) => ghostShown(held.at(-1), white), bare: (at) => screenPixel(pl, ghostFace(at)) });
 	const strip = (px) => px.slice(0, -1);
 	const path = { ...drag, before: strip(drag.before), held: strip(drag.held), after: strip(drag.after) };
 	const ghost = { before: drag.before.at(-1), held: drag.held.at(-1), white: drag.ghostWhite, bare: drag.heldBare };
@@ -433,7 +429,7 @@ try {
 		"dragged by the player, the ruler's path shows over the fog in the player's colour (fog before, and once moved)",
 		{ orange, drawnOver: path.drawnOver, moved: path.moved, ...litCounts(path) });
 	console.log(`  note  the ghost's face, held: ${ghost.held} (core's white for it ${ghost.white}; before ${ghost.before})`);
-	p.check(black(ghost.before) && (ghost.white >= 90) && near(ghost.held, [ghost.white, ghost.white, ghost.white], 16),
+	p.check(black(ghost.before) && ghostShown(ghost.held, ghost.white),
 		"the ghost of the hero being dragged shows over the fog: its white face as core draws it, on black (fog before)",
 		ghost);
 	await gm.evaluate(() => canvas.scene.update({ grid: { type: 1 } }));
@@ -465,6 +461,9 @@ try {
 	await until(gm, () => canvas.ready && canvas.grid.isGridless, null, { timeout: 30000 });
 	await pause(wasPaused);
 
+	// Core shows a user a hidden token they control (Token#isVisible), and dragging the hero may have left it
+	// controlled: let it go first
+	await pl.evaluate(() => canvas.tokens.releaseAll());
 	await gm.evaluate((id) => canvas.tokens.get(id).document.update({ hidden: true }), ids.hero);
 	const hid = await untilHidden("tokens", ids.hero);
 	// What is still cut out or drawn over, source by source, if anything
@@ -474,7 +473,7 @@ try {
 			.filter((x) => !x.destroyed && x.visible && x.renderable && (x.worldAlpha > 0))
 			.map((x) => `${x.constructor.name}${x.name ? ` ${x.name}` : ""}`))
 	}), ids.hero);
-	p.check(Boolean(hid), "a hidden token the player owns is not cut out: the player is not shown it", left);
+	p.check(Boolean(hid), "a hidden token the player owns, not selected, is not cut out: the player is not shown it", left);
 
 	// Show Over the Fog, each Tile's own choice. The tokens go, and a Tile with the same image stands where the hero
 	// stood. With nothing over the fog, the player's layer draws straight, not into a texture of its own.
