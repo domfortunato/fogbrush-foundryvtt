@@ -2,11 +2,15 @@
 // dev:grid: the grid tool, which reveals whole cells, on Scenes of the probe's own.
 // - On a gridless Scene the tool is not offered.
 // - On a square grid a drag across three cells saves one event of three BOXes, each on its cell as
-//   Foundry's grid places it, and reveals those cells and no neighbour.
+//   Foundry's grid places it, and reveals those cells and no neighbour. The space under the pointer shows over the
+//   fog, even fog that hides everything (Player View, at the players' opacity): it is what a click would reveal.
 // - On a pointy hex grid (type 2) and a flat hex grid (type 4) a click saves one POLYGON whose corners
 //   are Foundry's own corners for the clicked hex (canvas.grid.getVertices), and reveals that hex up to
 //   near its corners and not the hexes beside it.
-import { CLEAR, FOG, clickAt, dragThrough, fogControl, lastEventOps, maskAt, probe, probeScene, sweep, untilEvents } from "./lib.mjs";
+import {
+	CLEAR, FOG, clickAt, dragThrough, fogControl, hidePause, lastEventOps, maskAt, probe, probeScene, scaled, screenAt,
+	screenPixel, sweep, untilEvents
+} from "./lib.mjs";
 
 const p = probe("dev:grid", { watchdogMs: 300000 });
 const SIZE = 100;
@@ -48,6 +52,19 @@ try {
 	let m = await maskAt(page, [...sq.centers, ...sq.beside]);
 	p.check(m?.slice(0, 3).every((x) => x === CLEAR), "the three cells are revealed", m);
 	p.check(m?.slice(3).every((x) => x === FOG), "the cells beside them stay fogged", m);
+
+	// The space under the pointer, over fog at the players' opacity (Player View): its preview shows over the fog.
+	await hidePause(page);
+	await page.evaluate(() => canvas.fogBrush.setPlayerView(true));
+	const [hoverCell, plainCell] = sq.beside;
+	const at = await screenAt(page, hoverCell);
+	await page.mouse.move(at.x - 6, at.y - 6);
+	await page.mouse.move(at.x, at.y, { steps: 3 });
+	await page.waitForTimeout(scaled(500));
+	const preview = { hovered: await screenPixel(page, hoverCell), plain: await screenPixel(page, plainCell) };
+	await page.evaluate(() => canvas.fogBrush.setPlayerView(false));
+	p.check((preview.hovered[1] - preview.plain[1]) >= 40,
+		"the grid space under the pointer shows its preview over the fog, even at the players' opacity", preview);
 
 	// Hex grids: one click, one hex.
 	// A legacy hex Scene (from before Foundry 10) has hexes core sizes differently: the tool must paint core's.
