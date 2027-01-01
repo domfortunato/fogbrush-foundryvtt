@@ -139,3 +139,26 @@ Inputs are copied before entering the shared ordered queue. One call commits one
 The API also exposes `applyFromPoint(options)`, `applyDoorSides(options)` and `applyArea(options)`. Each takes the same options as its reveal counterpart and paints opaque fog instead of revealing it. All six methods share the same validation, GM/context guards, result codes, ordered local queue and one-batch Undo history.
 
 `applyArea` covers the explicit area regardless of walls. Point and door methods cover their sight polygons; they do not close doors or disable other controls.
+
+## Example: reveal a room when a player walks in
+
+Foundry's own Scene Regions can call the API, with no other module. Draw a Region over the room, open its configuration, and add a Region Behavior of type **Execute Script** subscribed to **Token Enters**, with this script:
+
+```js
+// Foundry runs this script on every connected client: only the active GM's does the reveal,
+// and only while that GM is viewing this Scene.
+if (!game.users.activeGM?.isSelf || canvas.scene !== scene) return;
+// Only a token a player owns, not a monster the GM moves.
+if (!event.data.token.hasPlayerOwner) return;
+// Reveal what can be seen from the middle of the Region.
+const { x, y } = region.bounds.center;
+const result = await game.modules.get("fog-brush").api.revealFromPoint({ x, y });
+// Reveal once: switch this behavior off, so later visits add no more Undo steps.
+if (result.status === "committed") await behavior.update({ disabled: true });
+```
+
+The reveal is what the Room Tool reveals from a click at the middle of the Region's bounding box, so draw the Region over the room itself. If that middle falls outside the room (an L-shaped room, say), give fixed `x` and `y` in scene pixels instead. Use `revealArea` for an exact shape whatever the walls.
+
+- Foundry also raises Token Enters when a token is created inside the Region, and for tokens already inside when the behavior is enabled. Enabling the behavior again with a player's token inside reveals the room again.
+- Nothing is revealed while no GM is connected or the active GM is viewing another Scene, and nothing tries again later by itself. The behavior stays on in that case, so the next token to enter tries again. A `busy` result (the GM in the middle of a stroke) leaves it on too.
+- The script runs with the Region's other behaviors; a Region set hidden runs none of them.
