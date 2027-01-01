@@ -1,42 +1,28 @@
-const {
-	defineConfig,
-} = require("eslint/config");
-
+const { defineConfig } = require("eslint/config");
 const globals = require("globals");
 const js = require("@eslint/js");
 
-const {
-	FlatCompat,
-} = require("@eslint/eslintrc");
+// The names Foundry V14 defines for modules, and no more: anything else (an old global such as mergeObject or
+// renderTemplate, kept only as a deprecated alias or gone) is reported as undefined. foundry.* is the way in.
+const foundryGlobals = {
+	canvas: "readonly",
+	CONFIG: "readonly",
+	CONST: "readonly",
+	foundry: "readonly",
+	game: "readonly",
+	Hooks: "readonly",
+	ui: "readonly",
+	PIXI: "readonly",
+	// Foundry's ForcedDeletion operator, for a key an update deletes
+	_del: "readonly"
+};
 
-const compat = new FlatCompat({
-	baseDirectory: __dirname,
-	recommendedConfig: js.configs.recommended,
-	allConfig: js.configs.all
-});
-
-module.exports = defineConfig([{ ignores: ["dist/**"] }, {
+module.exports = defineConfig([{ ignores: ["dist/**"] }, js.configs.recommended, {
 	languageOptions: {
 		ecmaVersion: 13,
 		sourceType: "module",
-
-		parserOptions: {
-			extraFileExtensions: [".cjs", ".mjs"],
-		},
-
-		globals: {
-			...globals.browser,
-			PIXI: false,
-			ClockwiseSweepPolygon: false,
-			Color: false,
-			InteractionLayer: false,
-			PointSourcePolygon: false,
-			_loc: false,
-			_del: false
-		},
+		globals: { ...globals.browser, ...foundryGlobals },
 	},
-
-	extends: compat.extends("eslint:recommended", "@typhonjs-fvtt/eslint-config-foundry.js/0.8.0"),
 
 	rules: {
 		"array-bracket-spacing": ["warn", "never"],
@@ -46,7 +32,6 @@ module.exports = defineConfig([{ ignores: ["dist/**"] }, {
 		"comma-dangle": ["warn", "only-multiline"],
 		"comma-style": "warn",
 		"computed-property-spacing": "warn",
-		"constructor-super": "error",
 		"default-param-last": "warn",
 		"dot-location": ["warn", "property"],
 		"eol-last": ["error", "always"],
@@ -66,7 +51,6 @@ module.exports = defineConfig([{ ignores: ["dist/**"] }, {
 		"no-class-assign": "warn",
 		"no-compare-neg-zero": "warn",
 		"no-cond-assign": "warn",
-		"no-const-assign": "error",
 		"no-constant-condition": "warn",
 		"no-constructor-return": "warn",
 		"no-delete-var": "warn",
@@ -126,7 +110,6 @@ module.exports = defineConfig([{ ignores: ["dist/**"] }, {
 		"no-setter-return": "warn",
 		"no-sequences": "warn",
 		"no-template-curly-in-string": "warn",
-		"no-this-before-super": "error",
 		"no-unexpected-multiline": "warn",
 		"no-unmodified-loop-condition": "warn",
 		"no-unneeded-ternary": "warn",
