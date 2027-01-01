@@ -23,7 +23,8 @@
     "dev:doors": "node tools/dev/e2e-doors.mjs",
     "dev:edge": "node tools/dev/e2e-edge.mjs",
     "dev:lifecycle": "node tools/dev/e2e-lifecycle.mjs",
-    "dev:map": "node tools/dev/e2e-map.mjs"
+    "dev:map": "node tools/dev/e2e-map.mjs",
+    "dev:region": "node tools/dev/e2e-region.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
