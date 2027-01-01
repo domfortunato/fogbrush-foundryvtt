@@ -11,8 +11,11 @@
 // - The fog switched off from the window's eye (confirmed) leaves only the eye, as core's toolbar does; on again, all
 //   the tools are back.
 // - On another layer the window goes and the tools column is back; back on Fog Brush it returns.
-// - Dragged by its header, it stays there after a reload. Escape closes the brush palette and leaves the window
-//   open. Its close button turns the setting off and the tools column comes back.
+// - Core's left bar keeps its measure while the column is hidden: Scene Navigation stays on screen.
+// - Player View and Expand, whose switches do not redraw core's toolbar, show pressed in the window too.
+// - Dragged by its header, it stays there after a reload, and a narrower browser window meanwhile does not move
+//   where it reopens. Escape closes the brush palette and leaves the window open. Its close button turns the setting
+//   off and the tools column comes back, even when core's toolbar redraws while the window closes.
 import { dialogButton, fogControl, hidePause, probe, probeScene, reload, scaled, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:toolbar", { watchdogMs: 300000 });
@@ -24,7 +27,17 @@ const shown = (page) => page.evaluate((sel) => {
 }, TOOLBAR);
 const columnShown = (page) => page.evaluate(() => {
 	const el = document.querySelector("#scene-controls-tools");
-	return !!el && (getComputedStyle(el).display !== "none");
+	const style = el && getComputedStyle(el);
+	return !!el && (style.display !== "none") && (style.visibility !== "hidden");
+});
+/** Core's column count for the left bar, and where Scene Navigation stands against the window's width. */
+const leftBar = (page) => page.evaluate(() => {
+	const r = document.getElementById("scene-navigation")?.getBoundingClientRect();
+	return {
+		columns: document.getElementById("ui-left").style.getPropertyValue("--control-columns"),
+		navLeft: r ? Math.round(r.left) : null,
+		width: innerWidth
+	};
 });
 const setToolbar = (page, on) => page.evaluate((on) => game.settings.set("fog-brush", "floatingToolbar", on), on);
 const untilShown = (page) => until(page, (sel) => !!document.querySelector(sel), TOOLBAR, { timeout: 10000 });
@@ -87,6 +100,11 @@ try {
 	const box = await gm.evaluate(() => ({ tool: ui.controls.tool?.name, layer: canvas.fogBrush.activeTool }));
 	p.check(box.tool === "box" && box.layer === "box" && (await pressed(gm, "box")) === "true" && (await pressed(gm, "brush")) === "false",
 		"a tool picked in the window is the layer's tool, and marked there", box);
+	// Core measures the tools column at each of its renders to size the left bar (a tool change with another count
+	// of tools is one): a hidden column must not make that measure infinite, which pushes Scene Navigation away.
+	const bar1 = await leftBar(gm);
+	p.check(Number.isFinite(Number(bar1.columns)) && (bar1.navLeft !== null) && (bar1.navLeft < bar1.width),
+		"while the tools column is hidden, core's left bar keeps a finite width and Scene Navigation stays on screen", bar1);
 	await click(gm, "brush");
 	await gm.evaluate(() => canvas.fogBrush.setBrushOpacity(100));
 	await gm.evaluate(() => document.activeElement?.blur?.());
@@ -97,6 +115,20 @@ try {
 	await click(gm, "eraser");
 	const eraserOff = await gm.evaluate(() => canvas.fogBrush.brushOpacityPercent);
 	p.check(eraserOff === 100 && (await pressed(gm, "eraser")) === "false", "the window's eraser flips the brush opacity, and shows it", eraserOff);
+	// Player View and Expand: their switches do not redraw core's toolbar, and the window shows them pressed all the same.
+	await click(gm, "playerView");
+	const view = { on: await gm.evaluate(() => canvas.fogBrush.playerView), pressed: await pressed(gm, "playerView") };
+	await click(gm, "playerView");
+	Object.assign(view, { off: await gm.evaluate(() => canvas.fogBrush.playerView), pressedOff: await pressed(gm, "playerView") });
+	await click(gm, "room");
+	await click(gm, "expand");
+	Object.assign(view, { expand: await gm.evaluate(() => canvas.fogBrush.roomExpand), expandPressed: await pressed(gm, "expand") });
+	await click(gm, "expand");
+	Object.assign(view, { expandOff: await gm.evaluate(() => canvas.fogBrush.roomExpand), expandPressedOff: await pressed(gm, "expand") });
+	await click(gm, "brush");
+	p.check(view.on === true && view.pressed === "true" && view.off === false && view.pressedOff === "false"
+		&& view.expand === true && view.expandPressed === "true" && view.expandOff === false && view.expandPressedOff === "false",
+	"Player View and Expand show pressed in the window while on, and lifted once off", view);
 	await click(gm, "reset");
 	const resetDialog = await until(gm, () => !!document.querySelector(".application.dialog [data-action=\"blank\"]"), null,
 		{ timeout: 8000 });
@@ -155,6 +187,26 @@ try {
 	p.check((Math.abs(moved.left - hb.x - 300) < 40) && stayed,
 		"dragged by its header, the window stays where it was put after a reload", { header: { x: Math.round(hb.x), y: Math.round(hb.y) }, moved, kept });
 
+	// A narrower browser window pushes it inside the window's edge for the while (core keeps every window on screen),
+	// but where it reopens is still where it was dragged.
+	const size = gm.viewportSize();
+	await gm.setViewportSize({ width: Math.max(kept.left + 120, 520), height: size.height });
+	await gm.waitForTimeout(scaled(800));
+	const squeezed = await rect(gm, TOOLBAR);
+	await gm.setViewportSize(size);
+	await gm.waitForTimeout(scaled(800));
+	await reload(gm);
+	await viewScene(gm, sceneId);
+	await hidePause(gm);
+	await fogControl(gm, "brush");
+	await untilShown(gm);
+	await gm.waitForTimeout(scaled(600));
+	const reopened = await rect(gm, TOOLBAR);
+	const saved = await gm.evaluate(() => game.settings.get("fog-brush", "toolbarPosition"));
+	const back = (Math.abs(reopened.left - kept.left) <= 4) && (Math.abs(reopened.top - kept.top) <= 4);
+	p.check((squeezed.left < kept.left) && back,
+		"a narrower browser window meanwhile does not change where it reopens", { kept, squeezed, reopened, saved });
+
 	// Escape closes the brush palette (its toggle lifts) and leaves the window open.
 	if (!(await gm.evaluate(() => !!canvas.fogBrush.palette?.rendered))) await click(gm, "togglePalette2");
 	await gm.waitForSelector("#fog-brush-palette", { timeout: scaled(10000) });
@@ -175,11 +227,18 @@ try {
 		await untilShown(gm);
 	}
 
-	// Closing it turns it off.
-	await gm.locator(`${TOOLBAR} [data-action="close"]`).first().click();
-	await gm.waitForTimeout(scaled(600));
-	const off = await gm.evaluate(() => game.settings.get("fog-brush", "floatingToolbar"));
-	p.check(off === false && !(await shown(gm)) && await columnShown(gm), "its close button turns the setting off and brings the tools column back", off);
+	// Closing it turns it off, even when core's toolbar redraws while the window closes (it fades out for a moment).
+	await gm.evaluate((sel) => {
+		document.querySelector(`${sel} [data-action="close"]`).click();
+		setTimeout(() => ui.controls.render(), 60);
+	}, TOOLBAR);
+	await gm.waitForTimeout(scaled(1500));
+	const off = await gm.evaluate(() => ({
+		setting: game.settings.get("fog-brush", "floatingToolbar"),
+		windows: document.querySelectorAll("#fog-brush-toolbar").length
+	}));
+	p.check(off.setting === false && (off.windows === 0) && await columnShown(gm),
+		"its close button turns the setting off and brings the tools column back, with core's toolbar redrawn meanwhile", off);
 } catch(err) {
 	await p.threw(err);
 }
