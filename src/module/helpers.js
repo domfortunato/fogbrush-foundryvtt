@@ -8,10 +8,7 @@
  * @return {Hex}                Base 16 format color, f.x. 0xFFFFFF
  */
 export function percentToHex(n) {
-	let c = Math.ceil(n * 2.55).toString(16);
-	if (c.length === 1) c = `0${c}`;
-	c = `0x${c}${c}${c}`;
-	return c;
+	return `0x${Math.ceil(n * 2.55).toString(16).padStart(2, "0").repeat(3)}`;
 }
 
 /**
@@ -20,13 +17,5 @@ export function percentToHex(n) {
  * @return {number[]}                        x0, y0, x1, y1, …, x0, y0
  */
 export function closedPolygonPoints(points) {
-	const a = [];
-	points.forEach((point) => {
-		a.push(point.x);
-		a.push(point.y);
-	});
-	// Append first point to end of array to complete the shape
-	a.push(points[0].x);
-	a.push(points[0].y);
-	return a;
+	return [...points, points[0]].flatMap(({ x, y }) => [x, y]);
 }

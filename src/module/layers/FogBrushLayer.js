@@ -548,8 +548,6 @@ export default class FogBrushLayer extends MaskLayer {
    * waits for the next), and one where it ends: a dab each pointer move would save the same dab again and again.
    */
 	_pointerDownBrush(p) {
-		// Always allow starting a new brush operation
-		this.op = true;
 		this.#brushPrev = { x: p.x, y: p.y };
 		this.#stampBrush(p);
 	}
@@ -692,7 +690,6 @@ export default class FogBrushLayer extends MaskLayer {
 		this.#hidePolygonPreview();
 		this.polygonHandle.visible = false;
 		this.polygon = [];
-		return true;
 	}
 
 	_pointerUpdatePolygon(x, y) {

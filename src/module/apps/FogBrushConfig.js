@@ -36,7 +36,6 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	static DEFAULT_OPTIONS = {
-		id: "fog-brush-world-config",
 		form: {
 			handler: FogBrushConfig.handler,
 			closeOnSubmit: true,
@@ -73,9 +72,15 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 		return this.scene ? `${title}: ${this.scene.name}` : title;
 	}
 
-	/** Whether the canvas is showing this window's Scene. */
-	get #sceneIsViewed() {
-		return !!this.scene && canvas.ready && (canvas.scene === this.scene);
+	/**
+	 * Save changes to this window's Scene in one update (each Scene update draws the canvas again on every other
+	 * client), and draw this client's canvas again if it shows the Scene.
+	 * @param {object} flags   Keys of flags["fog-brush"] to set, or to delete with _del
+	 */
+	async #saveSceneFlags(flags) {
+		if (foundry.utils.isEmpty(flags)) return;
+		await this.scene.update({ flags: { "fog-brush": flags } });
+		if (canvas.ready && (canvas.scene === this.scene)) await canvas.draw();
 	}
 
 	/* -------------------------------------------- */
@@ -87,24 +92,12 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	async _prepareContext() {
 		// The world's window shows the world's defaults; a Scene's shows its own values over them.
 		// (canvas.fogBrush.getSetting reads the viewed Scene first, which the world's window must not.)
+		const { ColorField, NumberField } = foundry.data.fields;
 		const world = game.settings.get("fog-brush", "config");
-		const get = (key) => (this.scene ? this.scene.getFlag("fog-brush", key) : undefined) ?? world[key];
-		return {
+		const fields = game.settings.settings.get("fog-brush.config").type.fields;
+		const context = {
 			rootId: this.id,
-			fields: game.settings.settings.get("fog-brush.config").type.fields,
-			gmColorAlpha: Math.round(get("gmColorAlpha")),
-			assistantColorAlpha: Number.isFinite(get("assistantColorAlpha")) ? Math.round(get("assistantColorAlpha")) : null,
-			gmColorTint: foundry.utils.Color.from(get("gmColorTint")).css,
-			playerColorTint: foundry.utils.Color.from(get("playerColorTint")).css,
-			playerFogAlpha: Math.round(get("playerFogAlpha")),
-			blurEnable: get("blurEnable"),
-			blurredMap: get("blurredMap"),
-			blurredMapStrength: Math.round(get("blurredMapStrength")),
-			blurredMapDim: Math.round(get("blurredMapDim")),
-			playerTokensOverFog: get("playerTokensOverFog"),
-			fogImageOverlayFilePath: get("fogImageOverlayFilePath"),
-			fogImageOverlayGMAlpha: Math.round(get("fogImageOverlayGMAlpha")),
-			fogImageOverlayPlayerAlpha: Math.round(get("fogImageOverlayPlayerAlpha")),
+			fields,
 			buttons: [
 				{
 					type: "submit",
@@ -119,6 +112,14 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				}
 			],
 		};
+		for (const [key, field] of Object.entries(fields)) {
+			const value = (this.scene ? this.scene.getFlag("fog-brush", key) : undefined) ?? world[key];
+			// Colours as CSS for the pickers; percentages whole, a blank one (the Assistant GM opacity) left blank
+			if (field instanceof ColorField) context[key] = foundry.utils.Color.from(value).css;
+			else if (field instanceof NumberField) context[key] = Number.isFinite(value) ? Math.round(value) : null;
+			else context[key] = value;
+		}
+		return context;
 	}
 
 	/**
@@ -145,10 +146,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				else if (key in saved) flags[key] = _del;
 			}
 			for (const key of RETIRED_KEYS) if (key in saved) flags[key] = _del;
-			if (foundry.utils.isEmpty(flags)) return;
-			await this.scene.update({ flags: { "fog-brush": flags } });
-			// Every other client draws the canvas again on the update; this one does it here, if it shows the Scene
-			if (this.#sceneIsViewed) await canvas.draw();
+			await this.#saveSceneFlags(flags);
 		} else {
 			// The setting's onChange draws every client's canvas again
 			await game.settings.set("fog-brush", "config", settings);
@@ -163,10 +161,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			for (const key of [...Object.keys(game.settings.get("fog-brush", "config")), ...RETIRED_KEYS]) {
 				if (key in saved) flags[key] = _del;
 			}
-			if (!foundry.utils.isEmpty(flags)) {
-				await this.scene.update({ flags: { "fog-brush": flags } });
-				if (this.#sceneIsViewed) await canvas.draw();
-			}
+			await this.#saveSceneFlags(flags);
 		} else {
 			await game.settings.set("fog-brush", "config", undefined);
 		}

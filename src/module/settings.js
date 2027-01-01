@@ -13,6 +13,14 @@ function percent(initial, { min = 0, nullable = false, label, hint } = {}) {
 	return new foundry.data.fields.NumberField(options);
 }
 
+/** A world setting shown in core's settings window, its name and hint under FOGBRUSH.SETTINGS.<key>. */
+function worldSetting(key, options) {
+	game.settings.register("fog-brush", key, {
+		name: `FOGBRUSH.SETTINGS.${key}.name`, hint: `FOGBRUSH.SETTINGS.${key}.hint`, scope: "world", config: true,
+		...options
+	});
+}
+
 export function registerSettings() {
 	const { BooleanField, ColorField, FilePathField, NumberField, SchemaField } = foundry.data.fields;
 	// Register global config settings
@@ -25,14 +33,7 @@ export function registerSettings() {
 		restricted: true,
 	});
 
-	game.settings.register("fog-brush", "previewPlayerVision", {
-		name: "FOGBRUSH.SETTINGS.previewPlayerVision.name",
-		hint: "FOGBRUSH.SETTINGS.previewPlayerVision.hint",
-		scope: "world",
-		config: true,
-		default: true,
-		type: Boolean
-	});
+	worldSetting("previewPlayerVision", { default: true, type: Boolean });
 	game.settings.register("fog-brush", "config", {
 		scope: "world",
 		config: false,
@@ -85,50 +86,15 @@ export function registerSettings() {
 		config: false,
 		type: percent(0)
 	});
-	game.settings.register("fog-brush", "fadeDuration", {
-		name: "FOGBRUSH.SETTINGS.fadeDuration.name",
-		hint: "FOGBRUSH.SETTINGS.fadeDuration.hint",
-		scope: "world",
-		config: true,
+	worldSetting("fadeDuration", {
 		type: new NumberField({
-			required: true,
-			nullable: false,
-			initial: 0,
-			min: 0,
-			max: 3000,
-			step: 100,
-			integer: true
+			required: true, nullable: false, initial: 0, min: 0, max: 3000, step: 100, integer: true
 		})
 	});
-	game.settings.register("fog-brush", "revealOnDoorOpen", {
-		name: "FOGBRUSH.SETTINGS.revealOnDoorOpen.name",
-		hint: "FOGBRUSH.SETTINGS.revealOnDoorOpen.hint",
-		scope: "world",
-		config: true,
-		default: false,
-		type: Boolean,
-	});
-	game.settings.register("fog-brush", "confirmFogDisable", {
-		name: "FOGBRUSH.SETTINGS.confirmFogDisable.name",
-		hint: "FOGBRUSH.SETTINGS.confirmFogDisable.hint",
-		scope: "world",
-		config: true,
-		default: true,
-		type: Boolean,
-	});
-	game.settings.register("fog-brush", "autoEnableSceneFog", {
-		name: "FOGBRUSH.SETTINGS.autoEnableSceneFog.name",
-		hint: "FOGBRUSH.SETTINGS.autoEnableSceneFog.hint",
-		scope: "world",
-		config: true,
-		default: true,
-		type: Boolean,
-	});
-	game.settings.register("fog-brush", "zIndex", {
-		name: "FOGBRUSH.SETTINGS.zIndex.name",
-		hint: "FOGBRUSH.SETTINGS.zIndex.hint",
-		scope: "world",
-		config: true,
+	worldSetting("revealOnDoorOpen", { default: false, type: Boolean });
+	worldSetting("confirmFogDisable", { default: true, type: Boolean });
+	worldSetting("autoEnableSceneFog", { default: true, type: Boolean });
+	worldSetting("zIndex", {
 		type: new NumberField({
 			required: true,
 			nullable: false,
