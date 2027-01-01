@@ -220,7 +220,8 @@ try {
 		&& Boolean(canvas.primary.background?.texture?.baseTexture?.resource?.src?.includes("setup.webp")), null,
 	{ timeout: 30000 });
 	await setFlags(gm, { blurredMap: true, blurredMapDim: 33 });
-	await until(pl, () => canvas.ready && canvas.fogBrush?.blurredMap && canvas.fogBrush.clouds, null, { timeout: 30000 });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.blurredMap && canvas.fogBrush.clouds, null,
+		{ timeout: 30000 });
 	const overMap = { look: await look(pl), colour: await pl.evaluate(() => canvas.fogBrush.fogColorLayer.alpha) };
 	p.check(near(overMap.colour, 0.33) && near(overMap.look.clouds?.alpha, 1) && near(overMap.look.padding?.alpha, 1),
 		"over a Blurred Map at Darken 33, the colour is laid at a third, the clouds at full strength, map and padding",

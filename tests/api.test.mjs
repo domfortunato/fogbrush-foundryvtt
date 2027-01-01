@@ -1022,11 +1022,10 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	layer.setPlayerView(true);
 	assert.deepEqual(clouds().alpha, [0.5, 0.5]);
 	layer.setPlayerView(false);
-	// With the Blurred Map the map's clouds are darkened as the colour is; the padding's are not
+	// With the Blurred Map, Darken lays less of the colour over the map but leaves the clouds at their strength
 	layer.blurredMap = {};
 	layer.showFogAs();
-	assert.ok(Math.abs(clouds().alpha[0] - 0.12) < 1e-9, `map clouds ${clouds().alpha[0]}`);
-	assert.equal(clouds().alpha[1], 0.3);
+	assert.deepEqual(clouds().alpha, [0.3, 0.3]);
 	assert.equal(look().alpha, 0.24);
 	// Drift 100: half a grid space a second, mostly east; both move together, once on the ticker
 	flags.set("cloudsDrift", 100);

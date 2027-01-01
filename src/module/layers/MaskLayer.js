@@ -257,7 +257,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * map's opacity, the overlay image's, the padding's and the clouds'. A GM previewing a player's view (Preview Player
 	 * Vision, or the toolbar's Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity
 	 * and the colour over it at that opacity times the Darken setting; the padding, with no map under it, at the fog's
-	 * opacity. The clouds go over the colour at its opacity times their strength.
+	 * opacity. The clouds go over the colour at the fog's opacity times their strength, map and padding alike: Darken
+	 * says how much of the colour covers the blurred map, not how strongly the clouds show.
 	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does (seesAsPlayer)
 	 */
 	showFogAs(asPlayer = this.seesAsPlayer()) {
@@ -272,7 +273,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			this.paddingFog.alpha = alpha;
 			this.paddingFog.tint = tint;
 		}
-		this.#showClouds(alpha, dim);
+		this.#showClouds(alpha);
 	}
 
 	/* -------------------------------------------- */
@@ -314,12 +315,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-	 * The clouds' look: the cloud colour, at the fog's opacity times Cloud Strength (over the map, times Darken as the
-	 * colour is); billows Cloud Size wide; drifting on the canvas's ticker at the Drift speed, or still.
+	 * The clouds' look: the cloud colour, at the fog's opacity times Cloud Strength, over the map and the padding alike
+	 * (the Blurred Map's Darken is for the colour only); billows Cloud Size wide; drifting on the canvas's ticker at the
+	 * Drift speed, or still.
 	 * @param {number} alpha   The fog's opacity for whoever is looking
-	 * @param {number} dim     The Blurred Map's Darken, 1 without it
 	 */
-	#showClouds(alpha, dim) {
+	#showClouds(alpha) {
 		const ticker = canvas.app?.ticker;
 		ticker?.remove(this.#onCloudTick);
 		const sprites = this.#cloudSprites();
@@ -332,7 +333,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			sprite.tint = tint;
 			sprite.tileScale.set(scale);
 		}
-		if (this.clouds) this.clouds.alpha = alpha * dim * strength;
+		if (this.clouds) this.clouds.alpha = alpha * strength;
 		if (this.paddingClouds) this.paddingClouds.alpha = alpha * strength;
 		this.#driftSpeed = (this.getSetting("cloudsDrift") / 100) * CLOUD_DRIFT * grid;
 		this.#placeClouds();
