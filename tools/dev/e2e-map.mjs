@@ -11,13 +11,17 @@
 // - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
 //   their own again on releasing it;
 // - with no Fog Picture its sprite is not drawn at all; with one (core's parchment) it is drawn over the fog colour
-//   and the blurred map, cut by the same mask,
+//   and the blurred map, cut by the fog's mask,
 //   sharp (Soft Fog Edges' filter is not on it), also on a Scene saved with the retired Mask Sorting Order set to
 //   the colour over it;
 //   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each;
-// - a Level with no background image falls back to the flat colour.
+// - a Level with no background image falls back to the flat colour;
+// - Soft Fog Edges on the picture: with it on, the picture is cut by a soft mask the size of the screen and is never
+//   filtered itself; on the player's screen its edge at a reveal fades, at scale 1 and 0.5 (no step between
+//   neighbouring pixels more than half the hard edge's), and away from the edge it is exactly as without.
 import {
-	CLEAR, FOG, PROBE_TAG, at, maskAt, near, pixels, probe, probeScene, revealFrac, shownAndBare, until, viewScene
+	CLEAR, FOG, PROBE_TAG, at, maskAt, near, pixels, probe, probeScene, revealFrac, scaled, screenPixel, shownAndBare,
+	until, viewScene
 } from "./lib.mjs";
 
 const IMAGE = "ui/backgrounds/setup.webp";
@@ -217,12 +221,14 @@ try {
 		const s = L.fogImageOverlayLayer;
 		return {
 			over: (s.zIndex > L.fogColorLayer.zIndex) && (s.zIndex > (L.blurredMap?.zIndex ?? -Infinity)),
-			masked: s.mask === L.maskSprite, blurred: Boolean(s.filters?.includes(L.blur)), blurEnable: L.getSetting("blurEnable")
+			// The fog's mask, or with Soft Fog Edges on, the soft one drawn from it
+			masked: (s.mask === L.maskSprite) || (s.mask?.texture instanceof PIXI.RenderTexture),
+			blurred: Boolean(s.filters?.includes(L.blur)), blurEnable: L.getSetting("blurEnable")
 		};
 	});
 	const pic = { gm: await picture(gm), player: await picture(pl) };
 	p.check(pic.gm.over && pic.player.over && pic.gm.masked && pic.player.masked,
-		"it sits over the fog colour and the blurred map, cut by the same mask, whatever the retired order says", pic);
+		"it sits over the fog colour and the blurred map, cut by the fog's mask, whatever the retired order says", pic);
 	p.check(pic.player.blurEnable && !pic.player.blurred && !pic.gm.blurred,
 		"it is drawn sharp: Soft Fog Edges (on) softens the colour, not the picture", pic);
 	const full = await pixels(pl, C, strip, { hidePause: true });
@@ -241,6 +247,55 @@ try {
 	// No background image: the flat colour
 	await gm.evaluate(() => canvas.level.update({ "background.src": null }));
 	p.check(Boolean(await untilLook(pl, false, 1)), "a Level with no background image falls back to the flat colour", await look(pl));
+
+	// Soft Fog Edges on the Fog Picture, over the flat colour: the picture at 100% for players, read on the player's
+	// screen along a line across the revealed box's right edge (x 50%), and along the strip in fog, with Soft Fog
+	// Edges on (the default) and then off.
+	await setFlags(gm, { fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100 });
+	await pictured(pl, 1);
+	const E = await at(gm, 0.5, 0.5);
+	/** Colours every 2 screen pixels across the edge, the view centred on it at `scale`. */
+	const across = async (scale) => {
+		await pl.evaluate(({ x, y, scale }) => canvas.pan({ x, y, scale }), { ...E, scale });
+		await pl.waitForTimeout(scaled(400));
+		const out = [];
+		for (let i = -15; i <= 15; i++) out.push(await screenPixel(pl, { x: E.x + ((i * 2) / scale), y: E.y }));
+		return out;
+	};
+	/** The largest change in brightness between neighbouring samples. */
+	const step = (line) => Math.max(...line.slice(1).map((px, i) => Math.abs(
+		(px[0] + px[1] + px[2]) - (line[i][0] + line[i][1] + line[i][2])) / 3));
+	const softMask = await pl.evaluate(() => {
+		const L = canvas.fogBrush;
+		const s = L.fogImageOverlayLayer;
+		const m = s.mask;
+		return {
+			soft: Boolean(m) && (m !== L.maskSprite) && (m.texture instanceof PIXI.RenderTexture)
+				&& (m.texture.width === canvas.app.screen.width) && (m.texture.height === canvas.app.screen.height),
+			filtered: Boolean(s.filters?.length), blurEnable: L.getSetting("blurEnable")
+		};
+	});
+	const soft = { one: await across(1), half: await across(0.5) };
+	const fogSoft = await pixels(pl, C, strip, { hidePause: true });
+	await setFlags(gm, { blurEnable: false });
+	await until(pl, () => canvas.ready && (canvas.fogBrush?.getSetting("blurEnable") === false)
+		&& Boolean(canvas.fogBrush.fogImageOverlayLayer?.visible), null, { timeout: 30000 });
+	await pictured(pl, 1);
+	const hard = { one: await across(1), half: await across(0.5) };
+	const fogHard = await pixels(pl, C, strip, { hidePause: true });
+	const steps = {
+		soft: { one: step(soft.one), half: step(soft.half) }, hard: { one: step(hard.one), half: step(hard.half) }
+	};
+	console.log(`  note  player, the picture's edge: largest step soft ${steps.soft.one.toFixed(1)}/${steps.soft.half.toFixed(1)}, hard ${steps.hard.one.toFixed(1)}/${steps.hard.half.toFixed(1)} (scale 1/0.5)`);
+	p.check(softMask.blurEnable && softMask.soft && !softMask.filtered,
+		"with Soft Fog Edges on, the picture is cut by a soft mask the size of the screen and is never filtered itself", softMask);
+	p.check((steps.hard.one >= 40) && (steps.hard.half >= 40)
+		&& (steps.soft.one <= steps.hard.one / 2) && (steps.soft.half <= steps.hard.half / 2),
+	"its edge at a reveal fades on the player's screen, at scale 1 and 0.5 (no step more than half the hard edge's)",
+	{ steps, soft: soft.one, hard: hard.one });
+	p.check(near(fogSoft.flat(), fogHard.flat(), 3), "away from the edge, the picture is exactly as without Soft Fog Edges",
+		{ soft: fogSoft.slice(0, 3), hard: fogHard.slice(0, 3) });
+	await setFlags(gm, { blurEnable: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null });
 } catch(err) {
 	await p.threw(err);
 }
