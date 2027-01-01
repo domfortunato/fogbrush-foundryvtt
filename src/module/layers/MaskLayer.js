@@ -40,6 +40,8 @@ const LOOK_KEYS = new Set([
 /** Fades in progress at once: each holds a mask-sized texture, so a quicker change finishes the oldest. */
 const MAX_FADES = 2;
 
+const ORIGIN = Object.freeze({ x: 0, y: 0 });
+
 /**
  * PIXI's blur, reaching past the edge of what it blurs only as far as the pixels just inside it, so what is solid up
  * to an edge stays solid there. PIXI's own repeatEdgePixels only drops the blur's padding: its shader goes on sampling
@@ -443,6 +445,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	#renderInto(texture, displayObject, clear = false) {
 		const opt = { renderTexture: texture, clear, transform: null, skipUpdateTransform: false };
 		canvas.app.renderer.render(displayObject, opt);
+		// Every change to the mask comes through here: the Fog Picture's soft mask is drawn again before the next frame
+		if (texture === this.maskTexture) this.#softDirty = true;
 	}
 
 	#drawTexture(target, texture, { alpha = 1, clear = false } = {}) {
@@ -581,6 +585,91 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		return this.#fogSprite(texture, r, BLURRED_MAP_Z, { soft: true });
 	}
 
+	/* -------------------------------------------- */
+	/*  The Fog Picture's soft edge                 */
+	/* -------------------------------------------- */
+
+	/**
+	 * Soft Fog Edges for the Fog Picture. The colour's soft edge comes from blurring the colour's sprite, mask and all,
+	 * which on a picture would blur the picture too. So the picture keeps its own pixels and takes its edge from a mask
+	 * of its own: the fog's shape in white, softened by the colour's own filter, drawn into a texture the size of the
+	 * screen. Drawn in screen space as the colour's blur is, the edge is as soft as the colour's at any zoom.
+	 *
+	 * It is drawn on the canvas's ticker just before each frame renders (after core's pans, which run at LOW + 1, and
+	 * before the render at LOW): a texture cannot be drawn into from inside a frame's render. Only when the mask or
+	 * the view changed since it was last drawn.
+	 */
+	#softMask = null;
+
+	/** The soft mask's sprite: the picture's mask, at the screen's origin (it is in no container). */
+	#softMaskSprite = null;
+
+	/** What the soft mask is drawn from: the fog's shape in white, cut and softened as the colour is. */
+	#softShape = null;
+
+	/** The layer's transform and the screen's size when the soft mask was last drawn. */
+	#softView = null;
+
+	#softDirty = true;
+
+	/** Where the layer's origin is on the screen (the point toGlobal writes into, kept to save making one a frame). */
+	#origin = null;
+
+	#onSoftTick = () => this._updateSoftMask();
+
+	/** Give the Fog Picture a soft edge (see #softMask), from the next frame. */
+	_softenPicture() {
+		this.#softShape = new PIXI.Container();
+		this.#softShape.addChild(this.#fogSprite(PIXI.Texture.WHITE, canvas.dimensions.sceneRect, 0, { soft: true }));
+		this.#softView = null;
+		this.#softDirty = true;
+		canvas.app.ticker.add(this.#onSoftTick, undefined, PIXI.UPDATE_PRIORITY.LOW + 0.5);
+	}
+
+	/**
+	 * Draw the Fog Picture's soft mask again if the mask or the view changed since it was last drawn. Until it is
+	 * first drawn the picture keeps the fog's own mask.
+	 */
+	_updateSoftMask() {
+		if (!this.#softShape || !this.visible || !this.fogImageOverlayLayer?.visible) return;
+		const { renderer, screen } = canvas.app;
+		// The layer's place on the screen this frame: the canvas may have moved since it last rendered
+		this.#origin ??= new PIXI.Point();
+		this.toGlobal(ORIGIN, this.#origin);
+		this.maskSprite.updateTransform();
+		const m = this.worldTransform;
+		const view = [m.a, m.b, m.c, m.d, m.tx, m.ty, screen.width, screen.height, renderer.resolution];
+		if (!this.#softDirty && this.#softView?.every((v, i) => v === view[i])) return;
+		const [width, height, resolution] = view.slice(6);
+		const old = this.#softMask;
+		if (!old || (old.width !== width) || (old.height !== height) || (old.resolution !== resolution)) {
+			// A new sprite for a new texture: a sprite in no container never works out its bounds again
+			this.#softMask = PIXI.RenderTexture.create({ width, height, resolution });
+			const sprite = new PIXI.Sprite(this.#softMask);
+			this.fogImageOverlayLayer.mask = sprite;
+			this.#softMaskSprite?.destroy();
+			this.#softMaskSprite = sprite;
+			old?.destroy(true);
+		}
+		this.#softShape.transform.setFromMatrix(m);
+		renderer.render(this.#softShape, { renderTexture: this.#softMask, clear: true });
+		this.#softView = view;
+		this.#softDirty = false;
+	}
+
+	/** Stop drawing the soft mask and free it. */
+	#dropSoftMask() {
+		canvas.app.ticker.remove(this.#onSoftTick);
+		this.#softShape?.destroy({ children: true });
+		this.#softShape = null;
+		if (this.fogImageOverlayLayer && !this.fogImageOverlayLayer.destroyed) this.fogImageOverlayLayer.mask = null;
+		this.#softMaskSprite?.destroy();
+		this.#softMaskSprite = null;
+		this.#softMask?.destroy(true);
+		this.#softMask = null;
+		this.#softView = null;
+	}
+
 	/**
 	 * A sprite stretched over `rect` at `z` in the layer, shown only where the mask holds fog.
 	 * @param {PIXI.Texture|null} texture
@@ -603,6 +692,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	async _tearDown(options) {
 		this.#dropFades();
+		this.#dropSoftMask();
 		const mapTexture = this.blurredMap?.texture;
 		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
 		if (video) game.video.stop(video);
@@ -667,12 +757,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The Fog Picture, stretched over the map: on top of the colour and the blurred map, so a see-through picture
 		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
-		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, not only its edges at a reveal.
+		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, so with it on the picture's edge is
+		// softened by a mask of its own instead (_softenPicture).
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
 		// No picture, nothing drawn: a masked sprite costs a pass over its area every frame, empty or not
 		this.fogImageOverlayLayer.visible = Boolean(texture);
+		if (texture && this.getSetting("blurEnable")) this._softenPicture();
 		// A video: core loads media paused and starts its own (a Level's background, a Tile) by hand; muted, looped
 		const video = game.video.getVideoSource(texture);
 		if (video) {

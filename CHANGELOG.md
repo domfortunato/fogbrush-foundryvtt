@@ -3,6 +3,12 @@
 Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becomes `## X.Y.Z`:
 `npm run release X.Y.Z` takes that section as the release notes.
 
+## Unreleased
+
+### Changed
+- Soft Fog Edges soften the Fog Picture's edges too, where fog has been removed, as softly as the fog
+  colour's. The picture itself stays sharp.
+
 ## 2.1.0
 
 ### Added

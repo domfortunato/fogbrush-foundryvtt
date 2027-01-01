@@ -847,6 +847,102 @@ test("an operation is saved to the Scene it began on, whatever the canvas shows 
 	assert.equal(active(), 1);
 });
 
+test("the Fog Picture's soft mask is drawn before a frame only when the mask or the view changed, and follows a resize", () => {
+	const saved = globalThis.PIXI;
+	const renders = [];
+	let tick;
+	class Sprite {
+		constructor(texture) {
+			this.texture = texture;
+			this.position = { set: (x, y) => Object.assign(this, { x, y }) };
+		}
+
+		destroy() {
+			this.destroyed = true;
+		}
+	}
+	class Container {
+		children = [];
+
+		transform = { setFromMatrix: (m) => (this.matrix = { ...m }) };
+
+		addChild(child) {
+			this.children.push(child);
+			return child;
+		}
+
+		destroy() {
+			this.destroyed = true;
+		}
+	}
+	const Point = function () {
+		this.x = 0;
+		this.y = 0;
+	};
+	globalThis.PIXI = {
+		...saved, Sprite, Container, Point, Texture: { WHITE: "white" },
+		UPDATE_PRIORITY: { LOW: -25 },
+		RenderTexture: { create: (o) => ({ ...o, destroy() {
+			this.destroyed = true;
+		} }) }
+	};
+	try {
+		flags.set("blurEnable", true);
+		const screen = { width: 800, height: 600 };
+		canvas.app = {
+			screen,
+			ticker: { add: (fn, _context, priority) => (tick = { fn, priority }), remove() {} },
+			renderer: { resolution: 1, render: (shape, options) => renders.push({ shape, options }) }
+		};
+		layer.worldTransform = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+		layer.toGlobal = () => {};
+		layer.maskSprite = { updateTransform() {} };
+		layer.blur = "blur";
+		const picture = { visible: true, mask: layer.maskSprite };
+		layer.fogImageOverlayLayer = picture;
+		layer._softenPicture();
+		assert.ok((tick.priority > -25) && (tick.priority < -24), "drawn after core's pans (LOW + 1), before the frame (LOW)");
+		assert.equal(picture.mask, layer.maskSprite, "until it is first drawn the picture keeps the fog's mask");
+
+		tick.fn();
+		const shape = renders[0]?.shape;
+		const draws = () => renders.filter((r) => r.shape === shape).length;
+		assert.equal(draws(), 1, "the first frame draws it");
+		const first = picture.mask;
+		assert.equal(first.texture, renders[0].options.renderTexture, "the picture is cut by the texture drawn");
+		assert.deepEqual([first.texture.width, first.texture.height], [800, 600], "the size of the screen");
+		assert.equal(shape.children[0].mask, layer.maskSprite, "drawn from the fog's shape, cut by its mask");
+		assert.deepEqual(shape.children[0].filters, ["blur"], "and softened by the colour's own filter");
+		assert.equal(picture.filters, undefined, "the picture itself is never filtered");
+
+		tick.fn();
+		assert.equal(draws(), 1, "nothing changed: not drawn again");
+		layer.composite({});
+		tick.fn();
+		assert.equal(draws(), 2, "the mask changed: drawn again");
+		layer.worldTransform = { ...layer.worldTransform, tx: 50 };
+		tick.fn();
+		assert.equal(draws(), 3, "the view moved: drawn again");
+		assert.equal(shape.matrix.tx, 50, "at the layer's place on the screen");
+
+		screen.width = 1000;
+		tick.fn();
+		assert.equal(draws(), 4, "the window resized: drawn again");
+		assert.equal(picture.mask.texture.width, 1000, "into a texture of the new size");
+		assert.ok(first.destroyed && first.texture.destroyed, "the old sprite and texture are freed");
+
+		layer.visible = false;
+		layer.composite({});
+		tick.fn();
+		assert.equal(draws(), 4, "fog switched off: not drawn");
+		layer.visible = true;
+		tick.fn();
+		assert.equal(draws(), 5, "on again: drawn with the change made meanwhile");
+	} finally {
+		globalThis.PIXI = saved;
+	}
+});
+
 /** The fog's look on this screen, after Player View or a token's control: opacity, tint and overlay opacity. */
 function fogLook() {
 	layer.settings = {
