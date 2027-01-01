@@ -34,8 +34,8 @@
 	"esmodules": ["module/fog-brush.js"],
 	"styles": ["styles/fog-brush.css"],
 	"compatibility": {
-		"minimum": "14",
-		"verified": "14",
+		"minimum": "14.368",
+		"verified": "14.371",
 		"maximum": "14"
 	},
 	"url": "https://github.com/domfortunato/fogbrush-foundryvtt",

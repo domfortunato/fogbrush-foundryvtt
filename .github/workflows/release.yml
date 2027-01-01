@@ -2,7 +2,7 @@ name: Release
 
 on:
   # A version tag (vX.Y.Z) builds and publishes the release with module.json + module.zip.
-  # The tag is made on the Gitea side by `npm run release X.Y.Z` and reaches GitHub through the
+  # The tag is made on origin by `npm run release X.Y.Z` and reaches GitHub through the
   # push mirror, which would delete a tag made on GitHub itself. So there is deliberately no
   # `release: [published]` trigger: a release made in GitHub's UI makes a GitHub-only tag, and
   # building it would only hide that the next mirror sync is about to prune it.
@@ -19,6 +19,12 @@ on:
 
 permissions:
   contents: write
+
+# One run per tag at a time: `npm run release` dispatches a run when GitHub starts none for the
+# mirrored tag, and a push run starting late must not publish the same tag alongside it.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -128,13 +134,14 @@ jobs:
           fi
 
       - name: Publish the release with its files
-        uses: ncipollo/release-action@v1
+        # Pinned to a commit (v1.21.0): this step holds a token that can write releases.
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd
         with:
           allowUpdates: true
           omitNameDuringUpdate: true
           bodyFile: release-notes.md
-          # A rebuild keeps the release's notes; a re-pushed tag (a redo) brings corrected ones.
-          omitBodyDuringUpdate: ${{ github.event_name == 'workflow_dispatch' }}
+          # Always the tag's notes: a redo (the tag made again with corrected notes) arrives as a
+          # manual run too, since GitHub starts no run for a tag the mirror carries over.
           makeLatest: ${{ env.MAKE_LATEST }}
           draft: false
           prerelease: false

@@ -12,7 +12,7 @@ In Foundry's Add-on Modules, choose Install Module and paste this manifest URL:
 https://github.com/domfortunato/fogbrush-foundryvtt/releases/latest/download/module.json
 ```
 
-Fog Brush runs on Foundry 14.
+Fog Brush runs on Foundry 14, build 14.368 or later.
 
 ## Features
 

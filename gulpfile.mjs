@@ -1,7 +1,9 @@
 import fs from "fs-extra";
 import gulp from "gulp";
 import sourcemaps from "gulp-sourcemaps";
+import os from "node:os";
 import path from "node:path";
+import { Transform } from "node:stream";
 import buffer from "vinyl-buffer";
 import source from "vinyl-source-stream";
 import yargs from "yargs";
@@ -32,6 +34,20 @@ const rootFiles = ["LICENSE"];
 let cache;
 
 /**
+ * gulp-sourcemaps keeps the inline map it loaded from rollup's output as `preExistingComment`, and would write
+ * that copy into the .map file beside the map itself.
+ */
+function dropInlineMapCopy() {
+	return new Transform({
+		objectMode: true,
+		transform(file, _encoding, done) {
+			if (file.sourceMap) delete file.sourceMap.preExistingComment;
+			done(null, file);
+		}
+	});
+}
+
+/**
  * Build the distributable JavaScript code
  */
 function buildCode() {
@@ -42,6 +58,7 @@ function buildCode() {
 		.pipe(source(`${packageId}.js`))
 		.pipe(buffer())
 		.pipe(sourcemaps.init({ loadMaps: true }))
+		.pipe(dropInlineMapCopy())
 		.pipe(sourcemaps.write("."))
 		.pipe(gulp.dest(`${distDirectory}/module`));
 }
@@ -122,10 +139,12 @@ function getDataPaths() {
 					`Property dataPath in foundryconfig.json is expected to be a string or an array of strings, but found ${dataPath}`
 				);
 			}
-			if (!fs.existsSync(path.resolve(dataPath))) {
+			// Node does not expand a leading ~ as a shell does
+			const resolved = path.resolve(dataPath.replace(/^~(?=$|[\\/])/, os.homedir()));
+			if (!fs.existsSync(resolved)) {
 				throw new Error(`The dataPath ${dataPath} does not exist on the file system`);
 			}
-			return path.resolve(dataPath);
+			return resolved;
 		});
 	}
 	throw new Error("No dataPath defined in foundryconfig.json");

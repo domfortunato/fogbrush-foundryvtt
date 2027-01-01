@@ -8,6 +8,9 @@ on:
   - push
   - pull_request
 
+permissions:
+  contents: read
+
 env:
   node_version: 24
 
