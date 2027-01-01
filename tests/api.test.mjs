@@ -983,6 +983,67 @@ test("a GM's padding is fogged in the GM's look, a player's in theirs, and the B
 	assert.doesNotThrow(() => layer.showFogAs());
 });
 
+test("clouds take the fog's look for who is looking, a size from the grid, the canvas's origin, and drift if asked", () => {
+	const look = fogLook();
+	Object.assign(layer.settings, { cloudsColor: 0x343a4a, cloudsStrength: 50, cloudsSize: 50, cloudsDrift: 0 });
+	// A TilingSprite as far as the layer uses it: its tile scale and position are PIXI points
+	const sprite = (x) => ({
+		x,
+		y: x,
+		tileScale: {
+			set(v) {
+				this.x = this.y = v;
+			}
+		},
+		tilePosition: {
+			set(a, b) {
+				this.at = [a, b];
+			}
+		}
+	});
+	// The map's clouds from the map's corner (0, 0 here), the padding's from the padded canvas's (-25, -25)
+	layer.clouds = sprite(0);
+	layer.paddingClouds = sprite(-25);
+	const added = [];
+	canvas.dimensions.size = 100;
+	const remove = (fn) => added.includes(fn) && added.splice(added.indexOf(fn), 1);
+	canvas.app = { ticker: { deltaMS: 1000, add: (fn) => added.push(fn), remove } };
+	const clouds = () => ({
+		alpha: [layer.clouds.alpha, layer.paddingClouds.alpha], tint: [layer.clouds.tint, layer.paddingClouds.tint],
+		scale: layer.clouds.tileScale.x, at: [layer.clouds.tilePosition.at, layer.paddingClouds.tilePosition.at]
+	});
+	layer.showFogAs();
+	// Half strength at the GM's 60%; the largest billows three grid spaces (300 px) wide, eight to the 512 px texture
+	assert.deepEqual(clouds(), {
+		alpha: [0.3, 0.3], tint: [0x343a4a, 0x343a4a], scale: 4.6875, at: [[0, 0], [25, 25]]
+	});
+	assert.equal(added.length, 0, "still: nothing on the ticker");
+	layer.setPlayerView(true);
+	assert.deepEqual(clouds().alpha, [0.5, 0.5]);
+	layer.setPlayerView(false);
+	// With the Blurred Map the map's clouds are darkened as the colour is; the padding's are not
+	layer.blurredMap = {};
+	layer.showFogAs();
+	assert.ok(Math.abs(clouds().alpha[0] - 0.12) < 1e-9, `map clouds ${clouds().alpha[0]}`);
+	assert.equal(clouds().alpha[1], 0.3);
+	assert.equal(look().alpha, 0.24);
+	// Drift 100: half a grid space a second, mostly east; both move together, once on the ticker
+	flags.set("cloudsDrift", 100);
+	layer.showFogAs();
+	layer.showFogAs();
+	assert.equal(added.length, 1);
+	added[0]();
+	const [[mx, my], [px, py]] = clouds().at;
+	assert.ok(Math.abs(mx - 47) < 1e-9 && Math.abs(my - 17) < 1e-9, `drifted to ${mx}, ${my}`);
+	assert.ok(Math.abs(px - mx - 25) < 1e-9 && Math.abs(py - my - 25) < 1e-9, "the padding's clouds move with the map's");
+	flags.set("cloudsDrift", 0);
+	layer.showFogAs();
+	assert.equal(added.length, 0, "still again: off the ticker");
+	// Their colour, strength, size and drift are shown without a canvas draw; switching them on or off is not
+	assert.equal(layer.showSettingsChange(["cloudsColor", "cloudsStrength", "cloudsSize", "cloudsDrift"]), true);
+	assert.equal(layer.showSettingsChange(["clouds"]), false);
+});
+
 test("Player View shows a GM the fog as players see it, and switching it off brings the GM's look back", () => {
 	const look = fogLook();
 	layer.showFogAs();

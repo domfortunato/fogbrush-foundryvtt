@@ -67,6 +67,17 @@
 		"blurredMapDim": "Darken",
 		"blurredMapDimHint": "How much of the fog color is laid over the blurred map, 0 to 100, so fog stands apart from what is revealed. At 0 the blurred map shows as it is; at 100 the color hides it. The blurred map itself is drawn at the GM's or the player's fog opacity.",
 
+		"cloudsSettings": "Clouds",
+		"clouds": "Cloud Fog",
+		"cloudsHint": "Draws soft clouds in the cloud color over the fog color, the same on every screen. They lie under the Fog Picture, so a see-through picture lets them show. A dark fog color such as #0c0e16 with the default cloud color gives a dark, smoky fog.",
+		"cloudsColor": "Cloud Color",
+		"cloudsStrength": "Cloud Strength",
+		"cloudsStrengthHint": "How strongly the clouds show over the fog color, 0 to 100. They are drawn at the GM's or the player's fog opacity times this.",
+		"cloudsSize": "Cloud Size",
+		"cloudsSizeHint": "How large the clouds are, 1 to 100. At 50 the largest are about three grid spaces across; at 100, about six.",
+		"cloudsDrift": "Drift",
+		"cloudsDriftHint": "How fast the clouds drift, 0 to 100. At 0 they stay still; at 100 they move half a grid space a second. Each screen drifts them on its own.",
+
 		"overFogSettings": "Over the Fog",
 		"playerTokensOverFog": "Player Tokens Over the Fog",
 		"playerTokensOverFogHint": "Tokens a player owns show over the fog, as the Scene lights them, with their names and their border when selected, and so do the ruler and the ghost Foundry draws while they are moved, so the party stays in sight before the fog around it is revealed. Every other token stays under the fog. A token's bars and effects stay under it too.",

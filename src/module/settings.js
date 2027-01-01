@@ -54,6 +54,13 @@ export function registerSettings() {
 				min: 1, label: "FOGBRUSH.blurredMapStrength", hint: "FOGBRUSH.blurredMapStrengthHint"
 			}),
 			blurredMapDim: percent(40, { label: "FOGBRUSH.blurredMapDim", hint: "FOGBRUSH.blurredMapDimHint" }),
+			// Soft clouds over the fog colour. Off: the fog is as before this setting existed. The cloud colour is a
+			// little lighter than a dark fog's (#0c0e16): the recipe of the module's banner.
+			clouds: new BooleanField({ initial: false, label: "FOGBRUSH.clouds", hint: "FOGBRUSH.cloudsHint" }),
+			cloudsColor: new ColorField({ required: true, nullable: false, initial: "#343a4a", label: "FOGBRUSH.cloudsColor" }),
+			cloudsStrength: percent(100, { label: "FOGBRUSH.cloudsStrength", hint: "FOGBRUSH.cloudsStrengthHint" }),
+			cloudsSize: percent(50, { min: 1, label: "FOGBRUSH.cloudsSize", hint: "FOGBRUSH.cloudsSizeHint" }),
+			cloudsDrift: percent(0, { label: "FOGBRUSH.cloudsDrift", hint: "FOGBRUSH.cloudsDriftHint" }),
 			// Off: every token stays under the fog, as before this setting existed.
 			playerTokensOverFog: new BooleanField({
 				initial: false, label: "FOGBRUSH.playerTokensOverFog", hint: "FOGBRUSH.playerTokensOverFogHint"

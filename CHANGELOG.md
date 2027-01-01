@@ -5,6 +5,12 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
 
 ## Unreleased
 
+### Added
+- **Cloud Fog** in Fog Configuration, off by default: soft clouds in a cloud colour over the fog
+  colour, the same on every screen, softened at a reveal's edge like the rest of the fog and over the
+  Scene's padding too. Cloud Strength, Cloud Size and Drift (still by default) change in place. The
+  clouds lie under the Fog Picture, so a see-through picture shows them.
+
 ### Changed
 - Soft Fog Edges soften the Fog Picture's edges too, where fog has been removed, as softly as the fog
   colour's. The picture itself stays sharp.

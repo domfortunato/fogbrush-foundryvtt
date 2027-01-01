@@ -7,6 +7,7 @@
 
 import BrushPreview from "./BrushPreview.js";
 import OverFog, { playerMovementShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
+import { BILLOWS, CLOUD_SIDE, cloudSeed, cloudTexture } from "../clouds.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -21,20 +22,30 @@ const BLURRED_MAP_BLUR = 16;
 const BLURRED_MAP_SIDE = 2048;
 
 /**
- * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the Fog Picture, so a see-through
- * picture lets the colour and the map show through; the fog over the Scene's padding; and the cut-outs of what
- * shows over the fog, over everything else.
+ * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the clouds; the Fog Picture, so a
+ * see-through picture lets the colour, the clouds and the map show through; the fog over the Scene's padding and its
+ * clouds; and the cut-outs of what shows over the fog, over everything else.
  */
 const BLURRED_MAP_Z = 4900;
 const FOG_COLOR_Z = 5000;
+const CLOUDS_Z = 5100;
 const FOG_PICTURE_Z = 6000;
 const PADDING_FOG_Z = 7000;
+const PADDING_CLOUDS_Z = 7100;
 const OVER_FOG_Z = 8000;
+
+/**
+ * The clouds: the largest billows' width in grid spaces at Cloud Size 100; how many grid spaces they drift in a second
+ * at Drift 100; and which way, mostly east and a little south.
+ */
+const CLOUD_BILLOW = 6;
+const CLOUD_DRIFT = 0.5;
+const DRIFT_WAY = Object.freeze({ x: 0.94, y: 0.34 });
 
 /** Scene settings that only change how the fog looks: showFogAs and the padding fog read them as they stand. */
 const LOOK_KEYS = new Set([
 	"gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha", "blurredMapDim",
-	"fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha"
+	"fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha", "cloudsColor", "cloudsStrength", "cloudsSize", "cloudsDrift"
 ]);
 
 /** Fades in progress at once: each holds a mask-sized texture, so a quicker change finishes the oldest. */
@@ -228,9 +239,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
 	 * Show the fog as a player sees it, or as this user sees it as a GM: the colour's tint and opacity, the blurred
-	 * map's opacity, the overlay image's and the padding's. A GM previewing a player's view (Preview Player Vision, or
-	 * the toolbar's Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity and the
-	 * colour over it at that opacity times the Darken setting; the padding, with no map under it, at the fog's opacity.
+	 * map's opacity, the overlay image's, the padding's and the clouds'. A GM previewing a player's view (Preview Player
+	 * Vision, or the toolbar's Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity
+	 * and the colour over it at that opacity times the Darken setting; the padding, with no map under it, at the fog's
+	 * opacity. The clouds go over the colour at its opacity times their strength.
 	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does (seesAsPlayer)
 	 */
 	showFogAs(asPlayer = this.seesAsPlayer()) {
@@ -245,6 +257,85 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			this.paddingFog.alpha = alpha;
 			this.paddingFog.tint = tint;
 		}
+		this.#showClouds(alpha, dim);
+	}
+
+	/* -------------------------------------------- */
+	/*  Clouds                                      */
+	/* -------------------------------------------- */
+
+	/** How far the clouds have drifted, in canvas pixels: kept through canvas draws, so they drift on. */
+	#cloudDrift = { x: 0, y: 0 };
+
+	/** How fast they drift, in canvas pixels a second; 0 for still. */
+	#driftSpeed = 0;
+
+	#onCloudTick = () => this.#driftClouds();
+
+	/**
+	 * Clouds over the fog colour (the Cloud Fog setting): a texture seeded from the Scene, so every client draws the
+	 * same clouds, laid over the map as the colour is, cut by the same mask and softened the same way; and a second
+	 * over the padding, cut to its shape, so the margin matches. Both are anchored to the canvas's origin, so they line
+	 * up with each other. showFogAs gives them their colour, strength, size and drift.
+	 */
+	#drawClouds() {
+		this.clouds = this.paddingClouds = this.paddingCloudsShape = null;
+		if (!this.getSetting("clouds")) return;
+		const texture = cloudTexture(cloudSeed(canvas.scene.id));
+		this.clouds = this.#fogSprite(texture, canvas.dimensions.sceneRect, CLOUDS_Z, { soft: true, tiling: true });
+		if (!this.paddingFog) return;
+		const { x, y, width, height } = canvas.dimensions.rect;
+		// The padding's own shape as the mask: a Graphics sharing the padding fog's geometry
+		this.paddingCloudsShape = new PIXI.Graphics(this.paddingFog.geometry);
+		this.paddingClouds = new PIXI.TilingSprite(texture, width, height);
+		this.paddingClouds.position.set(x, y);
+		this.paddingClouds.zIndex = PADDING_CLOUDS_Z;
+		this.paddingClouds.mask = this.paddingCloudsShape;
+	}
+
+	/**
+	 * The clouds' look: the cloud colour, at the fog's opacity times Cloud Strength (over the map, times Darken as the
+	 * colour is); billows Cloud Size wide; drifting on the canvas's ticker at the Drift speed, or still.
+	 * @param {number} alpha   The fog's opacity for whoever is looking
+	 * @param {number} dim     The Blurred Map's Darken, 1 without it
+	 */
+	#showClouds(alpha, dim) {
+		const ticker = canvas.app?.ticker;
+		ticker?.remove(this.#onCloudTick);
+		const sprites = [this.clouds, this.paddingClouds].filter(Boolean);
+		if (!sprites.length) return;
+		const strength = this.getSetting("cloudsStrength") / 100;
+		const tint = this.colorSetting("cloudsColor");
+		const grid = canvas.dimensions.size;
+		const scale = ((this.getSetting("cloudsSize") / 100) * CLOUD_BILLOW * BILLOWS * grid) / CLOUD_SIDE;
+		for (const sprite of sprites) {
+			sprite.tint = tint;
+			sprite.tileScale.set(scale);
+		}
+		if (this.clouds) this.clouds.alpha = alpha * dim * strength;
+		if (this.paddingClouds) this.paddingClouds.alpha = alpha * strength;
+		this.#driftSpeed = (this.getSetting("cloudsDrift") / 100) * CLOUD_DRIFT * grid;
+		this.#placeClouds();
+		if (this.#driftSpeed > 0) ticker?.add(this.#onCloudTick);
+	}
+
+	/** Lay the clouds' texture from the canvas's origin, moved by the drift so far. */
+	#placeClouds() {
+		for (const sprite of [this.clouds, this.paddingClouds]) {
+			if (!sprite || sprite.destroyed) continue;
+			sprite.tilePosition.set(this.#cloudDrift.x - sprite.x, this.#cloudDrift.y - sprite.y);
+		}
+	}
+
+	/** One frame's drift, kept within one repeat of the texture so the numbers stay small. */
+	#driftClouds() {
+		const clouds = this.clouds;
+		if (!clouds || clouds.destroyed) return;
+		const step = (this.#driftSpeed * canvas.app.ticker.deltaMS) / 1000;
+		const repeat = CLOUD_SIDE * clouds.tileScale.x;
+		this.#cloudDrift.x = (this.#cloudDrift.x + (DRIFT_WAY.x * step)) % repeat;
+		this.#cloudDrift.y = (this.#cloudDrift.y + (DRIFT_WAY.y * step)) % repeat;
+		this.#placeClouds();
 	}
 
 	/**
@@ -674,11 +765,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * @param {{x: number, y: number, width: number, height: number}} rect
 	 * @param {number} z
 	 * @param {object} [options]
-	 * @param {boolean} [options.soft]   Soft Fog Edges softens its edges at a reveal
+	 * @param {boolean} [options.soft]     Soft Fog Edges softens its edges at a reveal
+	 * @param {boolean} [options.tiling]   The texture repeats over `rect` at its own size (a TilingSprite)
 	 * @returns {PIXI.Sprite}
 	 */
-	#fogSprite(texture, { x, y, width, height }, z, { soft = false } = {}) {
-		const sprite = new PIXI.Sprite(texture);
+	#fogSprite(texture, { x, y, width, height }, z, { soft = false, tiling = false } = {}) {
+		const sprite = tiling ? new PIXI.TilingSprite(texture, width, height) : new PIXI.Sprite(texture);
 		sprite.position.set(x, y);
 		sprite.width = width;
 		sprite.height = height;
@@ -691,6 +783,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	async _tearDown(options) {
 		this.#dropFades();
 		this.#dropSoftMask();
+		// The clouds' texture is kept for the Scene's next draw (cloudTexture); core destroys their sprites
+		canvas.app.ticker.remove(this.#onCloudTick);
+		this.clouds = this.paddingClouds = this.paddingCloudsShape = null;
 		const mapTexture = this.blurredMap?.texture;
 		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
 		if (video) game.video.stop(video);
@@ -746,6 +841,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fogColorLayer = this.#fogSprite(PIXI.Texture.WHITE, this.dimensions, FOG_COLOR_Z, { soft: true });
 		this.blurredMap = this.#drawBlurredMap();
 		this.paddingFog = this.#drawPaddingFog();
+		this.#drawClouds();
 
 		// Allow zIndex prop to function for items on this layer
 		this.sortableChildren = true;
@@ -800,8 +896,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
+		if (this.clouds) this.addChild(this.clouds);
 		this.addChild(this.maskSprite);
 		if (this.paddingFog) this.addChild(this.paddingFog);
+		// The padding clouds' mask is in the layer too, so it moves with the canvas
+		if (this.paddingClouds) this.addChild(this.paddingCloudsShape, this.paddingClouds);
 		this.addChild(this.overFog);
 	}
 
