@@ -31,6 +31,32 @@ const FOG_PICTURE_Z = 6000;
 const PADDING_FOG_Z = 7000;
 const OVER_FOG_Z = 8000;
 
+/**
+ * PIXI's blur, reaching past the edge of what it blurs only as far as the pixels just inside it, so what is solid up
+ * to an edge stays solid there. PIXI's own repeatEdgePixels only drops the blur's padding: its shader goes on sampling
+ * past the edge into its work texture, which is larger than what it blurs on the right and at the bottom (a power of
+ * two) and empty there, so those edges faded: a pale rim at the map's edge and the window's, and a Blurred Map copy
+ * fading to nothing on two sides. Each sample is held one pixel in from the edge, the outermost pixel being only partly
+ * covered at a fractional scale. The blur is otherwise PIXI's own, its passes' shaders given the clamp: inputClamp
+ * and inputPixel are PIXI's own uniforms for every filter (FilterSystem).
+ * @param {number} [strength]  PIXI's default, 8, if not given
+ * @returns {PIXI.BlurFilter}
+ */
+function edgeBlur(strength) {
+	const blur = new PIXI.filters.BlurFilter(strength);
+	blur.repeatEdgePixels = true;
+	// PIXI adds these lines to a shader's source as it builds it; a source given to it again must not carry them
+	const unbuilt = (source) => source.replace(/^(precision \w+ float;|#define SHADER_NAME .*)\r?\n/gm, "");
+	for (const pass of [blur.blurXFilter, blur.blurYFilter]) {
+		const fragment = unbuilt(pass.program.fragmentSrc)
+			.replace("uniform sampler2D uSampler;", "uniform sampler2D uSampler;\nuniform vec4 inputClamp;\nuniform vec4 inputPixel;")
+			.replace(/texture2D\(uSampler, (vBlurTexCoords\[\d+\])\)/g,
+				"texture2D(uSampler, clamp($1, inputClamp.xy + inputPixel.zw, inputClamp.zw - inputPixel.zw))");
+		pass.program = PIXI.Program.from(unbuilt(pass.program.vertexSrc), fragment);
+	}
+	return blur;
+}
+
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
 		super();
@@ -481,9 +507,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		image.scale.copyFrom(background.scale);
 		image.rotation = background.rotation;
 		image.tint = background.tint;
-		const blur = new PIXI.filters.BlurFilter(Math.min(BLURRED_MAP_BLUR, reach * scale));
-		// The texture's edge repeats outwards, so the map does not fade to nothing at its borders
-		blur.repeatEdgePixels = true;
+		// The map's edge repeats outwards, so the copy does not fade to nothing at its borders
+		const blur = edgeBlur(Math.min(BLURRED_MAP_BLUR, reach * scale));
 		copy.filters = [blur];
 		canvas.app.renderer.render(copy, { renderTexture: texture, clear: true });
 		// The background's texture is core's: only the copy's own objects go
@@ -557,10 +582,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// Check if masklayer is flagged visible
 		this.visible = this.getSetting("visible") ?? false;
 
-		// Filters
-		this.blur = new PIXI.filters.BlurFilter();
-		this.blur.padding = 0;
-		this.blur.repeatEdgePixels = true;
+		// Enable Blur's filter: soft where fog meets a reveal, solid to the map's edge and the window's
+		this.blur = edgeBlur();
 
 		this.maskTexture = MaskLayer.getMaskTexture();
 		this.maskSprite = new PIXI.Sprite(this.maskTexture);

@@ -48,5 +48,8 @@ Fog Brush's first release.
   party in sight.
 
 ### Fixed
+- With Enable Blur on, the fog no longer thins to a pale rim along the right and bottom edges of
+  the map (as a Gamemaster) and of the window, and the Blurred Map no longer fades at its right
+  and bottom edges. The blur's soft edge stays where the fog meets a reveal.
 - The Room tool saves nothing when a drag from the map is released outside it. It used to save an
   empty step, so the next Undo seemed to do nothing.
