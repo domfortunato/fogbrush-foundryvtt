@@ -33,7 +33,7 @@ export function registerSettings() {
 		restricted: true,
 	});
 
-	worldSetting("previewPlayerVision", { default: true, type: Boolean });
+	worldSetting("previewPlayerVision", { default: true, type: Boolean, onChange: () => showFogAsViewed() });
 	game.settings.register("fog-brush", "config", {
 		scope: "world",
 		config: false,
@@ -123,20 +123,26 @@ export function registerSettings() {
 export async function migrateSettings() {
 	if (!game.users.activeGM?.isSelf) return;
 	if (game.settings.get("fog-brush", "zIndex") === 190) {
-		await game.settings.set("fog-brush", "zIndex", 220);
+		// Z-Index last: it is what marks the world as not yet moved, so a failed first write is tried again next time
 		const config = game.settings.get("fog-brush", "config");
 		await game.settings.set("fog-brush", "config", { ...config, playerTokensOverFog: true });
+		await game.settings.set("fog-brush", "zIndex", 220);
 		console.log("Fog Brush | Z-Index Under Tokens is gone: set to Above Tokens, with Player Tokens Over the Fog on");
 	}
 }
 
 /**
- * Preview Player Vision: a GM controlling a player's token sees the fog as players do, while the world setting is on.
- * Letting the token go keeps the player's look while the toolbar's Player View is on.
- * Hooked once at load; the setting is read each time, so switching it needs no hook added or removed.
+ * Preview Player Vision: a GM controlling a player's token sees the fog as players do, while the world setting is on
+ * (MaskLayer#seesAsPlayer). Hooked once at load, for each token controlled or let go: the look follows every token
+ * controlled, not the last one the hook was called for, and letting go keeps the player's look while the toolbar's
+ * Player View is on.
  */
-export function controlToken(token, active) {
-	if (!game.user.isGM || !game.settings.get("fog-brush", "previewPlayerVision")) return;
-	const layer = canvas.fogBrush;
-	if (layer?.visible) layer.showFogAs((active && !!token.actor?.hasPlayerOwner) || layer.playerView);
+export function controlToken() {
+	if (game.user.isGM) showFogAsViewed();
+}
+
+/** Show the fog as this user sees it now, on the viewed Scene, if its layer is drawn. */
+function showFogAsViewed() {
+	const layer = canvas?.fogBrush;
+	if (layer?.fogColorLayer && !layer.fogColorLayer.destroyed) layer.showFogAs();
 }

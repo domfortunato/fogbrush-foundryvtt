@@ -31,6 +31,15 @@ const FOG_PICTURE_Z = 6000;
 const PADDING_FOG_Z = 7000;
 const OVER_FOG_Z = 8000;
 
+/** Scene settings that only change how the fog looks: showFogAs and the padding fog read them as they stand. */
+const LOOK_KEYS = new Set([
+	"gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha", "blurredMapDim",
+	"fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha"
+]);
+
+/** Fades in progress at once: each holds a mask-sized texture, so a quicker change finishes the oldest. */
+const MAX_FADES = 2;
+
 /**
  * PIXI's blur, reaching past the edge of what it blurs only as far as the pixels just inside it, so what is solid up
  * to an edge stays solid there. PIXI's own repeatEdgePixels only drops the blur's padding: its shader goes on sampling
@@ -43,7 +52,7 @@ const OVER_FOG_Z = 8000;
  * @returns {PIXI.BlurFilter}
  */
 function edgeBlur(strength) {
-	const blur = new PIXI.filters.BlurFilter(strength);
+	const blur = new PIXI.BlurFilter(strength);
 	blur.repeatEdgePixels = true;
 	// PIXI adds these lines to a shader's source as it builds it; a source given to it again must not carry them
 	const unbuilt = (source) => source.replace(/^(precision \w+ float;|#define SHADER_NAME .*)\r?\n/gm, "");
@@ -169,6 +178,32 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
+	 * A colour setting as a number: the Scene's, or the world's when the Scene's is not a colour (a Scene's flags are
+	 * not checked when written, and PIXI throws on a tint it cannot read, which would stop the canvas drawing).
+	 * @param {string} name
+	 * @returns {number}
+	 */
+	colorSetting(name) {
+		const { Color } = foundry.utils;
+		for (const value of [this.getSetting(name), this.settings[name]]) {
+			const color = Color.from(value);
+			if (color.valid) return Number(color);
+		}
+		return 0x000000;
+	}
+
+	/**
+	 * Whether this user sees the fog as players do: a player; a GM in Player View; a GM previewing a player's token,
+	 * while Preview Player Vision is on and any token they control is a player's.
+	 * @returns {boolean}
+	 */
+	seesAsPlayer() {
+		if (!game.user.isGM || this.playerView) return true;
+		if (!game.settings.get("fog-brush", "previewPlayerVision")) return false;
+		return (canvas.tokens?.controlled ?? []).some((token) => token.actor?.hasPlayerOwner);
+	}
+
+	/**
 	 * How opaque the fog colour is drawn for a user: at the Player Fog Opacity for a player; at the GM opacity for
 	 * a Gamemaster; for an Assistant GM, at the Assistant GM opacity when one is set, else at the GM opacity.
 	 * (User#isGM is true for both: it is hasRole(ASSISTANT).)
@@ -194,15 +229,35 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * map's opacity and the overlay image's. A GM previewing a player's view (Preview Player Vision, or the toolbar's
 	 * Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity and the colour over it
 	 * at that opacity times the Darken setting.
-	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does, or as a player in Player View
+	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does (seesAsPlayer)
 	 */
-	showFogAs(asPlayer = !game.user.isGM || this.playerView) {
+	showFogAs(asPlayer = this.seesAsPlayer()) {
 		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
 		if (this.blurredMap) this.blurredMap.alpha = alpha;
 		const dim = this.blurredMap ? this.getSetting("blurredMapDim") / 100 : 1;
 		this.fogColorLayer.alpha = alpha * dim;
-		this.fogColorLayer.tint = this.getSetting(asPlayer ? "playerColorTint" : "gmColorTint");
+		this.fogColorLayer.tint = this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint");
 		this.fogImageOverlayLayer.alpha = this.getSetting(asPlayer ? "fogImageOverlayPlayerAlpha" : "fogImageOverlayGMAlpha") / 100;
+	}
+
+	/**
+	 * Show a change to the viewed Scene's Fog Brush settings without drawing the canvas again, when it can be: the fog
+	 * switched on or off, or only how it looks (its colours and opacities). Anything else (the picture, the Blurred
+	 * Map, soft edges) needs the canvas drawn again. A draw stops every animation on the canvas and drops a drag or a
+	 * ruler in progress, on every screen the change reaches.
+	 * @param {string[]} keys   The settings changed (a deletion's "-=" left off)
+	 * @returns {boolean}       Whether it was shown
+	 */
+	showSettingsChange(keys) {
+		if (!this.fogColorLayer || this.fogColorLayer.destroyed) return false;
+		if (!keys.every((key) => (key === "visible") || LOOK_KEYS.has(key))) return false;
+		this.visible = this.getSetting("visible") ?? false;
+		this.showFogAs();
+		if (this.paddingFog) {
+			this.paddingFog.tint = this.colorSetting("playerColorTint");
+			this.paddingFog.alpha = this.playerFogAlpha();
+		}
+		return true;
 	}
 
 	/**
@@ -310,7 +365,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		await this.#holdLock(async () => {
 			const context = this._getHistoryContext();
 			await replaceHistory(context.scene, context.historyKey);
-			if (this._isHistoryContextCurrent(context)) this.renderHistory();
+			if (this._isHistoryContextCurrent(context)) this.renderHistory({ full: true });
 		});
 	}
 
@@ -322,7 +377,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			const { x, y, width, height } = this.dimensions;
 			const box = { shape: this.BRUSH_TYPES.BOX, fill: 0x000000, x, y, width, height };
 			await replaceHistory(context.scene, context.historyKey, [box]);
-			if (this._isHistoryContextCurrent(context)) this.renderHistory();
+			// In full: a replaced record's batches are named by their place (e0), which an older one had too
+			if (this._isHistoryContextCurrent(context)) this.renderHistory({ full: true });
 		});
 	}
 
@@ -399,6 +455,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	fadeIn(ops, duration) {
 		if (!ops.length) return;
+		if (this.#fades.length >= MAX_FADES) {
+			this.#fades[0].start = -Infinity;
+			this.#fadeTick();
+		}
 		// The mask's own size and resolution: getMaskTexture gives the same for the same canvas
 		if (!this.#fades.length) {
 			this.#fadeBase = MaskLayer.getMaskTexture();
@@ -465,7 +525,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		fog.drawRect(s.right, s.y, rect.right - s.right, s.height);
 		fog.endFill();
 		// The fog's colour at its full opacity: the padding has no map under it to blur.
-		fog.tint = this.getSetting("playerColorTint");
+		fog.tint = this.colorSetting("playerColorTint");
 		fog.alpha = this.playerFogAlpha();
 		fog.zIndex = PADDING_FOG_Z;
 		return fog;
@@ -540,6 +600,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	async _tearDown(options) {
 		this.#dropFades();
 		const mapTexture = this.blurredMap?.texture;
+		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
+		if (video) game.video.stop(video);
 		await super._tearDown(options);
 		// Core destroys the layer's children but not their textures, and PIXI never garbage-collects a render
 		// texture: without this, every canvas draw would leave a canvas-sized texture behind on the GPU.
@@ -605,6 +667,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
+		// A video: core loads media paused and starts its own (a Level's background, a Tile) by hand; muted, looped
+		const video = game.video.getVideoSource(texture);
+		if (video) {
+			game.video.play(video, { volume: 0 })
+				?.catch?.((err) => console.warn("Fog Brush | the Fog Picture's video would not play:", err));
+		}
 		this.showFogAs();
 
 		// What shows over the fog: Tiles marked so (each its own choice, so always asked), and the players' tokens

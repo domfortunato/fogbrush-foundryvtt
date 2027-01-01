@@ -177,3 +177,13 @@ export function onlyHistoryChanged(fogChanges) {
 	const keys = Object.keys(fogChanges ?? {});
 	return keys.length > 0 && keys.every((k) => (k === LEGACY_KEY) || (k === "levelHistory"));
 }
+
+/**
+ * The settings a Scene update changed, history left out: its flags["fog-brush"] keys, a deletion's "-=" dropped.
+ * @param {object} fogChanges   The update's flags["fog-brush"]
+ * @returns {string[]}
+ */
+export function settingKeys(fogChanges) {
+	return Object.keys(fogChanges ?? {}).map((k) => k.replace(/^-=/, ""))
+		.filter((k) => (k !== LEGACY_KEY) && (k !== "levelHistory"));
+}

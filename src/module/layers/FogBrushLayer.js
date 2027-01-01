@@ -6,10 +6,13 @@
 import FogBrushConfig from "../apps/FogBrushConfig.js";
 import FogBrushPalette from "../apps/FogBrushPalette.js";
 import { getRoomVertices } from "../roomGeometry.js";
-import { historySources, onlyHistoryChanged } from "../history.js";
+import { historySources, onlyHistoryChanged, settingKeys } from "../history.js";
 import { closedPolygonPoints, percentToHex } from "../helpers.js";
 import BrushPreview from "./BrushPreview.js";
 import MaskLayer from "./MaskLayer.js";
+
+/** The tools' previews, over every part of the fog (MaskLayer's go up to 8000): the GM sees where a tool will draw. */
+const PREVIEW_Z = 9000;
 
 export default class FogBrushLayer extends MaskLayer {
 	constructor() {
@@ -33,6 +36,18 @@ export default class FogBrushLayer extends MaskLayer {
 			const levelId = position?.level ?? canvas.level?.id ?? null;
 			this._onCanvasLevelChange(levelId);
 		});
+		Hooks.on("renderSceneControls", (controls) => this.followToolbar(controls));
+	}
+
+	/**
+	 * Core drops a tool it hides (every drawing tool while the fog is off, Grid on a gridless Scene) and presses the
+	 * control's first tool instead, without calling onToolChange: the layer takes the tool the toolbar shows.
+	 * @param {SceneControls} controls
+	 */
+	followToolbar(controls) {
+		const tool = controls.control?.name === "fogBrush" ? controls.tool : null;
+		if (!tool || tool.toggle || tool.button || !(tool.name in this.#tools)) return;
+		if (tool.name !== this.activeTool) this._changeTool(tool.name);
 	}
 
 	get paletteOpen() {
@@ -43,11 +58,18 @@ export default class FogBrushLayer extends MaskLayer {
 
 	async togglePlaceablePalette(toggle) {
 		await this.palette?.close({ animate: false });
-		if ( !("togglePalette2" in ui.controls.tools) ) return;
+		// The palette goes with the drawing tools. Not the toolbar's say: on a canvas draw the layer is activated
+		// before core builds the new Scene's toolbar.
+		if (!this.visible) return;
 		this.#setPaletteOpen(toggle !== undefined ? !!toggle : this.#paletteOpen);
 		if ( !this.#paletteOpen ) return;
 		const palette = new FogBrushPalette({ position: { top: 180, left: 100 } });
 		await palette.render({ force: true });
+	}
+
+	/** The palette closed by Esc, which closes every window without asking its control: the toggle goes up. */
+	paletteClosedByKey() {
+		this.#setPaletteOpen(false);
 	}
 
 	#setPaletteOpen(paletteOpen) {
@@ -132,15 +154,16 @@ export default class FogBrushLayer extends MaskLayer {
 		const { BOX, ELLIPSE, POLYGON } = this.BRUSH_TYPES;
 		const handle = this.DEFAULTS.handlesize;
 		const preview = (shape, more) => this.addChild(
-			new BrushPreview({ shape, alpha: 0.4, visible: false, ...more })
+			new BrushPreview({ shape, alpha: 0.4, visible: false, zIndex: PREVIEW_Z, ...more })
 		);
 		this.boxPreview = preview(BOX);
 		this.ellipsePreview = preview(ELLIPSE);
 		this.polygonPreview = preview(POLYGON);
 		// The polygon's first corner: a press near it closes the shape
-		this.polygonHandle = preview(BOX, { fill: 0xff6400, width: handle * 2, height: handle * 2, zIndex: 15 });
+		const size = handle * 2;
+		this.polygonHandle = preview(BOX, { fill: 0xff6400, width: size, height: size, zIndex: PREVIEW_Z + 5 });
 		// Pointer used for Polygon, Box and Ellipse tools
-		this.genericPointer = preview(ELLIPSE, { width: handle / 2, height: handle / 2, zIndex: 15 });
+		this.genericPointer = preview(ELLIPSE, { width: handle / 2, height: handle / 2, zIndex: PREVIEW_Z + 5 });
 	}
 
 	_activate() {
@@ -149,8 +172,9 @@ export default class FogBrushLayer extends MaskLayer {
 		// The previews are the layer's children: a canvas draw destroys them, and they last until it does
 		if (!this.#previewsReady) this.#makePreviews();
 		canvas.interface.grid.addHighlightLayer("fogBrush");
-		// For cases when the layer is redrawn
+		// For cases when the layer is redrawn: leaving the layer hid the Room tool's walls (clearActiveTool)
 		if (this.activeTool) this.setPreviewTint();
+		if (this.activeTool === "room") this.#showWalls(true);
 		this.togglePlaceablePalette();
 	}
 
@@ -175,7 +199,8 @@ export default class FogBrushLayer extends MaskLayer {
 		if (tool === "room") this.#showWalls(true);
 		// The brush, a grid space and a room show where they would draw before the pointer first moves
 		if (["brush", "grid", "room"].includes(tool)) this.#tools[tool].move(canvas.mousePosition);
-		this.palette?.render({ force: true });
+		// As it is: forced, a minimised palette would open and jump in front at every change
+		this.palette?.render();
 		ui.controls.render({ reset: true });
 	}
 
@@ -215,11 +240,11 @@ export default class FogBrushLayer extends MaskLayer {
 					onChange: (event, active) => canvas.fogBrush.toggleEraser(active)
 				}),
 				tool("expand", "FOGBRUSH.expand", "fas fa-up-right-and-down-left-from-center", {
-					visible: fog?.activeTool === "room", toggle: true, active: fog?.roomExpand ?? false,
+					visible: shown && (fog?.activeTool === "room"), toggle: true, active: fog?.roomExpand ?? false,
 					onChange: (event, active) => canvas.fogBrush.roomExpand = active
 				}),
 				tool("snap", "CONTROLS.CommonForceSnap", "fa-solid fa-plus", {
-					visible: !canvas.grid?.isGridless && ["box", "ellipse", "polygon"].includes(fog?.activeTool),
+					visible: shown && !canvas.grid?.isGridless && ["box", "ellipse", "polygon"].includes(fog?.activeTool),
 					toggle: true, active: canvas.forceSnapVertices,
 					onChange: (event, toggled) => canvas.forceSnapVertices = toggled
 				}),
@@ -272,10 +297,19 @@ export default class FogBrushLayer extends MaskLayer {
 	async toggle() {
 		await super.toggle();
 		if (!this.activeTool) this._changeTool("brush");
-		// The palette goes with the drawing tools, and comes back with them if it was open
-		if (!this.visible) this.palette?.close({ animate: false });
+		await this.#showToolsFor(this.visible);
+	}
+
+	/**
+	 * The toolbar and palette for the fog switched on or off (here, or by another GM): the drawing tools show only
+	 * while it is on, and the palette goes with them, coming back if it was open.
+	 * @param {boolean} shown
+	 */
+	async #showToolsFor(shown) {
+		if (!game.user.isGM) return;
+		if (!shown) this.palette?.close({ animate: false });
 		await ui.controls.render({ reset: true });
-		if (this.visible) await this.togglePlaceablePalette();
+		if (shown && this.active) await this.togglePlaceablePalette();
 	}
 
 	/**
@@ -320,15 +354,24 @@ export default class FogBrushLayer extends MaskLayer {
 		const fog = changed.flags?.["fog-brush"];
 		if (fog !== undefined) {
 			// This level's history: draw what changed (your own new batch again, to the same result)
-			const sources = historySources(scene, this.getHistoryKey());
-			if (sources.some((key) => foundry.utils.hasProperty(changed, `flags.fog-brush.${key}`))) {
-				// Someone else's change fades in when the world asks for it; your own shows at once
-				const fade = userId === game.user.id ? 0 : game.settings.get("fog-brush", "fadeDuration");
-				this.renderHistory({ fade });
+			const touched = historySources(scene, this.getHistoryKey())
+				.filter((key) => foundry.utils.hasProperty(changed, `flags.fog-brush.${key}`));
+			if (touched.length) {
+				// A record replaced (Reset, Blank) is drawn in full: its batches are named by their place, as the
+				// record before it may have been. Someone else's new batch fades in when the world asks for it; your
+				// own shows at once.
+				const full = touched.some((key) => foundry.utils.hasProperty(changed, `flags.fog-brush.${key}.events`));
+				const fade = (full || (userId === game.user.id)) ? 0 : game.settings.get("fog-brush", "fadeDuration");
+				this.renderHistory({ fade, full });
 			}
-			// Any other Fog Brush flag (the fog switched on or off, a colour, the overlay) draws the canvas again,
-			// on the clients that did not make it. History, any level's, changes nothing but the fog drawn above.
-			if (!onlyHistoryChanged(fog) && (game.user.id !== userId)) canvas.draw();
+			// Any other Fog Brush flag, on the clients that did not make it: the fog switched on or off, or a colour or
+			// opacity, shows as it is; anything else (the picture, the Blurred Map) draws the canvas again. History, any
+			// level's, changes nothing but the fog drawn above.
+			if (!onlyHistoryChanged(fog) && (game.user.id !== userId)) {
+				const keys = settingKeys(fog);
+				if (!this.showSettingsChange(keys)) canvas.draw();
+				else if (keys.includes("visible")) this.#showToolsFor(this.visible);
+			}
 		}
 		if (
 			game.user.isGM
@@ -354,6 +397,9 @@ export default class FogBrushLayer extends MaskLayer {
    */
 	_registerMouseListeners() {
 		this.addListener("pointerup", this._pointerUp);
+		// Let go off the layer (in the padding, over the sidebar): an operation core does not end with a drop, one
+		// begun by a second press within its double-click time, ends here
+		this.addListener("pointerupoutside", this._pointerUp);
 		this.addListener("pointermove", this._pointerMove);
 	}
 
@@ -394,7 +440,7 @@ export default class FogBrushLayer extends MaskLayer {
 			this.ellipsePreview.width = s * 2;
 			this.ellipsePreview.height = s * 2;
 		}
-		this.palette?.render({ force: true });
+		this.palette?.render();
 	}
 
 	/**
@@ -445,12 +491,18 @@ export default class FogBrushLayer extends MaskLayer {
 	}
 
 	/**
-	 * Where a press lands, if it may start an operation: not while the last one is still being saved, and only on
-	 * the Scene. What the operation draws is saved where it began, whatever the canvas shows by the time it ends.
+	 * Where a press lands, if it may start an operation: not while the fog is off (nothing drawn would show, and it
+	 * would be saved), not while the last one is still being saved, and only on the Scene. An operation that could
+	 * not be saved is saved again instead. What an operation draws is saved where it began, whatever the canvas
+	 * shows by the time it ends.
 	 * @returns {{x: number, y: number}|null}
 	 */
 	#pressPoint(e) {
-		if (this.lock || this.historyBuffer.length > 0) return null;
+		if (!this.visible || this.lock) return null;
+		if (this.historyBuffer.length > 0) {
+			this.#endOperation(null);
+			return null;
+		}
 		const p = this.#eventPoint(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return null;
 		this._strokeContext = this._getHistoryContext();
@@ -540,7 +592,14 @@ export default class FogBrushLayer extends MaskLayer {
 				setTimeout(resolve, 10);
 			});
 		}
-		if (this.historyBuffer.length > 0) await this.commitHistory();
+		if (this.historyBuffer.length === 0) return;
+		try {
+			await this.commitHistory();
+		} catch(err) {
+			// Kept to be saved again at the next press; until then only this GM sees it
+			console.error("Fog Brush | saving the fog failed:", err);
+			ui.notifications.error("FOGBRUSH.saveFailed", { localize: true });
+		}
 	}
 
 	/**
@@ -643,7 +702,10 @@ export default class FogBrushLayer extends MaskLayer {
 			up: (p, e) => {
 				const d = this._getDragBounds(this.getPositions(p), e);
 				const { x, y } = this.dragStart;
-				this.renderBrush({ shape, x, y, width: side(d.w), height: side(d.h), fill: this.brushOpacity });
+				// A click, or a drag snapped back to where it began, covers nothing: no empty step to save
+				if (d.w && d.h) {
+					this.renderBrush({ shape, x, y, width: side(d.w), height: side(d.h), fill: this.brushOpacity });
+				}
 				this[preview].visible = false;
 			}
 		};
@@ -660,7 +722,8 @@ export default class FogBrushLayer extends MaskLayer {
 			const xo = Math.abs(this.polygon[0].x - x);
 			const yo = Math.abs(this.polygon[0].y - y);
 			if (xo < this.DEFAULTS.handlesize && yo < this.DEFAULTS.handlesize) {
-				this._pointerClosePolygon();
+				// Closed with fewer than three corners, it would cover nothing
+				if (this.polygon.length >= 3) this._pointerClosePolygon();
 				return;
 			}
 		} else {

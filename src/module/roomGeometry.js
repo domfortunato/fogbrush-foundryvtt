@@ -7,7 +7,8 @@ export function getRoomVertices(origin, { radius = null, passThroughOpenDoors = 
 	const sweep = CWSPNoDoors.create(point, {
 		type: "sight",
 		level: canvas.level,
-		edgeTypes: { innerBounds: { mode: 2 } },
+		// Walls and the Scene's edge make a room; a darkness source's edges, which a sight sweep takes too, do not
+		edgeTypes: { innerBounds: { mode: 2 }, source: false },
 		radius,
 		passThroughOpenDoors
 	});

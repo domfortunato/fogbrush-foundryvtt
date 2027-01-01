@@ -91,6 +91,15 @@ Hooks.on("preCreateScene", (doc) => {
 	}
 });
 
+// A deleted Level's fog goes with it: nothing draws a Level the Scene no longer has, and every client loads every
+// Scene's flags. The GM who deleted it removes it.
+Hooks.on("deleteLevel", (level, _options, userId) => {
+	const scene = level.parent;
+	if ((userId !== game.user.id) || (scene?.getFlag("fog-brush", `levelHistory.${level.id}`) === undefined)) return;
+	scene.update({ flags: { "fog-brush": { levelHistory: { [level.id]: _del } } } })
+		.catch((err) => console.error("Fog Brush | removing a deleted Level's fog failed:", err));
+});
+
 // A door opening reveals the room on each side of it, when the world asks for it. The active GM's client does it,
 // whoever opened the door, and only on the Scene that client is viewing: the rooms are worked out from the
 // canvas's walls, as the Room Tool does (open doors bound them). Nothing happens while the Scene's fog is off.

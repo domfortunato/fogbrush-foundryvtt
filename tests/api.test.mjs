@@ -13,6 +13,19 @@ globalThis._del = Object.freeze({ forcedDeletion: true });
 let ids = 0;
 globalThis.foundry = {
 	utils: {
+		// Core's Color, as far as the layer reads it: a number, valid when it is an RGB integer
+		Color: class Color extends Number {
+			get valid() {
+				const v = this.valueOf();
+				return Number.isInteger(v) && (v >= 0) && (v <= 0xffffff);
+			}
+
+			static from(value) {
+				if (value instanceof Color) return value;
+				if (typeof value === "string") return new Color(Number.parseInt(value.replace(/^#/, ""), 16));
+				return new Color((typeof value === "number") ? value : Number.NaN);
+			}
+		},
 		deepClone: structuredClone,
 		randomID: (n = 16) => String(ids++).padStart(n, "x"),
 		hasProperty: (object, key) => {
@@ -123,6 +136,8 @@ beforeEach(() => {
 		}
 	};
 	layer = new FogBrushLayer();
+	// The Scene's fog is on (flags "visible"), as MaskLayer#_draw would show it
+	layer.visible = true;
 	layer.maskTexture = {};
 	layer.renderHistory = () => rendered.push(true);
 	globalThis.canvas = {
@@ -283,6 +298,45 @@ test("the Room Tool draws nothing, so saves no empty step, from a point outside 
 	assert.deepEqual(drawn, []);
 	layer._drawRoom({ x: 60, y: 50 });
 	assert.deepEqual(drawn, [[50, 50, 51, 50, 50, 51]]);
+});
+
+test("rooms are made of walls and the Scene's edge, not a darkness source's edges", () => {
+	layer.roomExpand = true;
+	layer._getRoomVertices({ x: 25, y: 35 }, {});
+	assert.equal(sweeps[0].config.edgeTypes.source, false);
+	assert.deepEqual(sweeps[0].config.edgeTypes.innerBounds, { mode: 2 });
+});
+
+test("Box and Ellipse save nothing for a click, and a polygon closes only with three corners", () => {
+	const drawn = [];
+	layer.renderBrush = (op) => drawn.push(op);
+	canvas.grid = { isGridless: true };
+	const shape = () => ({ visible: false });
+	for (const name of ["boxPreview", "ellipsePreview", "genericPointer", "polygonHandle"]) layer[name] = shape();
+	layer.polygonPreview = { clear() {}, visible: false };
+	for (const tool of ["box", "ellipse"]) {
+		layer.activeTool = tool;
+		layer._onClickLeft(at(40, 40));
+		layer._onDragLeftDrop(at(40, 40));
+	}
+	assert.deepEqual(drawn, []);
+	layer.activeTool = "box";
+	layer._onClickLeft(at(40, 40));
+	layer._onDragLeftDrop(at(70, 60));
+	assert.equal(drawn.length, 1);
+	assert.deepEqual([drawn[0].width, drawn[0].height], [30, 20]);
+	drawn.length = 0;
+	layer.activeTool = "polygon";
+	layer._pointerUpdatePolygon = (x, y) => layer.polygon.push({ x, y });
+	layer._pointerDownPolygon({ x: 10, y: 10 });
+	layer._pointerDownPolygon({ x: 60, y: 10 });
+	layer._pointerDownPolygon({ x: 12, y: 12 });
+	assert.deepEqual(drawn, []);
+	assert.equal(layer.polygon.length, 2);
+	layer._pointerDownPolygon({ x: 60, y: 60 });
+	layer._pointerDownPolygon({ x: 12, y: 12 });
+	assert.equal(drawn.length, 1);
+	assert.equal(drawn[0].vertices.length >= 6, true);
 });
 
 test("manual operations, buffered drawing, and saves in progress stay separate", async () => {
@@ -587,13 +641,62 @@ test("a change to another level's history, or only to history, does not draw the
 	layer._updateScene(scene, changed({ levelHistory: { mine: { batches: { k: [] } } } }), {}, "other-gm");
 	assert.equal(draws, 0);
 	assert.equal(rendered.length, 1);
-	layer._updateScene(scene, changed({ visible: false }), {}, "other-gm");
+	layer._updateScene(scene, changed({ fogImageOverlayFilePath: "mist.webp" }), {}, "other-gm");
 	assert.equal(draws, 1);
 	// Your own change of a setting is drawn by whoever made it, not by the hook
-	layer._updateScene(scene, changed({ visible: true }), {}, "me");
+	layer._updateScene(scene, changed({ fogImageOverlayFilePath: "rain.webp" }), {}, "me");
 	assert.equal(draws, 1);
 	assert.equal(onlyHistoryChanged({ history: _del, levelHistory: {} }), true);
 	assert.equal(onlyHistoryChanged({ levelHistory: {}, gmColorAlpha: 50 }), false);
+});
+
+test("another GM switching the fog off or on, or changing only its colours and opacities, draws no canvas", () => {
+	let draws = 0;
+	canvas.draw = () => draws++;
+	game.user.id = "me";
+	const look = fogLook();
+	const toolbars = [];
+	globalThis.ui = { controls: { render: (options) => toolbars.push(options) } };
+	const changed = (fog) => ({ flags: { "fog-brush": fog } });
+	flags.set("visible", false);
+	layer._updateScene(scene, changed({ visible: false }), {}, "other-gm");
+	assert.equal(layer.visible, false);
+	assert.equal(toolbars.length, 1, "the GM's toolbar loses its drawing tools");
+	flags.set("visible", true);
+	flags.set("gmColorAlpha", 25);
+	flags.set("gmColorTint", "#336699");
+	layer._updateScene(scene, changed({ visible: true, gmColorAlpha: 25, gmColorTint: "#336699" }), {}, "other-gm");
+	assert.equal(layer.visible, true);
+	assert.deepEqual(look(), { ...GM_LOOK, alpha: 0.25, tint: 0x336699 });
+	flags.delete("gmColorAlpha");
+	layer._updateScene(scene, changed({ "-=gmColorAlpha": null }), {}, "other-gm");
+	assert.equal(look().alpha, 0.6);
+	assert.equal(draws, 0);
+	layer._updateScene(scene, changed({ blurredMap: true }), {}, "other-gm");
+	assert.equal(draws, 1);
+});
+
+test("a colour the Scene holds that is not one gives way to the world's, so the fog still draws", () => {
+	const look = fogLook();
+	for (const bad of ["", "zzz", null]) {
+		flags.set("gmColorTint", bad);
+		layer.showFogAs();
+		assert.equal(look().tint, GM_LOOK.tint, String(bad));
+	}
+	flags.set("gmColorTint", "#102030");
+	layer.showFogAs();
+	assert.equal(look().tint, 0x102030);
+});
+
+test("a history replaced by another GM (Reset, Blank) is drawn in full, not as new batches faded in", () => {
+	const calls = [];
+	layer.renderHistory = (options) => calls.push(options);
+	game.user.id = "me";
+	game.settings.get = (_scope, key) => ((key === "fadeDuration") ? 500 : {});
+	const changed = (fog) => ({ flags: { "fog-brush": fog } });
+	layer._updateScene(scene, changed({ history: { events: [[{}]], pointer: 1, batches: _del } }), {}, "other-gm");
+	layer._updateScene(scene, changed({ history: { batches: { b1: [{}] } } }), {}, "other-gm");
+	assert.deepEqual(calls, [{ fade: 0, full: true }, { fade: 500, full: false }]);
 });
 
 /** A pointer event at a canvas point, as the layer reads it. */
@@ -647,6 +750,55 @@ test("a stroke released off the map ends with the drop core reports, and only on
 	assert.equal(layer.historyBuffer.length, 0);
 });
 
+test("with the Scene's fog switched off, a press draws nothing and saves nothing", async () => {
+	brushLayer();
+	layer.visible = false;
+	layer._onClickLeft(at(10, 10));
+	assert.equal(layer.op, false);
+	assert.equal(layer.historyBuffer.length, 0);
+	await layer._pointerUp(at(10, 10));
+	assert.equal(writes.length, 0);
+});
+
+test("a stroke that could not be saved is kept, the GM is told, and the next press saves it instead of drawing", async () => {
+	const notices = [];
+	globalThis.ui = { notifications: { error: (message) => notices.push(message) } };
+	brushLayer();
+	beforeWrite = async () => {
+		throw new Error("Offline");
+	};
+	layer._onClickLeft(at(10, 10));
+	await layer._pointerUp(at(10, 10));
+	assert.deepEqual(notices, ["FOGBRUSH.saveFailed"]);
+	const kept = layer.historyBuffer.length;
+	assert.ok(kept > 0);
+	assert.equal(layer.lock, false);
+	beforeWrite = undefined;
+	layer._onClickLeft(at(60, 60));
+	assert.equal(layer.op, false);
+	await new Promise((resolve) => {
+		setTimeout(resolve, 20);
+	});
+	assert.equal(layer.historyBuffer.length, 0);
+	assert.equal(active(), 1);
+	assert.equal(batches()[0].ops.length, kept);
+	assert.ok(batches()[0].ops.every((op) => op.x === 10));
+});
+
+test("the layer takes the drawing tool the toolbar shows when core presses another in place of one it hid", () => {
+	const changed = [];
+	layer._changeTool = (name) => changed.push(name);
+	layer.activeTool = "box";
+	const fog = (tool) => ({ control: { name: "fogBrush" }, tool });
+	layer.followToolbar(fog({ name: "brush" }));
+	layer.followToolbar(fog({ name: "box" }));
+	layer.followToolbar(fog({ name: "togglePalette2", toggle: true }));
+	layer.followToolbar(fog({ name: "reset", button: true }));
+	layer.followToolbar(fog(null));
+	layer.followToolbar({ control: { name: "tokens" }, tool: { name: "select" } });
+	assert.deepEqual(changed, ["brush"]);
+});
+
 test("an operation is saved to the Scene it began on, whatever the canvas shows when it ends", async () => {
 	brushLayer();
 	layer._onClickLeft(at(10, 10));
@@ -690,20 +842,41 @@ test("Player View shows a GM the fog as players see it, and switching it off bri
 	assert.equal(layer.playerView, true);
 });
 
-test("letting a player's token go keeps the player's look while Player View is on", () => {
+test("Preview Player Vision follows every token controlled, and letting go keeps the player's look in Player View", () => {
 	const look = fogLook();
-	game.settings.get = (_scope, key) => key === "previewPlayerVision";
-	const token = { actor: { hasPlayerOwner: true } };
-	controlToken(token, true);
+	let preview = true;
+	game.settings.get = (_scope, key) => (key === "previewPlayerVision") && preview;
+	const hero = { actor: { hasPlayerOwner: true } };
+	const ally = { actor: { hasPlayerOwner: true } };
+	const monster = { actor: { hasPlayerOwner: false } };
+	// Core calls the hook for each token controlled or let go, with the controlled set already changed
+	const control = (...tokens) => {
+		canvas.tokens = { controlled: tokens };
+		controlToken();
+	};
+	control(hero);
 	assert.deepEqual(look(), PLAYER_LOOK);
-	controlToken(token, false);
+	control(hero, ally);
+	control(hero);
+	assert.deepEqual(look(), PLAYER_LOOK, "one hero let go, another still controlled");
+	control(hero, monster);
+	assert.deepEqual(look(), PLAYER_LOOK, "a box-select ending on a monster");
+	control(monster);
 	assert.deepEqual(look(), GM_LOOK);
+	control();
+	assert.deepEqual(look(), GM_LOOK);
+	// The setting switched off while a hero is controlled: letting it go brings the GM's look back
+	control(hero);
+	preview = false;
+	control();
+	assert.deepEqual(look(), GM_LOOK);
+	preview = true;
 	layer.setPlayerView(true);
-	controlToken(token, true);
-	controlToken(token, false);
+	control(hero);
+	control();
 	assert.deepEqual(look(), PLAYER_LOOK);
 	// A token no player owns, controlled in Player View, keeps the player's look too
-	controlToken({ actor: { hasPlayerOwner: false } }, true);
+	control(monster);
 	assert.deepEqual(look(), PLAYER_LOOK);
 });
 
@@ -914,5 +1087,24 @@ test("a world on Z-Index Under Tokens moves to Above Tokens with Player Tokens O
 	assert.equal(stored.zIndex, 220);
 	assert.deepEqual(stored.config, { gmColorAlpha: 60, playerTokensOverFog: true });
 	await migrateSettings();
-	assert.deepEqual(sets, ["zIndex", "config"], "a second run changes nothing");
+	assert.deepEqual(sets, ["config", "zIndex"], "a second run changes nothing");
+});
+
+test("a migration whose Player Tokens write fails leaves Z-Index to mark it, and is done again next time", async () => {
+	const stored = { zIndex: 190, config: { gmColorAlpha: 60 } };
+	let offline = true;
+	game.settings = {
+		get: (_scope, key) => stored[key],
+		set: async (_scope, key, value) => {
+			if (offline) throw new Error("Offline");
+			stored[key] = value;
+		}
+	};
+	game.users = { activeGM: { isSelf: true } };
+	await assert.rejects(migrateSettings());
+	assert.equal(stored.zIndex, 190);
+	offline = false;
+	await migrateSettings();
+	assert.equal(stored.zIndex, 220);
+	assert.equal(stored.config.playerTokensOverFog, true);
 });

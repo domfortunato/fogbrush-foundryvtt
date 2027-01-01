@@ -79,6 +79,11 @@
 		"blurEnable": "Soft Fog Edges",
 		"blurEnableHint": "Blurs the fog where it meets what is revealed, so a reveal has a soft edge. It softens the Blurred Map a little more too.",
 		"saveAsDef": "Save as Default",
+		"saveFailed": "Fog Brush could not save the fog just drawn, so players do not see it yet. It is tried again at your next click on the map.",
+		"notSaved": "Fog Brush: not saved, as the fog cannot be drawn with it: {fields}.",
+		"resetConfigTitle": "Reset Fog Settings",
+		"resetConfigScene": "Drop every fog setting this Scene has of its own, so it takes the world's defaults? This is saved at once.",
+		"resetConfigWorld": "Put the world's default fog settings back to Fog Brush's own? This is saved at once.",
 		"controlTitle": "Fog Brush",
 		"onoff": "Enable/Disable Fog Brush",
 

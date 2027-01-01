@@ -112,7 +112,8 @@ export function playerTokenShapes(tokens = []) {
 	const shapes = [];
 	for (const token of tokens) {
 		// Core shows the image only while it shows the token (Token#_refreshState)
-		if (!token.actor?.hasPlayerOwner || !token.mesh?.visible) continue;
+		// The cheap test first: hasPlayerOwner tests each user's permission, and this runs every frame
+		if (!token.mesh?.visible || !token.actor?.hasPlayerOwner) continue;
 		shapes.push(token.mesh);
 		// The border shows while the token is controlled or hovered (Token#_refreshState)
 		if (token.border?.visible) shapes.push(token.border);
