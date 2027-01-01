@@ -360,18 +360,22 @@ try {
 		return { before, held, after: await read(from, to), drawnOver, moved: Boolean(moved) };
 	};
 	const heroSize = await pl.evaluate((id) => canvas.tokens.get(id).h, ids.hero);
+	// Clear of the hero at both ends, and of its name below it once it stands where it was dropped
 	const pathStrip = (from, to) => {
 		const points = [];
-		const top = Math.min(from.y, to.y) + (heroSize / 2) + 20;
-		for (let y = top; y <= Math.max(from.y, to.y) - (heroSize / 2) - 20; y += 6) points.push({ x: from.x, y });
+		const way = Math.sign(to.y - from.y);
+		const ends = [from.y + (way * ((heroSize / 2) + 20)), to.y - (way * ((heroSize / 2) + 80))];
+		for (let y = Math.min(...ends); y <= Math.max(...ends); y += 6) points.push({ x: from.x, y });
 		return readAll(points);
 	};
 	const path = await dragHero(-2 * heroSize, pathStrip);
+	const litCounts = ({ before, held, after }) => Object.fromEntries(Object.entries({ before, held, after })
+		.map(([k, v]) => [k, `${v.filter((px) => !black(px)).length} of ${v.length} not fog`]));
 	const orange = path.held.filter((px) => near(px, ORANGE, 24)).length;
 	console.log(`  note  the ruler's path, held: ${orange} of ${path.held.length} read orange; drawn over: ${path.drawnOver}`);
 	p.check(Boolean(unpaused) && path.moved && path.before.every(black) && (orange >= 2) && path.after.every(black),
 		"dragged by the player, the ruler's path shows over the fog in the player's colour (fog before, and once moved)",
-		{ orange, drawnOver: path.drawnOver, moved: path.moved, seen: path.held.filter((px) => !black(px)) });
+		{ orange, drawnOver: path.drawnOver, moved: path.moved, ...litCounts(path) });
 	await gm.evaluate(() => canvas.scene.update({ grid: { type: 1 } }));
 	const squared = await until(pl, (id) => canvas.ready && canvas.grid.isSquare && canvas.tokens.get(id)?.mesh?.visible
 		&& Boolean(canvas.fogBrush?.overFog), ids.hero, { timeout: 30000 });
