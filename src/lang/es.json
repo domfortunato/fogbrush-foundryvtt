@@ -1,18 +1,18 @@
 {
 	"FOGBRUSH": {
 		"BrushControls": {
-			"label": "Brush Controls",
+			"label": "Paleta de Fog Brush",
 			"opacity": "Opacidad del pincel",
 			"size": "Tamaño del pincel",
 			"hide": "Ocultar",
 			"reveal": "Mostrar"
 		},
 
-		"gmFogSettings": "Ajustes de niebla del GM",
-		"gmColorTint": "Color",
-		"gmColorAlpha": "Opacidad",
+		"gmFogSettings": "Ajustes de niebla",
+		"gmColorTint": "Color de fondo del GM",
+		"gmColorAlpha": "Opacidad del fondo del GM",
 
-		"playerColorTint": "Color",
+		"playerColorTint": "Color de fondo de los jugadores",
 
 		"fogImageOverlaySettings": "Imagen de superposición de niebla",
 		"fogImageOverlay": "Imagen",
@@ -30,11 +30,11 @@
 		"boxTool": "Herramienta rectángulo",
 		"ellipseTool": "Herramienta elipse",
 		"sceneConfig": "Configuración de la escena",
-		"reset": "Reiniciar niebla",
+		"reset": "Reiniciar Fog Brush",
 		"confirmReset": "¿Está seguro? Se reiniciará la niebla de guerra",
 
 		"confirmDisableFog": "¿Estás seguro de que quieres desactivar Fog Brush para esta escena?",
-		"disableFog": "Desactivar niebla"
+		"disableFog": "Desactivar Fog Brush"
 
 	}
 }

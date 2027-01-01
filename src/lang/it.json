@@ -1,19 +1,19 @@
 {
   "FOGBRUSH": {
-    "fogConfiguration": "Configurazione della Nebbia di guerra",
+    "fogConfiguration": "Configurazione della nebbia",
     "SETTINGS": {
       "config": {
-        "name": "Configurazione predefinita della Nebbia di guerra",
-        "label": "Configura la Nebbia di guerra",
-        "hint": "Configura le impostazioni usate da tutte le scene senza una configurazione specifica della nebbia di guerra."
+        "name": "Configurazione predefinita della nebbia",
+        "label": "Configura la nebbia",
+        "hint": "Configura le impostazioni usate da tutte le scene senza una configurazione specifica della nebbia."
       },
       "confirmFogDisable": {
         "name": "Conferma disattivazione nebbia",
-        "hint": "Se abilitato, viene mostrata una finestra di conferma prima di disattivare la Nebbia di guerra per una scena."
+        "hint": "Se abilitato, viene mostrata una finestra di conferma prima di disattivare Fog Brush per una scena."
       },
       "autoEnableSceneFog": {
         "name": "Abilita automaticamente la nebbia",
-        "hint": "Se abilitato, la Nebbia di guerra viene attivata automaticamente alla prima creazione di una scena."
+        "hint": "Se abilitato, Fog Brush viene attivato automaticamente alla prima creazione di una scena."
       },
       "zIndex": {
         "name": "Z-Index",
@@ -31,18 +31,18 @@
 			"hide": "Nascondi",
 			"reveal": "Rivela"
 		},
-    "gmFogSettings": "Impostazioni nebbia per il GM",
-    "gmColorTint": "Colore",
-    "gmColorAlpha": "Opacità del colore",
-    "playerColorTint": "Colore",
+    "gmFogSettings": "Impostazioni della nebbia",
+    "gmColorTint": "Colore di sfondo del GM",
+    "gmColorAlpha": "Opacità dello sfondo del GM",
+    "playerColorTint": "Colore di sfondo dei giocatori",
     "fogImageOverlaySettings": "Immagine sovrapposta alla nebbia",
     "fogImageOverlay": "Immagine",
     "fogImageOverlayGMAlpha": "Opacità immagine GM",
     "fogImageOverlayPlayerAlpha": "Opacità immagine giocatori",
     "blurEnable": "Abilita sfumatura dei bordi",
     "saveAsDef": "Salva come predefinito",
-    "controlTitle": "Nebbia di guerra",
-    "onoff": "Attiva/Disattiva Nebbia di guerra",
+    "controlTitle": "Fog Brush",
+    "onoff": "Attiva/Disattiva Fog Brush",
     "brushTool": "Pennello",
     "gridTool": "Griglia",
     "roomTool": "Stanza",
@@ -50,9 +50,9 @@
     "boxTool": "Rettangolo",
     "ellipseTool": "Ellisse",
     "sceneConfig": "Configurazione scena",
-    "reset": "Reimposta la Nebbia di guerra",
+    "reset": "Reimposta Fog Brush",
     "confirmReset": "Sicuro? La nebbia di guerra verrà reimpostata.",
-    "confirmDisableFog": "Disattivare la Nebbia di guerra per questa scena?",
-    "disableFog": "Disattiva Nebbia di guerra"
+    "confirmDisableFog": "Disattivare Fog Brush per questa scena?",
+    "disableFog": "Disattiva Fog Brush"
   }
 }

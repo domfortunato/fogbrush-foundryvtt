@@ -11,7 +11,7 @@
 // - Preview Player Vision: a GM controlling a player's token sees the fog at a player's opacities, and at
 //   their own again on releasing it;
 // - the Fog Picture (core's parchment) is drawn over the fog colour and the blurred map, cut by the same mask,
-//   sharp (Enable Blur's filter is not on it), also on a Scene saved with the retired Mask Sorting Order set to
+//   sharp (Soft Fog Edges' filter is not on it), also on a Scene saved with the retired Mask Sorting Order set to
 //   the colour over it;
 //   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each;
 // - a Level with no background image falls back to the flat colour.
@@ -204,7 +204,7 @@ try {
 	p.check(pic.gm.over && pic.player.over && pic.gm.masked && pic.player.masked,
 		"it sits over the fog colour and the blurred map, cut by the same mask, whatever the retired order says", pic);
 	p.check(pic.player.blurEnable && !pic.player.blurred && !pic.gm.blurred,
-		"it is drawn sharp: Enable Blur (on) softens the colour, not the picture", pic);
+		"it is drawn sharp: Soft Fog Edges (on) softens the colour, not the picture", pic);
 	const full = await pixels(pl, C, strip, { hidePause: true });
 	await setFlags(gm, { fogImageOverlayPlayerAlpha: 50 });
 	p.check(Boolean(await pictured(pl, 0.5)), "at 50% for players, the player's picture is drawn at 0.5");

@@ -523,7 +523,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * @param {{x: number, y: number, width: number, height: number}} rect
 	 * @param {number} z
 	 * @param {object} [options]
-	 * @param {boolean} [options.soft]   Enable Blur softens its edges at a reveal
+	 * @param {boolean} [options.soft]   Soft Fog Edges softens its edges at a reveal
 	 * @returns {PIXI.Sprite}
 	 */
 	#fogSprite(texture, { x, y, width, height }, z, { soft = false } = {}) {
@@ -582,7 +582,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// Check if masklayer is flagged visible
 		this.visible = this.getSetting("visible") ?? false;
 
-		// Enable Blur's filter: soft where fog meets a reveal, solid to the map's edge and the window's
+		// Soft Fog Edges' filter: soft where fog meets a reveal, solid to the map's edge and the window's
 		this.blur = edgeBlur();
 
 		this.maskTexture = MaskLayer.getMaskTexture();
@@ -601,7 +601,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The Fog Picture, stretched over the map: on top of the colour and the blurred map, so a see-through picture
 		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
-		// Drawn sharp: Enable Blur's filter would blur the whole picture, not only its edges at a reveal.
+		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, not only its edges at a reveal.
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);

@@ -38,7 +38,7 @@ export function registerSettings() {
 		scope: "world",
 		config: false,
 		type: new SchemaField({
-			blurEnable: new BooleanField({ initial: true, label: "FOGBRUSH.blurEnable" }),
+			blurEnable: new BooleanField({ initial: true, label: "FOGBRUSH.blurEnable", hint: "FOGBRUSH.blurEnableHint" }),
 			gmColorAlpha: percent(60, { label: "FOGBRUSH.gmColorAlpha", hint: "FOGBRUSH.gmColorAlphaHint" }),
 			// Blank (null): an Assistant GM sees the fog at the GM opacity, as before this setting existed.
 			assistantColorAlpha: percent(null, {

@@ -11,7 +11,7 @@
 		"SETTINGS": {
 			"config": {
 				"name": "Default Fog Configuration",
-				"label": "Configure Fog Configuration",
+				"label": "Configure Fog",
 				"hint": "Configure settings that get used by all scenes that don't have a specific fog configuration."
 			},
 			"fadeDuration": {
@@ -76,7 +76,8 @@
 		"fogImageOverlayGMAlpha": "GM Picture Opacity",
 		"fogImageOverlayPlayerAlpha": "Player Picture Opacity",
 
-		"blurEnable": "Enable Blur",
+		"blurEnable": "Soft Fog Edges",
+		"blurEnableHint": "Blurs the fog where it meets what is revealed, so a reveal has a soft edge. It softens the Blurred Map a little more too.",
 		"saveAsDef": "Save as Default",
 		"controlTitle": "Fog Brush",
 		"onoff": "Enable/Disable Fog Brush",

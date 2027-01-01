@@ -39,18 +39,20 @@ Fog Brush's first release.
 
 ### Changed
 - **Fog Picture**, the overlay image renamed, is always drawn on top: over the fog colour and the
-  Blurred Map, so a see-through picture lets them show through. It is drawn sharp: Enable Blur
+  Blurred Map, so a see-through picture lets them show through. It is drawn sharp: Soft Fog Edges
   softens the colour's edges, not the picture. The Mask Sorting Order setting is gone: a Scene that
   drew the colour over its picture, which at the default opacity hid the picture from players, now
   shows the picture. Saved pictures and their opacities carry over; a Scene's Save or Reset clears
   its old order setting.
+- **Enable Blur is now Soft Fog Edges**, with a hint saying what it does: it softens the fog where
+  it meets a reveal (and the Blurred Map a little more), and is not the Blurred Map's switch.
 - **Z-Index: Under Tokens is gone.** Foundry erases whatever lies under its token layer in each
   token's shape, so every token showed through the fog, monsters in unrevealed rooms too. A world
   that chose it is set to Above Tokens with Player Tokens Over the Fog switched on, which keeps the
   party in sight.
 
 ### Fixed
-- With Enable Blur on, the fog no longer thins to a pale rim along the right and bottom edges of
+- With Soft Fog Edges on, the fog no longer thins to a pale rim along the right and bottom edges of
   the map (as a Gamemaster) and of the window, and the Blurred Map no longer fades at its right
   and bottom edges. The blur's soft edge stays where the fog meets a reveal.
 - The Room tool saves nothing when a drag from the map is released outside it. It used to save an

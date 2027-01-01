@@ -7,11 +7,11 @@
 			"reveal": "薄い"
 		},
 
-		"gmFogSettings": "霧の設定（GM用）",
-		"gmColorTint": "色",
-		"gmColorAlpha": "濃度",
+		"gmFogSettings": "霧の設定",
+		"gmColorTint": "GMの背景色",
+		"gmColorAlpha": "GMの背景の濃度",
 
-		"playerColorTint": "色",
+		"playerColorTint": "プレイヤーの背景色",
 
 		"fogImageOverlaySettings": "フォグ オーバーレイ イメージ",
 		"fogImageOverlay": "画像",
@@ -21,7 +21,7 @@
 		"blurEnable": "リビールブラーを有効にする",
 		"saveAsDef": "この設定をデフォルトに保存",
 		"controlTitle": "Fog Brush",
-		"onoff": "霧のオン/オフ",
+		"onoff": "Fog Brushのオン/オフ",
 
 		"brushTool": "ブラシツール",
 		"gridTool": "グリッドツール",
@@ -29,11 +29,11 @@
 		"boxTool": "ボックスツール",
 		"ellipseTool": "楕円ツール",
 		"sceneConfig": "シーン設定",
-		"reset": "霧のリセット",
+		"reset": "Fog Brushのリセット",
 		"confirmReset": "霧が初期化されます。本当によろしいですか？",
 
 		"confirmDisableFog": "このシーンでFog Brushをオフにしてよろしいですか？",
-		"disableFog": "シンプルフォグを無効にする"
+		"disableFog": "Fog Brushを無効にする"
 
 	}
 }
