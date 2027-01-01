@@ -19,13 +19,13 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
 - A manual fog of war layer above Foundry's own vision, switched on or off per Scene: use it with
   token vision, or either one alone.
 - Undo for every change.
-- Drawing tools, each able to reveal or hide:
+- Drawing tools, each able to remove fog or draw it:
   - **Brush**, with `[` and `]` to change its size.
   - **Rectangle and Ellipse**: hold Shift for equal width and height.
   - **Polygon**: click the orange handle to finish, or right-click to cancel.
-  - **Grid**: reveals each grid space you drag across, square or hex.
-  - **Room**: reveals a walled room, as far as sight reaches from where you click. Hold Shift to see
-    past doors.
+  - **Grid**: removes the fog from each grid space you drag across, square or hex.
+  - **Room**: removes the fog from a walled room, as far as sight reaches from where you click. Hold
+    Shift to see past doors.
 - **Blurred Map** fog, a choice beside the flat colour: the map itself, blurred, wherever there is fog,
   so players make out its shapes and colours but none of its detail. Only the Scene's background
   image is blurred; tiles, drawings and tokens stay out. Blur and Darken (how much of the fog
@@ -36,20 +36,20 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   (opaque by default; lower, players see the map faintly through the fog).
 - **Player View** on the toolbar: see the fog as your players do, until you switch it off.
 - **Player Tokens Over the Fog**: the party's tokens stay in sight over the fog; every other token
-  stays hidden under it until revealed.
+  stays hidden under it until the fog there is removed.
 - **Tiles over or under the fog**: tick Show Over the Fog on a Tile and it shows over the fog (a
   bridge, a tower, a signpost); every other Tile stays under it.
 - Works on touch screens: every tool draws where the finger is.
 - Optional, in the module settings:
   - **Floating Toolbar** (each GM's own): the Fog Brush tools in a small window you can drag
     anywhere, instead of the column on the left bar. Close the window to put them back.
-  - **Fade Fog Changes**: fog a GM reveals or hides fades in on everyone else's screen.
-  - **Reveal Rooms When a Door Opens**: opening a door reveals the room on each side of it, for play
-    without tokens.
+  - **Fade Fog Changes**: fog a GM removes or draws fades out or in on everyone else's screen.
+  - **Reveal Rooms When a Door Opens**: opening a door removes the fog from the room on each side of
+    it, for play without tokens.
 
 ## Fog API
 
-The module exposes `game.modules.get("fog-brush").api`, with GM-only methods to reveal or apply fog
+The module exposes `game.modules.get("fog-brush").api`, with GM-only methods to remove or apply fog
 from a point, on both sides of a door, or over an area. Each request is saved as one undoable change.
 See [the API reference](docs/api.md) for options, return values and examples.
 
