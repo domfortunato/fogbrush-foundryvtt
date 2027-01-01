@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+// dev:clouds: the Cloud Fog, on a Scene with padding, part of it revealed, token vision off, and the fog the
+// banner's: #0c0e16, opaque for the GM as for the player (so both screens can be compared pixel for pixel):
+// - off (the default), no clouds on either canvas, and the fog is flat;
+// - on, each canvas lays the clouds in Fog Brush's layer, over the fog colour and under the Fog Picture, cut by the
+//   fog's mask and softened by Soft Fog Edges, and a second over the padding, cut to the padding's shape; the same
+//   clouds on both screens (the texture's pixels, its size and where it starts: the canvas's origin);
+// - under fog, the clouds vary the fog and stay between the fog colour and the cloud colour, the same on the GM's
+//   screen as the player's; the padding is clouded too; the revealed map is untouched;
+// - their colour and strength change in place, without a canvas draw;
+// - Drift moves them, mostly east, about half a grid space a second at 100, map and padding together; at 0 they
+//   stay still;
+// - off again: no clouds, and the Scene's texture is kept for its next draw, which uses it again.
+import { at, near, pixels, probe, probeScene, revealFrac, scaled, shownAndBare, until, viewScene } from "./lib.mjs";
+
+const p = probe("dev:clouds", { watchdogMs: 300000 });
+const FOG_COLOUR = [12, 14, 22];
+const CLOUD_COLOUR = [52, 58, 74];
+
+/**
+ * Set Fog Brush flags on the probe Scene (null drops one). The GM's canvas shows them as the window's Save does: a
+ * change to the fog's look in place, anything else by drawing again.
+ */
+const setFlags = (gm, flags) => gm.evaluate(async (flags) => {
+	for (const [key, value] of Object.entries(flags)) if (value === null) flags[key] = _del;
+	await canvas.scene.update({ flags: { "fog-brush": flags } });
+	if (!canvas.fogBrush.showSettingsChange(Object.keys(flags))) await canvas.draw();
+}, flags);
+
+/** What a page's layer holds of the clouds. `origin` is where the texture starts, in canvas coordinates. */
+const look = (page) => page.evaluate(() => {
+	const L = canvas.fogBrush;
+	const one = (s) => (s ? {
+		alpha: s.alpha, tint: new PIXI.Color(s.tint).toNumber(), scale: s.tileScale.x,
+		origin: [s.tilePosition.x + s.x, s.tilePosition.y + s.y], tiling: s instanceof PIXI.TilingSprite,
+		inLayer: s.parent === L
+	} : null);
+	const c = L.clouds;
+	const pc = L.paddingClouds;
+	return {
+		clouds: c ? {
+			...one(c), masked: c.mask === L.maskSprite, soft: Boolean(c.filters?.includes(L.blur)),
+			over: c.zIndex > L.fogColorLayer.zIndex, under: c.zIndex < L.fogImageOverlayLayer.zIndex
+		} : null,
+		padding: pc ? {
+			...one(pc), shaped: (pc.mask instanceof PIXI.Graphics) && (pc.mask.parent === L),
+			sameTexture: pc.texture === c?.texture, overPaddingFog: pc.zIndex > L.paddingFog.zIndex
+		} : null
+	};
+});
+
+/** The clouds' alpha in their texture at a few texture pixels: the same clouds on every client. */
+const textureAlpha = (page) => page.evaluate(() => {
+	const source = canvas.fogBrush.clouds?.texture?.baseTexture?.resource?.source;
+	if (!source?.getContext) return null;
+	const context = source.getContext("2d");
+	return [[3, 7], [100, 40], [200, 300], [311, 111], [400, 480], [64, 256], [500, 5], [256, 256]]
+		.map(([x, y]) => context.getImageData(x, y, 1, 1).data[3]);
+});
+
+const brightness = (px) => Math.round((px[0] + px[1] + px[2]) / 3);
+const spread = (px) => Math.max(...px.map(brightness)) - Math.min(...px.map(brightness));
+const between = (px, lo, hi, tol = 3) => px.every((c) => c.every((v, i) => (v >= lo[i] - tol) && (v <= hi[i] + tol)));
+
+try {
+	const { gm, pl } = await p.gmAndPlayer();
+
+	const sceneId = await probeScene(p, gm, "clouds", {
+		padding: 0.25,
+		flags: { "fog-brush": { playerColorTint: "#0c0e16", gmColorTint: "#0c0e16", gmColorAlpha: 100 } }
+	});
+	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
+	await until(gm, () => canvas.ready && canvas.scene.tokenVision === false, null, { timeout: 20000 });
+	const geometry = await gm.evaluate(() => {
+		const { rect, sceneRect: s, size } = canvas.dimensions;
+		return { padded: (rect.width > s.width) && (s.y - rect.y > 200), x: s.x, y: s.y, size };
+	});
+	p.check(geometry.padded && (geometry.size === 100), "the Scene has padding around the map, and 100 px grid spaces", geometry);
+	// Revealed: x 5%-30%, y 10%-40% of the Scene. Three strips run through fog well away from it; one through the
+	// padding above the map.
+	const reveal = await revealFrac(gm, 0.05, 0.1, 0.25, 0.3);
+	p.check(reveal?.status === "committed", "a part of the Scene is revealed", reveal);
+	const R = await at(gm, 0.15, 0.25);
+	const centre = await at(gm, 0.55, 0.6);
+	const strips = [];
+	for (const fy of [0.45, 0.6, 0.75]) {
+		const { x, y } = await at(gm, 0.45, fy);
+		strips.push(...Array.from({ length: 40 }, (_, i) => ({ x: x + (i * 10), y })));
+	}
+	const padCentre = { x: geometry.x + 800, y: geometry.y - 150 };
+	const padStrip = Array.from({ length: 40 }, (_, i) => ({ x: geometry.x + 600 + (i * 10), y: padCentre.y }));
+	await viewScene(pl, sceneId);
+	const read = async (page) => ({
+		fog: await pixels(page, centre, strips, { hidePause: true }),
+		padding: await pixels(page, padCentre, padStrip, { hidePause: true })
+	});
+
+	// Off, the default
+	const off = { gm: await look(gm), player: await look(pl), fog: await read(pl) };
+	p.check(!off.gm.clouds && !off.player.clouds && !off.gm.padding && !off.player.padding,
+		"off (the default): no clouds on either canvas", { gm: off.gm, player: off.player });
+	p.check((spread(off.fog.fog) <= 2) && near(off.fog.fog[0], FOG_COLOUR, 3),
+		"and the player's fog is flat: the fog colour", { spread: spread(off.fog.fog), first: off.fog.fog[0] });
+
+	// On, at the defaults: the cloud colour #343a4a, Strength 100, Size 50, Drift 0
+	await pl.evaluate(() => {
+		globalThis.__fbDraws = 0;
+		Hooks.on("canvasReady", () => globalThis.__fbDraws++);
+	});
+	await setFlags(gm, { clouds: true });
+	p.check(Boolean(await until(pl, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 })),
+		"switched on for the Scene, the player's canvas draws clouds");
+	await until(gm, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 });
+	const on = { gm: await look(gm), player: await look(pl) };
+	const placed = (l) => l.clouds?.tiling && l.clouds.inLayer && l.clouds.masked && l.clouds.soft && l.clouds.over
+		&& l.clouds.under && l.padding?.tiling && l.padding.inLayer && l.padding.shaped && l.padding.sameTexture
+		&& l.padding.overPaddingFog;
+	p.check(placed(on.gm) && placed(on.player),
+		"in Fog Brush's layer, over the colour and under the Fog Picture, cut by the fog's mask and softened; and over "
+		+ "the padding, cut to its shape, from the same texture", on);
+	// The largest billows three grid spaces (300 px) wide, eight of them to the 512 px texture
+	const size = (l) => near(l.clouds?.scale, 4.6875, 1e-6) && near(l.padding?.scale, 4.6875, 1e-6);
+	const origin = (l) => near(l.clouds?.origin, [0, 0], 1e-6) && near(l.padding?.origin, [0, 0], 1e-6);
+	const tone = (l) => (l.clouds?.tint === 0x343a4a) && (l.padding?.tint === 0x343a4a) && near(l.clouds.alpha, 1)
+		&& near(l.padding.alpha, 1);
+	p.check([on.gm, on.player].every((l) => size(l) && origin(l) && tone(l)),
+		"both canvases: the cloud colour at full strength, billows three grid spaces wide, laid from the canvas's "
+		+ "origin, map and padding alike", on);
+	const textures = { gm: await textureAlpha(gm), player: await textureAlpha(pl) };
+	p.check(Array.isArray(textures.gm) && (textures.gm.join() === textures.player?.join())
+		&& (new Set(textures.gm).size > 2), "the GM's and the player's clouds are the same texture", textures);
+
+	const onPl = await read(pl);
+	const onGm = await read(gm);
+	console.log(`  note  player, under fog: spread ${spread(onPl.fog)}, brightest ${Math.max(...onPl.fog.map(brightness))}; `
+		+ `padding spread ${spread(onPl.padding)}`);
+	p.check((spread(onPl.fog) >= 10) && between(onPl.fog, FOG_COLOUR, CLOUD_COLOUR),
+		"under fog the player sees clouds: the fog varies, between the fog colour and the cloud colour",
+		{ spread: spread(onPl.fog), sample: onPl.fog.slice(0, 6) });
+	p.check((spread(onPl.padding) >= 6) && between(onPl.padding, FOG_COLOUR, CLOUD_COLOUR),
+		"and the padding is clouded too", { spread: spread(onPl.padding), sample: onPl.padding.slice(0, 6) });
+	const same = [...onGm.fog, ...onGm.padding].every((px, i) => near(px, [...onPl.fog, ...onPl.padding][i], 3));
+	p.check(same, "the GM's screen shows the same clouds at the same points, map and padding",
+		{ gm: onGm.fog.slice(0, 4), player: onPl.fog.slice(0, 4) });
+	const r = await shownAndBare(pl, R, [R], { hidePause: true });
+	p.check(near(r.shown[0], r.bare[0], 3), "where revealed, the player sees the map itself, no clouds", r);
+
+	// Colour and strength, in place
+	await pl.evaluate(() => {
+		globalThis.__fbTexture = canvas.fogBrush.clouds.texture;
+	});
+	await setFlags(gm, { cloudsColor: "#ff0000", cloudsStrength: 50 });
+	await until(pl, () => canvas.fogBrush.clouds?.alpha === 0.5, null, { timeout: 20000 });
+	const changed = { look: await look(pl), draws: await pl.evaluate(() => globalThis.__fbDraws) };
+	const red = await pixels(pl, centre, strips, { hidePause: true });
+	const redder = red.filter((px, i) => px[0] - onPl.fog[i][0] >= 6).length;
+	p.check((changed.look.clouds?.tint === 0xff0000) && near(changed.look.clouds?.alpha, 0.5)
+		&& near(changed.look.padding?.alpha, 0.5) && (changed.draws === 0) && (redder >= 5),
+	"red at half strength: shown in place, without drawing the canvas again", { ...changed, redder });
+	await setFlags(gm, { cloudsColor: null, cloudsStrength: null });
+
+	// Drift
+	const origins = async () => {
+		const l = await look(pl);
+		return { map: l.clouds?.origin, padding: l.padding?.origin };
+	};
+	await setFlags(gm, { cloudsDrift: 100 });
+	await until(pl, () => canvas.fogBrush.paddingClouds && (canvas.fogBrush.clouds?.tilePosition.x > 0), null,
+		{ timeout: 20000 });
+	const d0 = await origins();
+	await pl.waitForTimeout(1000);
+	const d1 = await origins();
+	const dx = d1.map[0] - d0.map[0];
+	const dy = d1.map[1] - d0.map[1];
+	console.log(`  note  drift over 1 s: ${dx.toFixed(1)}, ${dy.toFixed(1)} px`);
+	p.check((dx > 20) && (dx < 150) && (dy > 0) && (dy < dx) && near(d1.map, d1.padding, 1e-6),
+		"Drift 100 moves the clouds mostly east, about half a grid space a second, map and padding together",
+		{ d0, d1 });
+	await setFlags(gm, { cloudsDrift: null });
+	await pl.waitForTimeout(scaled(300));
+	const s0 = await origins();
+	await pl.waitForTimeout(1000);
+	const s1 = await origins();
+	const draws = await pl.evaluate(() => globalThis.__fbDraws);
+	p.check(near(s0.map, s1.map, 1e-9) && near(s0.padding, s1.padding, 1e-9) && (draws === 0),
+		"at Drift 0 they stay still, and no change so far drew the canvas again", { s0, s1, draws });
+
+	// Off again, then on: the texture is kept and used again
+	await setFlags(gm, { clouds: false });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.fogColorLayer && !canvas.fogBrush.clouds, null,
+		{ timeout: 20000 });
+	const kept = await pl.evaluate(() => ({
+		clouds: Boolean(canvas.fogBrush.clouds), padding: Boolean(canvas.fogBrush.paddingClouds),
+		valid: Boolean(globalThis.__fbTexture?.baseTexture && !globalThis.__fbTexture.baseTexture.destroyed)
+	}));
+	const flat = await pixels(pl, centre, strips, { hidePause: true });
+	p.check(!kept.clouds && !kept.padding && kept.valid && (spread(flat) <= 2),
+		"switched off: no clouds and flat fog again, the Scene's texture kept", { kept, spread: spread(flat) });
+	await setFlags(gm, { clouds: true });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 });
+	const reused = await pl.evaluate(() => canvas.fogBrush.clouds.texture === globalThis.__fbTexture);
+	p.check(reused, "switched on again, the canvas uses the same texture");
+} catch(err) {
+	await p.threw(err);
+}
+await p.finish();
