@@ -462,6 +462,16 @@ export const PATTERN_LOOKS = Object.freeze({
 	space: Object.freeze({ texture: "clouds", scale: 1, soft: true, drifts: true, second: true, stars: true })
 });
 
+/**
+ * How much of the fog each texture covers, on the whole: its mean alpha (0 to 1) over the Scenes in COVER_SEEDS, and
+ * the stars'. It varies from Scene to Scene (the clouds' from about 0.29 to 0.41), so it ranks looks by how light they
+ * are (presets.js), not a Scene's own colours.
+ */
+export const PATTERN_COVER = Object.freeze({ clouds: 0.338, stone: 0.537, earth: 0.45, stars: 0.0035 });
+
+/** The Scenes PATTERN_COVER was measured over. */
+export const COVER_SEEDS = Object.freeze(["Scene.a1", "Scene.b2", "Scene.c3", "Scene.d4", "Scene.e5"]);
+
 const TEXTURE_ALPHA = { clouds: cloudAlpha, stone: stoneAlpha, earth: earthAlpha };
 
 /**

@@ -1,6 +1,6 @@
 import { PATTERNS } from "../clouds.js";
 import { NEED_SOURCES, NEEDY_SETTINGS, unusedSettings } from "../inUse.js";
-import { CLOUD_PRESETS, PRESET_KEYS, presetFor, presetsFor } from "../presets.js";
+import { CLOUD_PRESETS, PRESET_KEYS, lightestLook, presetFor, presetsFor } from "../presets.js";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -190,31 +190,65 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 
 	/**
 	 * The Fog Texture section's Preset list offers the looks for the Pattern chosen above it: choosing one fills in its
-	 * fog colour (the GM's and the players') and its colours, the second blank if it has none; a change to the pattern
-	 * or one of those colours shows the look they now make, or none.
+	 * fog colour (the GM's and the players') and its colours, the second blank if it has none; a change to one of those
+	 * colours shows the look they now make, or Your Custom Colors. A Pattern chosen starts on its lightest look, filled
+	 * in; so does Use a Fog Texture ticked while the colours are still the module's defaults (never colours set by hand).
 	 * @param {Event} event
 	 */
 	#followPresets(event) {
 		const select = this.form?.querySelector("select.fog-brush-preset");
 		if (!select) return;
+		const name = event.target?.name ?? "";
 		const picker = (key) => this.form.querySelector(`[name$=".${key}"]`);
-		if (event.target?.name?.endsWith(".cloudsPattern")) this.#offerPresets(select, event.target.value);
-		if (event.target === select) {
-			const look = CLOUD_PRESETS.find(({ id }) => id === select.value);
-			if (!look) return;
-			// Each picker announces its change, which comes back here and sets the list to what the colours make
-			picker("gmColorTint").value = look.fog;
-			picker("playerColorTint").value = look.fog;
-			picker("cloudsColor").value = look.clouds;
-			picker("cloudsColor2").value = look.clouds2 ?? "";
+		if (name.endsWith(".cloudsPattern")) {
+			this.#offerPresets(select, event.target.value);
+			this.#fillLook(select, picker, lightestLook(event.target.value));
 			return;
 		}
-		if (!PRESET_KEYS.some((key) => event.target?.name?.endsWith(`.${key}`))) return;
+		if (name.endsWith(".clouds")) {
+			if (event.target.checked && this.#defaultColors(picker)) {
+				this.#fillLook(select, picker, lightestLook(picker("cloudsPattern")?.value));
+			}
+			return;
+		}
+		if (event.target === select) {
+			const look = CLOUD_PRESETS.find(({ id }) => id === select.value);
+			if (look) this.#fillLook(select, picker, look);
+			return;
+		}
+		if (!PRESET_KEYS.some((key) => name.endsWith(`.${key}`))) return;
 		select.value = presetFor(...PRESET_KEYS.map((key) => picker(key)?.value));
 	}
 
 	/**
-	 * Fill the Preset list with a pattern's looks, after Your Own Colors.
+	 * Fill in a look's colours, and show it in the list.
+	 * @param {HTMLSelectElement} select
+	 * @param {(key: string) => HTMLElement} picker
+	 * @param {object} look   One of CLOUD_PRESETS
+	 */
+	#fillLook(select, picker, look) {
+		// Each picker announces its change, which comes back here and sets the list to what the colours make
+		picker("gmColorTint").value = look.fog;
+		picker("playerColorTint").value = look.fog;
+		picker("cloudsColor").value = look.clouds;
+		picker("cloudsColor2").value = look.clouds2 ?? "";
+		select.value = look.id;
+	}
+
+	/**
+	 * Whether the colours a look fills in are still the module's defaults, as a Scene that never set its own shows them.
+	 * @param {(key: string) => HTMLElement} picker
+	 * @returns {boolean}
+	 */
+	#defaultColors(picker) {
+		const fields = game.settings.settings.get("fog-brush.config").type.fields;
+		const css = (value) => String(value ?? "").toLowerCase();
+		return ["gmColorTint", "playerColorTint", "cloudsColor", "cloudsColor2"]
+			.every((key) => css(picker(key)?.value) === css(fields[key].initial));
+	}
+
+	/**
+	 * Fill the Preset list with a pattern's looks, after Your Custom Colors.
 	 * @param {HTMLSelectElement} select
 	 * @param {string} pattern
 	 */

@@ -26,7 +26,11 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   chosen: a fog colour and colours that go well together. For Clouds, Night Smoke, Storm, Gray
   Mist, Dust, Miasma and Ash; for Stone, Granite, Slate, Sandstone, Basalt and the very dark
   Obsidian; for Earth, Loam, Clay and the very dark Peat; for Space, Violet Nebula (a near-black fog
-  and a violet and teal nebula).
+  and a violet and teal nebula), Crimson Nebula (red under orange), Golden Nebula (gold under
+  violet) and Deep Space (a nearly black starfield with a faint blue-grey nebula). Choosing a
+  pattern starts on its lightest look, its colours filled in: Gray Mist, Sandstone, Clay, Crimson
+  Nebula. So does ticking Use a Fog Texture while the colours are still the defaults; colours you
+  set yourself are kept. Colours that are no look show as Your Custom Colors.
 - **Use a Fog Picture**, a box at the top of the Fog Picture section: unticked, no picture shows, but
   the file chosen is kept for later. Before, a picture could only be taken away by emptying its field.
   A world or Scene that had a picture chosen gets the box ticked, once, when a GM next loads the world.

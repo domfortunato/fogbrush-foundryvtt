@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-	CLOUD_SIDE, PATTERN_LOOKS, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha, paintBlob, paintStar, patternTexture,
-	starAlpha, stoneAlpha
+	CLOUD_SIDE, COVER_SEEDS, PATTERN_COVER, PATTERN_LOOKS, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha,
+	paintBlob, paintStar, patternTexture, starAlpha, stoneAlpha
 } from "../src/module/clouds.js";
 
 const SIDE = 256;
@@ -183,4 +183,16 @@ test("a pebble's shape: stretched along its angle, turned, its rim rippled, wrap
 	const at = (x, y) => corner[(y * S) + x];
 	assert.ok((at(0, 0) > 0) && (at(S - 1, 0) > 0) && (at(0, S - 1) > 0) && (at(S - 1, S - 1) > 0), "wrapping at the corner");
 	assert.equal(at(256, 256), 0, "and nothing far from it");
+});
+
+test("how much of the fog each texture covers: its mean alpha over the Scenes it was measured on", () => {
+	const mean = (alpha) => alpha.reduce((sum, v) => sum + v, 0) / alpha.length / 255;
+	const made = { clouds: cloudAlpha, stone: stoneAlpha, earth: earthAlpha, stars: starAlpha };
+	assert.deepEqual(Object.keys(PATTERN_COVER).sort(), Object.keys(made).sort());
+	for (const [name, alpha] of Object.entries(made)) {
+		const means = COVER_SEEDS.map((seed) => mean(alpha(cloudSeed(seed))));
+		const average = means.reduce((a, b) => a + b) / means.length;
+		assert.ok(Math.abs(average - PATTERN_COVER[name]) < 0.001, `${name}: ${average} measured, ${PATTERN_COVER[name]} kept`);
+	}
+	for (const traits of Object.values(PATTERN_LOOKS)) assert.ok(PATTERN_COVER[traits.texture] > 0);
 });

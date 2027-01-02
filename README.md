@@ -37,8 +37,8 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   dark cracks, for dungeons; **Earth**, soil with pebbles, for caves; or **Space**, a nebula in one
   colour or two among stars. It takes the Blurred Map's place: the two are one or the other. A
   Preset list offers colours that go well with each pattern, such as Night Smoke's dark, smoky
-  clouds, Granite or the very dark Obsidian for stone, Loam or Peat for earth, and Violet Nebula for
-  space.
+  clouds, Granite or the very dark Obsidian for stone, Loam or Peat for earth, and Violet, Crimson
+  or Golden Nebula or Deep Space for space. Choosing a pattern starts on its lightest preset.
 - **Fog Picture**: mist, parchment or any picture of your choice wherever there is fog, over the fog
   colour, the Blurred Map and the Fog Texture, at its own opacity for GMs and for players. Untick Use
   a Fog Picture to hide it; the file chosen is kept.

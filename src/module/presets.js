@@ -1,3 +1,6 @@
+import { averageColor, luminance } from "./background.js";
+import { PATTERN_COVER, PATTERN_LOOKS, PATTERNS } from "./clouds.js";
+
 /**
  * Looks for the Fog Texture section's Preset list, each for a pattern (clouds when none is named): a fog colour (the
  * GM's and the players' alike), the texture's colour and a second colour or none (Space only), that go well together
@@ -12,6 +15,9 @@ export const CLOUD_PRESETS = Object.freeze([
 	{ id: "miasma", fog: "#121a12", clouds: "#4a5a3a" },
 	{ id: "ash", fog: "#1c1a19", clouds: "#6b6560" },
 	{ id: "violetNebula", pattern: "space", fog: "#05060c", clouds: "#6a3f96", clouds2: "#18505a" },
+	{ id: "crimsonNebula", pattern: "space", fog: "#0c0406", clouds: "#8c2a35", clouds2: "#b8682a" },
+	{ id: "goldenNebula", pattern: "space", fog: "#0a0704", clouds: "#8a6a2e", clouds2: "#3a2a5e" },
+	{ id: "deepSpace", pattern: "space", fog: "#020205", clouds: "#1a1d2c", clouds2: "#0f2230" },
 	{ id: "granite", pattern: "stone", fog: "#1c1c1f", clouds: "#6b6a66" },
 	{ id: "slate", pattern: "stone", fog: "#121619", clouds: "#46505a" },
 	{ id: "sandstone", pattern: "stone", fog: "#2a1d12", clouds: "#8a6a45" },
@@ -50,4 +56,31 @@ export function presetFor(gm, player, clouds, clouds2, pattern) {
 	const same = (p) => (css(gm) === p.fog) && (css(player) === p.fog) && (css(clouds) === p.clouds)
 		&& (css(clouds2) === (p.clouds2 ?? "")) && ((pattern || "clouds") === (p.pattern ?? "clouds"));
 	return CLOUD_PRESETS.find(same)?.id ?? "";
+}
+
+/**
+ * The colour a look makes on the whole, at full opacity and Strength: its fog colour, its pattern's colour over it as
+ * much as the pattern's texture covers, Space's second colour the same way over that, and Space's stars.
+ * @param {object} look   One of CLOUD_PRESETS
+ * @returns {number}      0xRRGGBB
+ */
+export function lookColor({ fog, clouds, clouds2, pattern }) {
+	const traits = PATTERN_LOOKS[pattern ?? PATTERNS[0]];
+	const cover = PATTERN_COVER[traits.texture];
+	const hex = (css) => Number.parseInt(css.slice(1), 16);
+	const layers = [{ color: hex(fog), alpha: 1 }, { color: hex(clouds), alpha: cover }];
+	if (traits.second && clouds2) layers.push({ color: hex(clouds2), alpha: cover });
+	if (traits.stars) layers.push({ color: 0xffffff, alpha: PATTERN_COVER.stars });
+	return averageColor(layers);
+}
+
+/**
+ * The lightest of a pattern's looks, which the Preset list starts on when the pattern is chosen.
+ * @param {string} [pattern]   Clouds when none is given
+ * @returns {object}           One of CLOUD_PRESETS
+ */
+export function lightestLook(pattern) {
+	const looks = presetsFor(pattern);
+	const light = (look) => luminance(lookColor(look));
+	return looks.reduce((best, look) => (light(look) > light(best) ? look : best), looks[0]);
 }
