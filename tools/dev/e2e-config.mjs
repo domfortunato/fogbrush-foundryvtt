@@ -15,15 +15,15 @@
 // - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward, with what
 //   was typed in it), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
-// - the Clouds section's Preset fills in a look's fog colour (GM's and players') and cloud colour, saves nothing until
+// - the Fog Texture section's Preset fills in a look's fog colour (GM's and players') and colour, saves nothing until
 //   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand;
-//   Space fills in both cloud colours and switches Stars on, and a look with one cloud colour empties the second;
 // - Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other.
 // - the Pattern above the Preset list, and under it the two colours it fills in, one after the other;
-// - the Preset list offers the chosen pattern's looks only: the seven Clouds looks, then with Stone chosen the four
-//   Stone looks, with Earth the two Earth looks, each list on none of them for colours that are not one of its looks;
-//   Granite and Loam fill in their colours and empty the second colour, the pattern as it was; saved, the window
-//   opens on Stone with the Stone looks and Granite chosen.
+// - the Preset list offers the chosen pattern's looks only, each list on none of them for colours that are not one
+//   of its looks: with Space, Violet Nebula, which fills in both nebula colours (and no Stars box: the stars are
+//   Space's own); with Clouds the six Clouds looks, Night Smoke emptying the second colour; with Stone the four Stone
+//   looks, with Earth the two Earth looks; Granite and Loam fill in their colours and empty the second colour, the
+//   pattern as it was; saved, the window opens on Stone with the Stone looks and Granite chosen.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
@@ -304,35 +304,43 @@ try {
 		return {
 			chosen: form?.querySelector("select.fog-brush-preset")?.value, gm: val("gmColorTint"),
 			player: val("playerColorTint"), clouds: val("cloudsColor"), clouds2: val("cloudsColor2"),
-			stars: form?.querySelector("[name$='.stars']")?.checked ?? null, pattern: val("cloudsPattern"),
+			starsBox: Boolean(form?.querySelector("[name$='.stars']")), pattern: val("cloudsPattern"),
 			options: [...(form?.querySelector("select.fog-brush-preset")?.options ?? [])].map((o) => o.value)
 		};
 	}, SCENE);
-	await choose("space");
-	await page.waitForTimeout(scaled(300));
-	const space = await filledIn();
-	p.check((space.gm === "#05060c") && (space.player === "#05060c") && (space.clouds === "#6a3f96")
-		&& (space.clouds2 === "#18505a") && (space.stars === true) && (space.chosen === "space"),
-	"choosing Space fills in its fog colour and both cloud colours, and switches Stars on", space);
-	await choose("nightSmoke");
-	await page.waitForTimeout(scaled(300));
-	const smoke = await filledIn();
-	p.check((smoke.clouds2 === "") && (smoke.stars === true) && (smoke.chosen === "nightSmoke"),
-		"Night Smoke after it empties the second cloud colour and leaves Stars as they were", smoke);
 	// The list offers the chosen pattern's looks only, and a look fills in its colours under the pattern chosen
-	const CLOUD_LOOKS = ["", "nightSmoke", "storm", "grayMist", "dust", "miasma", "ash", "space"];
+	const CLOUD_LOOKS = ["", "nightSmoke", "storm", "grayMist", "dust", "miasma", "ash"];
+	const SPACE_LOOKS = ["", "violetNebula"];
 	const STONE_LOOKS = ["", "granite", "slate", "sandstone", "basalt"];
 	const EARTH_LOOKS = ["", "loam", "clay"];
 	const offers = (seen, looks) => seen.options.join() === looks.join();
-	p.check(offers(smoke, CLOUD_LOOKS) && (smoke.pattern === "clouds"),
-		"with the Clouds pattern the Preset list offers the seven Clouds looks, and no other", smoke);
-	await choose("space");
+	await setField(page, SCENE, "cloudsPattern", "space");
 	await page.waitForTimeout(scaled(300));
+	const spaceList = await filledIn();
+	await choose("violetNebula");
+	await page.waitForTimeout(scaled(300));
+	const space = await filledIn();
+	p.check(offers(spaceList, SPACE_LOOKS) && (spaceList.chosen === "") && !spaceList.starsBox
+		&& (space.pattern === "space") && (space.gm === "#05060c") && (space.player === "#05060c")
+		&& (space.clouds === "#6a3f96") && (space.clouds2 === "#18505a") && (space.chosen === "violetNebula"),
+	"the Pattern set to Space: the list offers Violet Nebula, which fills in its fog colour and both nebula colours; "
+		+ "the window has no Stars box", { spaceList, space });
+	await setField(page, SCENE, "cloudsPattern", "clouds");
+	await page.waitForTimeout(scaled(300));
+	const cloudList = await filledIn();
+	await choose("nightSmoke");
+	await page.waitForTimeout(scaled(300));
+	const smoke = await filledIn();
+	p.check(offers(cloudList, CLOUD_LOOKS) && (cloudList.chosen === "") && (smoke.clouds2 === "")
+		&& (smoke.chosen === "nightSmoke"),
+	"the Pattern set to Clouds: the list offers the six Clouds looks, and no other, on none for Violet Nebula's "
+		+ "colours; Night Smoke empties the second colour", { cloudList, smoke });
+	await setField(page, SCENE, "cloudsColor2", "#18505a");
 	await setField(page, SCENE, "cloudsPattern", "stone");
 	await page.waitForTimeout(scaled(300));
 	const stoneList = await filledIn();
-	p.check(offers(stoneList, STONE_LOOKS) && (stoneList.chosen === "") && (stoneList.clouds === "#6a3f96"),
-		"the Pattern set to Stone: the list offers the four Stone looks only, on none for Space's colours, which stay",
+	p.check(offers(stoneList, STONE_LOOKS) && (stoneList.chosen === "") && (stoneList.clouds === "#343a4a"),
+		"the Pattern set to Stone: the list offers the four Stone looks only, on none for the colours shown, which stay",
 		stoneList);
 	await choose("granite");
 	await page.waitForTimeout(scaled(300));

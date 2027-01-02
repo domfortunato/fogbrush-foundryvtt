@@ -11,13 +11,14 @@
 // - Drift moves them, mostly east, about half a grid space a second at 100, map and padding together; at 0 they
 //   stay still;
 // - off again: no clouds, and the Scene's texture is kept for its next draw, which uses it again;
-// - Stars: points of light over the clouds, sharp (no filter: cut by the soft mask Soft Fog Edges draws), over the
-//   padding too, from a texture of their own laid from the canvas's origin; brighter than the clouds on the player's
-//   screen, and none where the map is revealed;
-// - a second cloud colour lays a second cloud texture over the first (map and padding), at the same strength, size
+// - the Space pattern: the clouds' texture as its nebula, softened as the clouds are, and stars: points of light over
+//   it, sharp (no filter: cut by the soft mask Soft Fog Edges draws), over the padding too, from a texture of their own
+//   laid from the canvas's origin; brighter than the nebula on the player's screen, and none where the map is revealed;
+// - Space's second colour lays a second nebula texture over the first (map and padding), at the same strength, size
 //   and origin, in its own colour;
 // - with the Blurred Map ticked too, Cloud Fog wins: no blurred map, the colour at the fog's opacity, the clouds and
-//   stars at their strength, the player's fog as it was; Cloud Fog off, the Blurred Map comes back.
+//   stars at their strength, the player's fog as it was; Cloud Fog off, the Blurred Map comes back;
+// - the Clouds pattern with a second colour set: one layer of clouds and no stars;
 // - the Stone pattern: a texture of its own (the same on both screens), drawn as the clouds are but sharp (no filter:
 //   cut by the soft mask), at half their scale, laid from the canvas's origin and still at Drift 100, in one colour
 //   though a second is set; under fog the player sees it between the fog colour and its colour, the GM the same at the
@@ -234,7 +235,7 @@ try {
 		return screenBlock(page, point, 100);
 	};
 	const dark = { map: await block(pl, centre), padding: await block(pl, padCentre) };
-	await setFlags(gm, { stars: true });
+	await setFlags(gm, { cloudsPattern: "space" });
 	await until(pl, () => canvas.ready && canvas.fogBrush?.stars, null, { timeout: 20000 });
 	await until(gm, () => canvas.ready && canvas.fogBrush?.stars, null, { timeout: 20000 });
 	// The soft mask is drawn on the canvas's ticker
@@ -258,6 +259,9 @@ try {
 		const box = L.paddingStars;
 		const top = Math.max(L.clouds.zIndex, L.clouds2?.zIndex ?? 0);
 		return s ? {
+			// The nebula: the clouds' own texture (the player's page has it), softened as they are
+			nebula: (globalThis.__fbTexture ? L.clouds.texture === globalThis.__fbTexture : true)
+				&& Boolean(L.clouds.filters?.includes(L.blur)),
 			tiling: s instanceof PIXI.TilingSprite, inLayer: s.parent === L, sharp: !s.filters?.length,
 			softCut: s.mask?.texture instanceof PIXI.RenderTexture, overClouds: s.zIndex > top,
 			under: s.zIndex < L.fogImageOverlayLayer.zIndex, alpha: s.alpha, own: s.texture !== L.clouds.texture,
@@ -270,13 +274,14 @@ try {
 		} : null;
 	});
 	const st = { gm: await starry(gm), player: await starry(pl) };
-	const placedStars = (l) => Boolean(l?.tiling && l.inLayer && l.sharp && l.softCut && l.overClouds && l.under
-		&& l.own && near(l.origin, [0, 0], 1e-6) && l.padding?.shaped && l.padding.over && l.padding.sameTexture);
+	const placedStars = (l) => Boolean(l?.nebula && l.tiling && l.inLayer && l.sharp && l.softCut && l.overClouds
+		&& l.under && l.own && near(l.origin, [0, 0], 1e-6) && l.padding?.shaped && l.padding.over
+		&& l.padding.sameTexture);
 	const starsOk = placedStars(st.gm) && placedStars(st.player) && near(st.player.alpha, 1)
 		&& near(st.player.padding.alpha, 1);
 	p.check(starsOk,
-		"Stars: in the layer over the clouds and under the Fog Picture, sharp, cut by the soft mask, from the canvas's "
-		+ "origin; over the padding band for band; at the fog's opacity", st);
+		"Space: the clouds' texture as its nebula, softened; stars in the layer over it and under the Fog Picture, sharp, "
+		+ "cut by the soft mask, from the canvas's origin; over the padding band for band; at the fog's opacity", st);
 	const brightest = (rows) => Math.max(...rows.flat().map(brightness));
 	const lit = (rows, above) => rows.flat().filter((px) => brightness(px) > above).length;
 	const starsNow = { map: await block(pl, centre), padding: await block(pl, padCentre) };
@@ -322,8 +327,8 @@ try {
 		&& (l.tint === 0x00c000) && near(l.alpha, 1) && near(l.origin, l.first, 1e-6) && l.padding?.shaped
 		&& (l.padding.tint === 0x00c000) && near(l.padding.alpha, 1) && l.padding.over && l.padding.sameTexture);
 	p.check(placedSecond(two.gm) && placedSecond(two.player),
-		"a second cloud colour: a texture of its own over the first clouds, in that colour, at the same strength, size and "
-		+ "origin, cut and softened as they are; over the padding band for band", two);
+		"Space's second colour: a texture of its own over the first nebula, in that colour, at the same strength, size "
+		+ "and origin, cut and softened as it is; over the padding band for band", two);
 	const green = await pixels(pl, centre, strips, { hidePause: true });
 	const greener = green.filter((px, i) => ((px[1] - px[0]) >= 12) && ((px[1] - onPl.fog[i][1]) >= 8)).length;
 	p.check(greener >= 10, "and the player's fog shows the second colour among the first",
@@ -371,8 +376,7 @@ try {
 	p.check(near(mapBack, 0.33), "Cloud Fog off, the Blurred Map shows, the colour over it at a third",
 		{ colour: mapBack });
 
-	// Stone, at Drift 100 and with the second colour still set, the Blurred Map and the stars off: switching the pattern
-	// draws the canvas again
+	// Switching the pattern draws the canvas again
 	const patternLook = (page) => page.evaluate(() => {
 		const L = canvas.fogBrush;
 		const c = L.clouds;
@@ -399,9 +403,20 @@ try {
 		// The soft mask is drawn on the canvas's ticker
 		await pl.waitForTimeout(scaled(800));
 	};
-	await redrawn({
-		clouds: true, cloudsPattern: "stone", cloudsDrift: 100, stars: null, blurredMap: null, blurredMapDim: null
+	// Clouds, with Space's second colour still set: one layer, no stars
+	await redrawn({ clouds: true, cloudsPattern: "clouds", blurredMap: null, blurredMapDim: null });
+	const plain = await pl.evaluate(() => {
+		const L = canvas.fogBrush;
+		return {
+			clouds: Boolean(L.clouds), second: Boolean(L.clouds2 || L.paddingClouds2),
+			stars: Boolean(L.stars || L.paddingStars), colour2: canvas.scene.getFlag("fog-brush", "cloudsColor2")
+		};
 	});
+	p.check(plain.clouds && !plain.second && !plain.stars && (plain.colour2 === "#00c000"),
+		"the Clouds pattern, though the Scene has a second colour: one layer of clouds, and no stars", plain);
+
+	// Stone, at Drift 100 and with the second colour still set
+	await redrawn({ cloudsPattern: "stone", cloudsDrift: 100 });
 	const stone = { gm: await patternLook(gm), player: await patternLook(pl) };
 	const stoneTex = { gm: await textureAlpha(gm), player: await textureAlpha(pl) };
 	p.check(Boolean(stone.player?.notClouds) && Array.isArray(stoneTex.player)
