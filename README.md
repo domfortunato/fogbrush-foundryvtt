@@ -61,6 +61,19 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   - **Reveal Rooms When a Door Opens**: opening a door removes the fog from the room on each side of
     it, for play without tokens.
 
+### The Fog Texture's patterns
+
+The same dungeon as a player sees it, with the fog removed from the rooms the party has explored.
+
+| Clouds (Night Smoke) | Stone (Granite) |
+|---|---|
+| ![Clouds: soft blue-grey billows over a near-black fog around the explored rooms](docs/fog-textures/clouds.webp) | ![Stone: grey blocks of rock split by dark cracks around the explored rooms](docs/fog-textures/stone.webp) |
+| **Earth (Loam)** | **Space (Violet Nebula)** |
+| ![Earth: brown soil with flecks and pebbles around the explored rooms](docs/fog-textures/earth.webp) | ![Space: a violet and teal nebula among stars around the explored rooms](docs/fog-textures/space.webp) |
+
+These are screenshots of the module in Foundry. The map was drawn for them and uses no
+third-party art.
+
 ## Fog API
 
 The module exposes `game.modules.get("fog-brush").api`, with GM-only methods to remove or apply fog
