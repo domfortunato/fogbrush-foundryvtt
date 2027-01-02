@@ -71,7 +71,7 @@
 		"clouds": "Cloud Fog",
 		"cloudsHint": "Draws soft clouds in the cloud color over the fog color, the same on every screen. They lie under the Fog Picture, so a see-through picture lets them show. The Preset list fills in fog and cloud colors that go well together. It does not go with Blurred Map Fog: ticking either unticks the other.",
 		"cloudsPreset": "Preset",
-		"cloudsPresetHint": "Fills in the fog color, for GMs and players alike, and the cloud color with a look whose colors go well together. Nothing is kept until you save.",
+		"cloudsPresetHint": "Fills in the GM and Player Background Color in Fog Settings, the cloud color and the second cloud color, and for Space, ticks Stars. The list itself is not saved: it shows the look your colors make, or Your own colors once you change one. Nothing is kept until you save.",
 		"cloudsPresetNone": "Your own colors",
 		"cloudsPresets": {
 			"nightSmoke": "Night Smoke",
