@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-	CLOUD_SIDE, PATTERN_SCALE, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha, paintStar, patternTexture, starAlpha,
-	stoneAlpha
+	CLOUD_SIDE, PATTERN_SCALE, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha, paintBlob, paintStar, patternTexture,
+	starAlpha, stoneAlpha
 } from "../src/module/clouds.js";
 
 const SIDE = 256;
@@ -150,4 +150,33 @@ test("every pattern has a scale and a name in the language file; an unknown one 
 	assert.equal(PATTERN_SCALE.stone, 0.5);
 	assert.deepEqual(Object.keys(en.FOGBRUSH.cloudsPatterns), PATTERNS);
 	assert.throws(() => patternTexture("sand", 1), /sand/);
+});
+
+test("a pebble's shape: stretched along its angle, turned, its rim rippled, wrapping round the texture's edges", () => {
+	const S = CLOUD_SIDE;
+	const paint = (x, y, radius, shape) => {
+		const alpha = new Float32Array(S * S);
+		paintBlob(alpha, x, y, radius, shape, (_, strength) => strength);
+		return alpha;
+	};
+	// How many pixels out from the middle (256, 256) the blob is more than half there, stepping (dx, dy) at a time
+	const reach = (alpha, dx, dy) => {
+		let n = 0;
+		while (alpha[((256 + (dy * (n + 1))) * S) + 256 + (dx * (n + 1))] > 0.5) n++;
+		return n;
+	};
+	const round = paint(256.5, 256.5, 10, { aspect: 1, angle: 0, waves: [] });
+	const long = paint(256.5, 256.5, 10, { aspect: 2, angle: 0, waves: [] });
+	const turned = paint(256.5, 256.5, 10, { aspect: 2, angle: Math.PI / 2, waves: [] });
+	const rippled = paint(256.5, 256.5, 10, { aspect: 1, angle: 0, waves: [[4, 0.3, 0]] });
+	assert.equal(reach(round, 1, 0), reach(round, 0, 1), "round without stretch or ripple");
+	assert.ok(Math.abs(reach(long, 1, 0) - (2 * reach(round, 1, 0))) <= 2, "twice as long along its angle");
+	assert.ok(Math.abs(reach(long, 0, 1) - reach(round, 0, 1)) <= 1, "and as wide across it");
+	assert.ok(Math.abs(reach(turned, 0, 1) - reach(long, 1, 0)) <= 1, "turned a quarter, long the other way");
+	assert.ok(reach(rippled, 1, 0) > reach(round, 1, 0) + 1, "rippled: further out where a ripple peaks");
+	assert.ok(reach(rippled, 1, 1) < reach(round, 1, 1) - 1, "and in where it dips");
+	const corner = paint(0, 0, 3, { aspect: 1.5, angle: 1, waves: [[3, 0.2, 2]] });
+	const at = (x, y) => corner[(y * S) + x];
+	assert.ok((at(0, 0) > 0) && (at(S - 1, 0) > 0) && (at(0, S - 1) > 0) && (at(S - 1, S - 1) > 0), "wrapping at the corner");
+	assert.equal(at(256, 256), 0, "and nothing far from it");
 });

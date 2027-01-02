@@ -310,30 +310,49 @@ export function stoneAlpha(seed) {
 }
 
 /**
- * Paint a soft disc into `alpha` (CLOUD_SIDE square), wrapping round its edges: `fn(old, strength)` gives each
- * pixel's new value, strength 1 inside the disc falling to 0 at its rim.
+ * Paint an irregular soft blob into `alpha` (CLOUD_SIDE square), wrapping round its edges as the texture repeats: a
+ * circle of `radius` stretched `aspect` times along `angle`, its rim rippled by `waves` (each [k, amplitude, phase]: k
+ * ripples round it, the amplitude a share of the radius). `fn(old, strength, dx, dy, reach)` gives each pixel's new
+ * value: strength 1 inside falling to 0 at the rim, dx and dy from the centre, reach the blob's mean radius.
+ * @param {Float32Array} alpha
+ * @param {number} x
+ * @param {number} y
+ * @param {number} radius
+ * @param {{aspect: number, angle: number, waves: number[][]}} shape
+ * @param {(old: number, strength: number, dx: number, dy: number, reach: number) => number} fn
  */
-function disc(alpha, x, y, radius, fn) {
+export function paintBlob(alpha, x, y, radius, { aspect, angle, waves }, fn) {
 	const side = CLOUD_SIDE;
-	const reach = Math.ceil(radius + 1);
+	const cos = Math.cos(angle);
+	const sin = Math.sin(angle);
+	const most = radius * (1 + waves.reduce((sum, [, a]) => sum + Math.abs(a), 0)) * aspect;
+	const reach = Math.ceil(most + 1);
 	for (let py = Math.floor(y) - reach; py <= Math.floor(y) + reach; py++) {
 		for (let px = Math.floor(x) - reach; px <= Math.floor(x) + reach; px++) {
-			const d = Math.hypot((px + 0.5) - x, (py + 0.5) - y);
-			const s = 1 - smoothstep(radius - 0.8, radius + 0.6, d);
+			const dx = (px + 0.5) - x;
+			const dy = (py + 0.5) - y;
+			const u = ((dx * cos) + (dy * sin)) / aspect;
+			const v = (dy * cos) - (dx * sin);
+			const d = Math.hypot(u, v);
+			const t = Math.atan2(v, u);
+			let r = radius;
+			for (const [k, a, p] of waves) r += radius * a * Math.cos((k * t) + p);
+			const s = 1 - smoothstep(r - 0.8, r + 0.6, d);
 			if (s <= 0) continue;
-			const k = ((((py % side) + side) % side) * side) + (((px % side) + side) % side);
-			alpha[k] = fn(alpha[k], s);
+			const i = ((((py % side) + side) % side) * side) + (((px % side) + side) % side);
+			alpha[i] = fn(alpha[i], s, dx, dy, r * Math.sqrt(aspect));
 		}
 	}
 }
 
 /** The Earth pattern's pebbles and dark specks over the texture's square. */
-export const PEBBLES = 160;
+export const PEBBLES = 190;
 const SPECKS = 700;
 
 /**
  * The Earth pattern's alpha, CLOUD_SIDE square, one byte a pixel, row by row, tiling as the clouds' does: soil in
- * clods and fine grain, dark specks, and pebbles, each lit from the top left with its shadow to the bottom right.
+ * clods and fine grain, dark flecks, and pebbles of many sizes and shapes (mostly small, a few large; each stretched,
+ * turned and rippled its own way), lit from the top left across each one, with its shadow to the bottom right.
  * @param {number} seed
  * @returns {Uint8ClampedArray}
  */
@@ -348,18 +367,35 @@ export function earthAlpha(seed) {
 	for (let k = 0; k < alpha.length; k++) {
 		alpha[k] = 118 + (clods[k] * 58) + (lumps[k] * 32) + (mid[k] * 18) + (grain[k] * 16) + ((next() - 0.5) * 34);
 	}
+	// A shape of its own: stretched up to 1 + `stretch` times, turned any way, its rim rippled in threes and fours up to
+	// `ripple` of its radius (and a little in twos and fives)
+	const shapeOf = (stretch, ripple) => ({
+		aspect: 1 + (next() * stretch), angle: next() * Math.PI,
+		waves: [
+			[2, next() * 0.1, next() * 6.283], [3, next() * ripple, next() * 6.283],
+			[4, next() * ripple * 0.5, next() * 6.283], [5, next() * 0.06, next() * 6.283]
+		]
+	});
 	for (let i = 0; i < SPECKS; i++) {
 		const v = 30 + (next() * 50);
-		disc(alpha, next() * side, next() * side, 0.7 + (next() * 1.2), (a, s) => a + ((Math.min(a, v) - a) * s));
+		const x = next() * side;
+		const y = next() * side;
+		const r = 0.6 + ((next() ** 2) * 1.8);
+		paintBlob(alpha, x, y, r, shapeOf(0.7, 0.2), (a, s) => a + ((Math.min(a, v) - a) * s));
 	}
 	for (let i = 0; i < PEBBLES; i++) {
 		const x = next() * side;
 		const y = next() * side;
-		const r = 1.6 + ((next() ** 2) * 3);
-		const v = 150 + (next() * 50);
-		disc(alpha, x + (r * 0.4), y + (r * 0.5), r, (a, s) => a + ((Math.min(a, 50) - a) * s * 0.7));
-		disc(alpha, x, y, r, (a, s) => a + ((v - a) * s));
-		disc(alpha, x - (r * 0.3), y - (r * 0.35), r * 0.4, (a, s) => a + ((Math.min(255, v + 25) - a) * s * 0.6));
+		const r = 1.1 + ((next() ** 2.5) * 4.5);
+		const v = 145 + (next() * 55);
+		const shape = shapeOf(0.6, 0.24);
+		paintBlob(alpha, x + (r * 0.4), y + (r * 0.5), r, shape, (a, s) => a + ((Math.min(a, 50) - a) * s * 0.7));
+		paintBlob(alpha, x, y, r, shape, (a, s, dx, dy, reach) => {
+			const lit = -((dx + dy) * Math.SQRT1_2) / reach;
+			return a + (((v + (lit * 24)) - a) * s);
+		});
+		paintBlob(alpha, x - (r * 0.3), y - (r * 0.35), r * 0.35, shape,
+			(a, s) => a + ((Math.min(255, v + 30) - a) * s * 0.5));
 	}
 	return Uint8ClampedArray.from(alpha);
 }

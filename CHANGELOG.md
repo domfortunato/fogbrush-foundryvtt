@@ -12,7 +12,7 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
     drifting. A Second Color lays a second layer of clouds, shaped apart from the first, over them:
     a nebula of two colours.
   - **Stone**: blocks of rock split by dark cracks, large and small mixed, lit from the top left.
-  - **Earth**: soil with pebbles.
+  - **Earth**: soil with dark flecks and pebbles of many sizes and shapes.
 
   Stone and Earth stay sharp at a soft fog edge and stay still. Strength, Size and the colour change
   in place. The pattern lies under the Fog Picture, so a see-through picture shows it. Textured Fog
