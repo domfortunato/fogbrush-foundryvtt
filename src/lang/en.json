@@ -58,6 +58,8 @@
 		"playerColorTint": "Player Fog Color",
 		"playerFogAlpha": "Player Fog Opacity",
 		"playerFogAlphaHint": "How opaque the fog is on a player's screen, 0 to 100. At 100 players see nothing under fog that is not revealed; lower, they see the map faintly through it, and any token Foundry shows them there too.",
+		"matchBackground": "Match the Background",
+		"matchBackgroundHint": "Shows the fog's color, with its texture's color mixed in, in place of the Scene's Background Color: beyond the margin around the map, and where the map itself is see-through. Each user gets the fog's color as they see it. The Background Color in Scene Configuration stays as saved, and while this is on, a color tried there does not show.",
 
 		"blurredMapSettings": "Blurred Map",
 		"blurredMap": "Use the Blurred Map",

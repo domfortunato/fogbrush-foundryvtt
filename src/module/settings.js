@@ -49,6 +49,11 @@ export function registerSettings() {
 			// 100 (opaque) is how players have always seen the fog. Not named `playerColorAlpha`, a key that
 			// older Scenes may still carry with a value nobody set for this setting.
 			playerFogAlpha: percent(100, { label: "FOGBRUSH.playerFogAlpha", hint: "FOGBRUSH.playerFogAlphaHint" }),
+			// Beyond the margin and under a see-through map, the fog's colour on the whole in place of the Scene's
+			// Background Color, as this user sees the fog; shown, never saved to the Scene (MaskLayer#backgroundColor)
+			matchBackground: new BooleanField({
+				initial: true, label: "FOGBRUSH.matchBackground", hint: "FOGBRUSH.matchBackgroundHint"
+			}),
 			// The viewed Level's background, blurred, under the fog colour. Off: the fog is flat colour.
 			blurredMap: new BooleanField({ initial: false, label: "FOGBRUSH.blurredMap", hint: "FOGBRUSH.blurredMapHint" }),
 			blurredMapStrength: percent(50, {

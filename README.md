@@ -44,6 +44,9 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   a Fog Picture to hide it; the file chosen is kept.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
   (opaque by default; lower, players see the map faintly through the fog).
+- **Match the Background**, on by default: beyond the margin around the map, each screen shows the
+  fog's color, its texture's color mixed in, in place of the Scene's Background Color, so the fog
+  does not end in Foundry's grey. The Scene's own Background Color stays as saved.
 - **Player View** on the toolbar: see the fog as your players do, until you switch it off.
 - **Player Tokens Over the Fog**: the party's tokens stay in sight over the fog; every other token
   stays hidden under it until the fog there is removed.

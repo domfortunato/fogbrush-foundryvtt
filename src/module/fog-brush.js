@@ -145,6 +145,11 @@ async function revealDoor(wall, attempt = 0) {
 	}
 }
 
+// Match the Background: core asks for the Scene's colours before the layer draws, and again whenever showFogAs finds
+// the fog's colour changed
+Hooks.on("configureCanvasEnvironment", (config) => canvas.fogBrush?._configureEnvironment(config));
+Hooks.on("initializeCanvasEnvironment", () => canvas.fogBrush?._environmentReady());
+
 Hooks.on("canvasInit", () => {
 	const layer = canvas.fogBrush;
 	const overlayFile = layer?.getSetting("fogPicture") ? layer.getSetting("fogImageOverlayFilePath") : "";

@@ -7,7 +7,10 @@
 
 import BrushPreview from "./BrushPreview.js";
 import OverFog, { playerMovementShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
-import { BILLOWS, CLOUD_SIDE, PATTERN_LOOKS, PATTERNS, cloudSeed, patternTexture, starTexture } from "../clouds.js";
+import { averageColor } from "../background.js";
+import {
+	BILLOWS, CLOUD_SIDE, PATTERN_LOOKS, PATTERNS, cloudSeed, patternTexture, starTexture, textureCover
+} from "../clouds.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -49,8 +52,9 @@ const DRIFT_WAY = Object.freeze({ x: 0.94, y: 0.34 });
 
 /** Scene settings that only change how the fog looks: showFogAs and the padding fog read them as they stand. */
 const LOOK_KEYS = new Set([
-	"gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha", "blurredMapDim",
-	"fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha", "cloudsColor", "cloudsStrength", "cloudsSize", "cloudsDrift"
+	"gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha", "matchBackground",
+	"blurredMapDim", "fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha", "cloudsColor", "cloudsStrength",
+	"cloudsSize", "cloudsDrift"
 ]);
 
 /** Fades in progress at once: each holds a mask-sized texture, so a quicker change finishes the oldest. */
@@ -279,6 +283,71 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			this.paddingFog.tint = tint;
 		}
 		this.#showClouds(alpha);
+		this.#followBackground();
+	}
+
+	/* -------------------------------------------- */
+	/*  Match the Background                        */
+	/* -------------------------------------------- */
+
+	/** The colour Match the Background last gave core for the Scene's background: null for core's own. */
+	#background = null;
+
+	/**
+	 * The colour Match the Background shows in place of the Scene's Background Color, beyond the margin and where the
+	 * map is see-through: the fog's on the whole, as this user sees the fog (showFogAs's colours and opacities), its
+	 * texture's colour mixed in as much as the Scene's own texture covers. Read from the settings, not from what is
+	 * drawn: core asks for it before the layer draws. Each colour counts as much as it shows through those over it,
+	 * so the fog drawn over this colour at any opacity gives this colour again: the margin, its fog over the
+	 * background, matches what lies beyond it.
+	 * @returns {number|null}   null for core's own colour: Match the Background off, or the fog off for the Scene
+	 */
+	backgroundColor() {
+		if (!canvas.scene || !this.getSetting("matchBackground") || !this.getSetting("visible")) return null;
+		const asPlayer = this.seesAsPlayer();
+		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
+		const layers = [{ color: this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint"), alpha }];
+		if (this.getSetting("clouds")) {
+			const named = this.getSetting("cloudsPattern");
+			const pattern = PATTERNS.includes(named) ? named : PATTERNS[0];
+			const look = PATTERN_LOOKS[pattern];
+			const id = canvas.scene.id;
+			const strength = alpha * (this.getSetting("cloudsStrength") / 100);
+			const cover = (seed) => textureCover(patternTexture(pattern, cloudSeed(seed)));
+			layers.push({ color: this.colorSetting("cloudsColor"), alpha: strength * cover(id) });
+			const second = look.second ? this.#cloudsColor2() : null;
+			if (second !== null) layers.push({ color: second, alpha: strength * cover(`${id}:2`) });
+			if (look.stars) {
+				layers.push({ color: 0xffffff, alpha: alpha * textureCover(starTexture(cloudSeed(`${id}:stars`))) });
+			}
+		}
+		return averageColor(layers);
+	}
+
+	/**
+	 * Core's configureCanvasEnvironment hook, as it works out the Scene's colours: the Scene's background colour is the
+	 * fog's while Match the Background is on. Core lays it under the map and the margin, lit as the Scene is.
+	 * @param {object} config   Core's CanvasEnvironmentConfig
+	 */
+	_configureEnvironment(config) {
+		this.#background = this.backgroundColor();
+		if (this.#background !== null) config.backgroundColor = this.#background;
+	}
+
+	/**
+	 * Core's initializeCanvasEnvironment hook, once it has set the colours: beyond the canvas too, the fog's colour as
+	 * it is. Core darkens what it shows there as it darkens the Scene (by token vision's daylight, and by night), but
+	 * the fog it meets is never darkened.
+	 */
+	_environmentReady() {
+		const renderer = canvas.app?.renderer;
+		if ((this.#background !== null) && renderer) renderer.background.color = this.#background;
+	}
+
+	/** After a change to how the fog looks: core's colours worked out again when Match the Background's has changed. */
+	#followBackground() {
+		if (!canvas.ready || !canvas.environment || (this.backgroundColor() === this.#background)) return;
+		canvas.environment.initialize();
 	}
 
 	/* -------------------------------------------- */
@@ -936,6 +1005,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const v = canvas.scene.getFlag("fog-brush", "visible") ?? false;
 		this.visible = !v;
 		await canvas.scene.setFlag("fog-brush", "visible", !v);
+		// Core's background colour again with the fog off, the fog's with it on (Match the Background)
+		this.#followBackground();
 	}
 
 	async _draw() {

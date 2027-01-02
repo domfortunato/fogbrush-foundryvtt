@@ -406,6 +406,9 @@ const made = new Map();
 /** At most this many kept: each is a megabyte on the GPU (clouds, a second layer of them, stars: two Scenes' worth). */
 const KEPT = 6;
 
+/** How much of the fog each texture made covers: its mean alpha, 0 to 1. */
+const covers = new WeakMap();
+
 /**
  * A texture kept under `key`, or made from `alpha()`: white, with that in its alpha, repeating at its edges.
  * @param {string} key
@@ -432,6 +435,7 @@ function keptTexture(key, alpha) {
 	}
 	context.putImageData(image, 0, 0);
 	const texture = PIXI.Texture.from(canvas, { wrapMode: PIXI.WRAP_MODES.REPEAT });
+	covers.set(texture, values.reduce((sum, value) => sum + value, 0) / values.length / 255);
 	made.set(key, texture);
 	if (made.size > KEPT) {
 		const [oldest, old] = made.entries().next().value;
@@ -493,4 +497,13 @@ export function patternTexture(pattern, seed) {
  */
 export function starTexture(seed) {
 	return keptTexture(`stars:${seed}`, () => starAlpha(seed));
+}
+
+/**
+ * How much of the fog a texture of patternTexture's or starTexture's covers, on the whole: its mean alpha.
+ * @param {PIXI.Texture} texture
+ * @returns {number}   0 to 1; 0 for any other texture
+ */
+export function textureCover(texture) {
+	return covers.get(texture) ?? 0;
 }
