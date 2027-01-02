@@ -114,8 +114,12 @@ try {
 		const { x, y } = await at(gm, 0.45, fy);
 		strips.push(...Array.from({ length: 40 }, (_, i) => ({ x: x + (i * 10), y })));
 	}
-	const padCentre = { x: geometry.x + 800, y: geometry.y - 150 };
-	const padStrip = Array.from({ length: 40 }, (_, i) => ({ x: geometry.x + 600 + (i * 10), y: padCentre.y }));
+	// The padding read over 700 px on three rows: the clouds' shape comes from the Scene's id, new each run, and one
+	// 400 px strip lay in a patch of clear sky about one time in forty (a patch this size, one in two thousand)
+	const padCentre = { x: geometry.x + 800, y: geometry.y - 125 };
+	const padStrip = [-190, -150, -60].flatMap((dy) => Array.from({ length: 36 }, (_, i) => ({
+		x: geometry.x + 450 + (i * 20), y: geometry.y + dy
+	})));
 	await viewScene(pl, sceneId);
 	const read = async (page) => ({
 		fog: await pixels(page, centre, strips, { hidePause: true }),
