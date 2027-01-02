@@ -232,11 +232,13 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 					name, type, ...(img ? { img } : {}),
 					...(owner ? { ownership: { [owner]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } } : {})
 				})));
-				const tokens = await canvas.scene.createEmbeddedDocuments("Token", list.map(({ fx, fy, img, token }, i) => ({
-					actorId: actors[i].id, name: actors[i].name, x: r.x + (r.width * fx), y: r.y + (r.height * fy),
+				// Paired by name and actor, never by place: the answer's order is the server's
+				const actorId = (name) => actors.find((a) => a.name === name).id;
+				const tokens = await canvas.scene.createEmbeddedDocuments("Token", list.map(({ name, fx, fy, img, token }) => ({
+					actorId: actorId(name), name, x: r.x + (r.width * fx), y: r.y + (r.height * fy),
 					...(img ? { texture: { src: img } } : {}), ...token
 				})));
-				return tokens.map((t) => t.id);
+				return list.map(({ name }) => tokens.find((t) => t.actorId === actorId(name)).id);
 			}, list);
 		},
 		/** A screenshot into SHOTS, named for the probe; never fails the probe. */
