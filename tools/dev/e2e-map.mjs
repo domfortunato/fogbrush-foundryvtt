@@ -260,13 +260,14 @@ try {
 	// the probe's: probes never activate a Scene.)
 	await gm.evaluate(() => game.settings.set("fog-brush", "dataVersion", 0));
 	await setFlags(gm, { fogPicture: null });
-	const beforeGm = Boolean(await pictured(pl, 1));
+	// The player's picture opacity is still the 50% set above
+	const beforeGm = Boolean(await pictured(pl, 0.5));
 	const gmFirst = Boolean(await pictured(gm, 0.6));
 	p.check(beforeGm && gmFirst, "before a GM has brought the world up to date, a picture chosen with no box of its own "
 		+ "is drawn, as before the box existed, on a player's canvas and on the GM's", await pl.evaluate(() => ({
 		version: game.settings.get("fog-brush", "dataVersion"), flag: canvas.scene.flags["fog-brush"]?.fogPicture ?? null,
 		visible: canvas.fogBrush?.fogImageOverlayLayer?.visible
-	})).then((player) => ({ player, gmFirst })));
+	})).then((player) => ({ beforeGm, player, gmFirst })));
 	await reload(gm);
 	await viewScene(gm, sceneId);
 	const migrated = await until(gm, (id) => (game.settings.get("fog-brush", "dataVersion") === 1)
