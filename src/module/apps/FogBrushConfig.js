@@ -1,4 +1,5 @@
-import { CLOUD_PRESETS, PRESET_KEYS, presetFor } from "../presets.js";
+import { PATTERNS } from "../clouds.js";
+import { CLOUD_PRESETS, PRESET_KEYS, presetFor, presetsFor } from "../presets.js";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -131,16 +132,19 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			else context[key] = value;
 		}
 		this.#shown = Object.fromEntries(Object.keys(fields).map((key) => [key, context[key]]));
-		context.cloudPresets = Object.fromEntries(CLOUD_PRESETS.map(({ id }) => [id, `FOGBRUSH.cloudsPresets.${id}`]));
+		// The Preset list offers the shown pattern's looks (a pattern a Scene's flags name that is not one is clouds)
+		const pattern = PATTERNS.includes(context.cloudsPattern) ? context.cloudsPattern : PATTERNS[0];
+		context.cloudPresets = Object.fromEntries(presetsFor(pattern).map(({ id }) => [id, `FOGBRUSH.cloudsPresets.${id}`]));
 		context.cloudPreset = presetFor(...PRESET_KEYS.map((key) => context[key]));
 		return context;
 	}
 
 	/**
 	 * Textured Fog and the Blurred Map are one or the other: ticking either unticks the other (see
-	 * MaskLayer#drawBlurredMap). The Fog Texture section's Preset: choosing a look fills in its pattern, its fog colour
-	 * (the GM's and the players') and its colours, the second blank if it has none, and Space ticks Stars; a change to
-	 * one of those shows the look they now make, or none. Nothing is saved until Save.
+	 * MaskLayer#drawBlurredMap). The Fog Texture section's Preset list offers the looks for the Pattern chosen above
+	 * it: choosing one fills in its fog colour (the GM's and the players') and its colours, the second blank if it has
+	 * none, and Space ticks Stars; a change to the pattern or one of those colours shows the look they now make, or
+	 * none. Nothing is saved until Save.
 	 * @param {object} formConfig
 	 * @param {Event} event
 	 */
@@ -154,12 +158,11 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 		const select = this.form?.querySelector("select.fog-brush-preset");
 		if (!select) return;
 		const picker = (key) => this.form.querySelector(`[name$=".${key}"]`);
+		if (event.target?.name?.endsWith(".cloudsPattern")) this.#offerPresets(select, event.target.value);
 		if (event.target === select) {
 			const look = CLOUD_PRESETS.find(({ id }) => id === select.value);
 			if (!look) return;
 			// Each picker announces its change, which comes back here and sets the list to what the colours make
-			const pattern = picker("cloudsPattern");
-			if (pattern) pattern.value = look.pattern ?? "clouds";
 			picker("gmColorTint").value = look.fog;
 			picker("playerColorTint").value = look.fog;
 			picker("cloudsColor").value = look.clouds;
@@ -170,6 +173,17 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 		}
 		if (!PRESET_KEYS.some((key) => event.target?.name?.endsWith(`.${key}`))) return;
 		select.value = presetFor(...PRESET_KEYS.map((key) => picker(key)?.value));
+	}
+
+	/**
+	 * Fill the Preset list with a pattern's looks, after Your own colors.
+	 * @param {HTMLSelectElement} select
+	 * @param {string} pattern
+	 */
+	#offerPresets(select, pattern) {
+		const option = (id, label) => new Option(game.i18n.localize(label), id);
+		const looks = presetsFor(pattern).map(({ id }) => option(id, `FOGBRUSH.cloudsPresets.${id}`));
+		select.replaceChildren(option("", "FOGBRUSH.cloudsPresetNone"), ...looks);
 	}
 
 	/**

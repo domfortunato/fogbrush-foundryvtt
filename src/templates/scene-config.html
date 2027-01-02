@@ -19,6 +19,7 @@
     <fieldset>
         <legend>{{localize 'FOGBRUSH.cloudsSettings'}}</legend>
         {{formGroup fields.clouds value=clouds rootId=rootId localize=true}}
+        {{formGroup fields.cloudsPattern value=cloudsPattern rootId=rootId localize=true}}
         <div class="form-group">
             <label for="{{rootId}}-cloudsPreset">{{localize 'FOGBRUSH.cloudsPreset'}}</label>
             <div class="form-fields">
@@ -28,7 +29,6 @@
             </div>
             <p class="hint">{{localize 'FOGBRUSH.cloudsPresetHint'}}</p>
         </div>
-        {{formGroup fields.cloudsPattern value=cloudsPattern rootId=rootId localize=true}}
         {{formGroup fields.cloudsColor value=cloudsColor rootId=rootId localize=true}}
         {{formGroup fields.cloudsColor2 value=cloudsColor2 rootId=rootId localize=true}}
         {{formGroup fields.cloudsStrength value=cloudsStrength rootId=rootId localize=true}}

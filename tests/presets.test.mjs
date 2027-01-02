@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { PATTERNS } from "../src/module/clouds.js";
-import { CLOUD_PRESETS, PRESET_KEYS, presetFor } from "../src/module/presets.js";
+import { CLOUD_PRESETS, PRESET_KEYS, presetFor, presetsFor } from "../src/module/presets.js";
 
 const en = JSON.parse(readFileSync(new URL("../src/lang/en.json", import.meta.url), "utf8"));
 
@@ -60,4 +60,14 @@ test("the Stone and Earth looks: their pattern and the colours chosen for them; 
 	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "", "stone"), "granite");
 	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "#18505a", "stone"), "", "a second colour: not Granite");
 	assert.equal(PRESET_KEYS.at(-1), "cloudsPattern", "the pattern is presetFor's last argument");
+});
+
+test("each pattern's looks, in the list's order: every look under one pattern, none given is clouds", () => {
+	const ids = (pattern) => presetsFor(pattern).map((p) => p.id);
+	assert.deepEqual(ids("clouds"), ["nightSmoke", "storm", "grayMist", "dust", "miasma", "ash", "space"]);
+	assert.deepEqual(ids("stone"), ["granite", "slate", "sandstone", "basalt"]);
+	assert.deepEqual(ids("earth"), ["loam", "clay"]);
+	assert.deepEqual(ids(), ids("clouds"));
+	assert.deepEqual(ids(""), ids("clouds"));
+	assert.deepEqual(PATTERNS.flatMap(ids).sort(), CLOUD_PRESETS.map((p) => p.id).sort(), "every look offered once");
 });

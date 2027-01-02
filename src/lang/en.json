@@ -69,9 +69,9 @@
 
 		"cloudsSettings": "Fog Texture",
 		"clouds": "Textured Fog",
-		"cloudsHint": "Draws a pattern over the fog color, the same on every screen: soft clouds, stone or earth, in its own color. It lies under the Fog Picture, so a see-through picture lets it show. The Preset list fills in a pattern and colors that go well together. It does not go with Blurred Map Fog: ticking either unticks the other.",
+		"cloudsHint": "Draws a pattern over the fog color, the same on every screen: soft clouds, stone or earth, in its own color. It lies under the Fog Picture, so a see-through picture lets it show. The Preset list offers colors that go well with the pattern chosen. It does not go with Blurred Map Fog: ticking either unticks the other.",
 		"cloudsPreset": "Preset",
-		"cloudsPresetHint": "Fills in the pattern, the GM and Player Background Color in Fog Settings, the color and the second color, and for Space, ticks Stars. The list itself is not saved: it shows the look your choices make, or Your own colors once you change one. Nothing is kept until you save.",
+		"cloudsPresetHint": "Looks for the pattern chosen above. Choosing one fills in the GM and Player Background Color in Fog Settings, the color and the second color, and for Space, ticks Stars. The list itself is not saved: it shows the look your colors make, or Your own colors once you change one. Nothing is kept until you save.",
 		"cloudsPresetNone": "Your own colors",
 		"cloudsPresets": {
 			"nightSmoke": "Night Smoke",
@@ -89,7 +89,7 @@
 			"clay": "Clay"
 		},
 		"cloudsPattern": "Pattern",
-		"cloudsPatternHint": "Clouds are soft billows that can drift, in one color or two. Stone is blocks of rock split by dark cracks, large and small mixed, for dungeons and stone halls. Earth is soil with pebbles, for caves and tunnels. Stone and Earth stay sharp at a soft fog edge, and stay still.",
+		"cloudsPatternHint": "Clouds are soft billows that can drift, in one color or two. Stone is blocks of rock split by dark cracks, large and small mixed, for dungeons and stone halls. Earth is soil with pebbles, for caves and tunnels. Stone and Earth stay sharp at a soft fog edge, and stay still. The Preset list below offers looks for the pattern chosen.",
 		"cloudsPatterns": {
 			"clouds": "Clouds",
 			"stone": "Stone",

@@ -1,8 +1,8 @@
 /**
- * Looks for the Fog Texture section's Preset list: a pattern (clouds when none is named), a fog colour (the GM's and
- * the players' alike), the texture's colour and a second colour or none (clouds only), that go well together.
- * Choosing one fills those in in Fog Configuration (and Space switches Stars on); Save keeps them. Each name is
- * FOGBRUSH.cloudsPresets.<id> in the language file.
+ * Looks for the Fog Texture section's Preset list, each for a pattern (clouds when none is named): a fog colour (the
+ * GM's and the players' alike), the texture's colour and a second colour or none (clouds only), that go well together
+ * in that pattern. The list offers the chosen pattern's looks; choosing one fills in its colours in Fog Configuration
+ * (and Space switches Stars on); Save keeps them. Each name is FOGBRUSH.cloudsPresets.<id> in the language file.
  */
 export const CLOUD_PRESETS = Object.freeze([
 	{ id: "nightSmoke", fog: "#0c0e16", clouds: "#343a4a" },
@@ -20,7 +20,16 @@ export const CLOUD_PRESETS = Object.freeze([
 	{ id: "clay", pattern: "earth", fog: "#2e170f", clouds: "#86482f" }
 ].map(Object.freeze));
 
-/** The keys a preset fills in, in presetFor's order. */
+/**
+ * The looks for a pattern, in the list's order.
+ * @param {string} [pattern]   Clouds when none is given
+ * @returns {object[]}
+ */
+export function presetsFor(pattern) {
+	return CLOUD_PRESETS.filter((p) => (p.pattern ?? "clouds") === (pattern || "clouds"));
+}
+
+/** The keys that make a look, in presetFor's order: the colours it fills in, and the pattern it is for. */
 export const PRESET_KEYS = Object.freeze([
 	"gmColorTint", "playerColorTint", "cloudsColor", "cloudsColor2", "cloudsPattern"
 ]);
