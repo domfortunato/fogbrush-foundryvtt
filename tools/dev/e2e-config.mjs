@@ -15,6 +15,8 @@
 // - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward, with what
 //   was typed in it), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
+// - the Clouds section's Preset fills in a look's fog colour (GM's and players') and cloud colour, saves nothing until
+//   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
@@ -219,6 +221,63 @@ try {
 	await save(SCENE);
 	const blanked = await until(page, () => !("assistantColorAlpha" in (canvas.scene.flags["fog-brush"] ?? {})));
 	p.check(Boolean(blanked), "saved blank, the Scene has no Assistant GM opacity of its own (not a stored null)");
+
+	// The Clouds section's Preset: a look's three colours filled in, kept only by Save
+	await page.waitForTimeout(scaled(800));
+	const preset = async () => {
+		await openSceneWindow();
+		return page.evaluate((sel) => {
+			const form = document.querySelector(sel);
+			const select = form?.querySelector("select.fog-brush-preset");
+			const val = (k) => String(form?.querySelector(`[name$=".${k}"]`)?.value ?? "").toLowerCase();
+			return select ? {
+				chosen: select.value, options: [...select.options].map((o) => o.value),
+				inClouds: Boolean(select.closest("fieldset")?.querySelector("[name$='.cloudsColor']")),
+				gm: val("gmColorTint"), player: val("playerColorTint"), clouds: val("cloudsColor")
+			} : null;
+		}, SCENE);
+	};
+	const choose = (value) => page.evaluate(({ sel, value }) => {
+		const select = document.querySelector(sel)?.querySelector("select.fog-brush-preset");
+		if (!select) return false;
+		select.value = value;
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+		return true;
+	}, { sel: SCENE, value });
+	let look = await preset();
+	p.check(Boolean(look?.inClouds) && (look.chosen === "") && look.options.includes("nightSmoke"),
+		"the Clouds section has a Preset list, on none of its looks for the world's colours", look);
+	await countUpdates(page);
+	await choose("nightSmoke");
+	await page.waitForTimeout(scaled(300));
+	look = await page.evaluate((sel) => {
+		const form = document.querySelector(sel);
+		const val = (k) => String(form?.querySelector(`[name$=".${k}"]`)?.value ?? "").toLowerCase();
+		return {
+			chosen: form?.querySelector("select.fog-brush-preset")?.value,
+			gm: val("gmColorTint"), player: val("playerColorTint"), clouds: val("cloudsColor")
+		};
+	}, SCENE);
+	const unsaved = await updates(page);
+	p.check((look.gm === "#0c0e16") && (look.player === "#0c0e16") && (look.clouds === "#343a4a")
+		&& (look.chosen === "nightSmoke") && (unsaved === 0),
+	"choosing Night Smoke fills in the GM's and players' fog colour and the cloud colour, and saves nothing yet",
+	{ look, unsaved });
+	await save(SCENE);
+	const saved = await until(page, () => {
+		const css = (k) => foundry.utils.Color.from(canvas.fogBrush.getSetting(k)).css;
+		return (css("gmColorTint") === "#0c0e16") && (css("playerColorTint") === "#0c0e16")
+			&& (css("cloudsColor") === "#343a4a");
+	});
+	await page.waitForTimeout(scaled(800));
+	look = await preset();
+	p.check(Boolean(saved) && (look?.chosen === "nightSmoke"),
+		"saved, the Scene's fog takes the look's colours, and the window opens on Night Smoke again", { saved, look });
+	await setField(page, SCENE, "cloudsColor", "#ff0000");
+	const byHand = await page.evaluate((sel) => document.querySelector(sel)?.querySelector("select.fog-brush-preset")
+		?.value, SCENE);
+	p.check(byHand === "", "a colour changed by hand shows no preset", byHand);
+	await closeFogWindows();
 
 	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.
 	// The other Scene is made first and viewed by hand: viewScene closes every open window.
