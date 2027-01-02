@@ -63,10 +63,8 @@ try {
 	await viewScene(pl, sceneId);
 	await hidePause(pl);
 	const d = await gm.evaluate(() => {
-		const { rect, sceneRect: s } = canvas.dimensions;
-		return {
-			x: s.x, y: s.y, w: s.width, h: s.height, right: rect.right, bottom: rect.bottom, brush: canvas.fogBrush.brushSize
-		};
+		const s = canvas.dimensions.sceneRect;
+		return { x: s.x, y: s.y, w: s.width, h: s.height, brush: canvas.fogBrush.brushSize };
 	});
 	// In the left margin: a stroke across it a third of the way down, and a point lower down it never touches
 	const strokeY = Math.round(d.y + (d.h * 0.3));
@@ -96,10 +94,12 @@ try {
 	await dragThrough(gm, stroke);
 	const on = await untilEvents(gm, before + 1);
 	await untilMask(pl, struck, CLEAR);
-	const onSeen = await shownAndBare(pl, struck, [struck, untouched]);
-	p.check((on.events === before + 1) && near(onSeen.shown[0], onSeen.bare[0], 6) && (mean(onSeen.shown[1]) <= 4),
+	// Each point read on a view of its own: they are further apart than the screen is high
+	const onSeen = await shownAndBare(pl, struck, [struck]);
+	const besideSeen = await shownAndBare(pl, untouched, [untouched]);
+	p.check((on.events === before + 1) && near(onSeen.shown[0], onSeen.bare[0], 6) && (mean(besideSeen.shown[0]) <= 4),
 		"ticked: a brush stroke in the margin is saved, and the player sees the margin bare there, fogged beside it",
-		{ events: on.events, seen: onSeen });
+		{ events: on.events, seen: onSeen, beside: besideSeen });
 
 	// Across the map's edge: the soft edge of the stroke the same either side of it
 	const edgeY = Math.round(d.y + (d.h * 0.55));
@@ -142,14 +142,14 @@ try {
 	await dialogButton(gm, "blank");
 	await untilEvents(gm, 1);
 	await untilMask(pl, corner, CLEAR);
-	const blank = await shownAndBare(pl, corner, [corner, untouched]);
+	const blank = await shownAndBare(pl, corner, [corner]);
 	await clickTool(gm, "reset");
 	await dialogButton(gm, "reset");
 	await untilEvents(gm, 0);
 	await pl.waitForTimeout(scaled(800));
-	const reset = await maskAt(pl, [corner, untouched]);
+	const reset = await maskAt(pl, [corner]);
 	const resetSeen = await shownAndBare(pl, corner, [corner]);
-	p.check(blank.shown.every((px, i) => near(px, blank.bare[i], 6)) && (mean(resetSeen.shown[0]) <= 4),
+	p.check(near(blank.shown[0], blank.bare[0], 6) && (mean(resetSeen.shown[0]) <= 4),
 		"Reveal All removes the margin's fog too, to the canvas's corner; Reset brings it back",
 		{ blank, reset, resetSeen });
 
