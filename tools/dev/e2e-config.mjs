@@ -19,9 +19,11 @@
 //   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand;
 //   Space fills in both cloud colours and switches Stars on, and a look with one cloud colour empties the second;
 // - Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other.
-// - under the Preset list, the Pattern and the two colours it fills in, one after the other;
-// - a Stone look (Granite) and an Earth look (Loam) fill in their pattern and colours and empty the second colour; a
-//   Clouds look after them puts the pattern back to Clouds; a pattern changed by hand shows no preset.
+// - the Pattern above the Preset list, and under it the two colours it fills in, one after the other;
+// - the Preset list offers the chosen pattern's looks only: the seven Clouds looks, then with Stone chosen the four
+//   Stone looks, with Earth the two Earth looks, each list on none of them for colours that are not one of its looks;
+//   Granite and Loam fill in their colours and empty the second colour, the pattern as it was; saved, the window
+//   opens on Stone with the Stone looks and Granite chosen.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
@@ -252,19 +254,20 @@ try {
 	let look = await preset();
 	p.check(Boolean(look?.inClouds) && (look.chosen === "") && look.options.includes("nightSmoke"),
 		"the Clouds section has a Preset list, on none of its looks for the world's colours", look);
-	// What the Preset fills in in the section lies together under it: the cloud colour, then the second
+	// The Pattern above the Preset list, whose looks are the pattern's; what a look fills in lies together under it
 	const order = await page.evaluate((sel) => {
 		const group = (el) => el?.closest(".form-group");
 		const form = document.querySelector(sel);
 		const list = group(form?.querySelector("select.fog-brush-preset"));
 		const names = [];
-		for (let row = list?.nextElementSibling; row && (names.length < 3); row = row.nextElementSibling) {
+		for (let row = list?.nextElementSibling; row && (names.length < 2); row = row.nextElementSibling) {
 			names.push(row.querySelector("[name]")?.name ?? null);
 		}
-		return names;
+		return { above: list?.previousElementSibling?.querySelector("[name]")?.name ?? null, under: names };
 	}, SCENE);
-	p.check([".cloudsPattern", ".cloudsColor", ".cloudsColor2"].every((end, i) => Boolean(order[i]?.endsWith(end))),
-		"under the Preset list, the Pattern, the Color and then the Second Color", order);
+	p.check(Boolean(order.above?.endsWith(".cloudsPattern") && order.under[0]?.endsWith(".cloudsColor")
+		&& order.under[1]?.endsWith(".cloudsColor2")),
+	"the Pattern above the Preset list; under it the Color and then the Second Color", order);
 	await countUpdates(page);
 	await choose("nightSmoke");
 	await page.waitForTimeout(scaled(300));
@@ -316,34 +319,50 @@ try {
 	const smoke = await filledIn();
 	p.check((smoke.clouds2 === "") && (smoke.stars === true) && (smoke.chosen === "nightSmoke"),
 		"Night Smoke after it empties the second cloud colour and leaves Stars as they were", smoke);
-	// Stone and Earth: each look fills in its pattern as well as its colours; none of them has a second colour
+	// The list offers the chosen pattern's looks only, and a look fills in its colours under the pattern chosen
+	const CLOUD_LOOKS = ["", "nightSmoke", "storm", "grayMist", "dust", "miasma", "ash", "space"];
+	const STONE_LOOKS = ["", "granite", "slate", "sandstone", "basalt"];
+	const EARTH_LOOKS = ["", "loam", "clay"];
+	const offers = (seen, looks) => seen.options.join() === looks.join();
+	p.check(offers(smoke, CLOUD_LOOKS) && (smoke.pattern === "clouds"),
+		"with the Clouds pattern the Preset list offers the seven Clouds looks, and no other", smoke);
 	await choose("space");
 	await page.waitForTimeout(scaled(300));
+	await setField(page, SCENE, "cloudsPattern", "stone");
+	await page.waitForTimeout(scaled(300));
+	const stoneList = await filledIn();
+	p.check(offers(stoneList, STONE_LOOKS) && (stoneList.chosen === "") && (stoneList.clouds === "#6a3f96"),
+		"the Pattern set to Stone: the list offers the four Stone looks only, on none for Space's colours, which stay",
+		stoneList);
 	await choose("granite");
 	await page.waitForTimeout(scaled(300));
 	const granite = await filledIn();
-	const stoneLooks = ["granite", "slate", "sandstone", "basalt", "loam", "clay"];
-	p.check(stoneLooks.every((id) => granite.options.includes(id)) && (granite.pattern === "stone")
-		&& (granite.gm === "#1c1c1f") && (granite.player === "#1c1c1f") && (granite.clouds === "#6b6a66")
-		&& (granite.clouds2 === "") && (granite.chosen === "granite"),
-	"the list has the four Stone and two Earth looks; choosing Granite (after Space) fills in the Stone pattern and "
-		+ "its colours, and empties the second colour", granite);
+	p.check((granite.pattern === "stone") && (granite.gm === "#1c1c1f") && (granite.player === "#1c1c1f")
+		&& (granite.clouds === "#6b6a66") && (granite.clouds2 === "") && (granite.chosen === "granite"),
+	"choosing Granite fills in its colours and empties the second colour, the pattern still Stone", granite);
+	await save(SCENE);
+	const savedStone = await until(page, () => canvas.fogBrush.getSetting("cloudsPattern") === "stone");
+	await page.waitForTimeout(scaled(800));
+	await openSceneWindow();
+	const reopened = await filledIn();
+	p.check(Boolean(savedStone) && (reopened.pattern === "stone") && offers(reopened, STONE_LOOKS)
+		&& (reopened.chosen === "granite"),
+	"saved, the window opens on Stone, offering the Stone looks, with Granite chosen", { savedStone, reopened });
+	await setField(page, SCENE, "cloudsPattern", "earth");
+	await page.waitForTimeout(scaled(300));
+	const earthList = await filledIn();
 	await choose("loam");
 	await page.waitForTimeout(scaled(300));
 	const loam = await filledIn();
-	p.check((loam.pattern === "earth") && (loam.gm === "#1a120b") && (loam.player === "#1a120b")
-		&& (loam.clouds === "#5e4128") && (loam.clouds2 === "") && (loam.chosen === "loam"),
-	"choosing Loam fills in the Earth pattern and its colours", loam);
-	await choose("nightSmoke");
+	p.check(offers(earthList, EARTH_LOOKS) && (earthList.chosen === "") && (loam.pattern === "earth")
+		&& (loam.gm === "#1a120b") && (loam.player === "#1a120b") && (loam.clouds === "#5e4128")
+		&& (loam.clouds2 === "") && (loam.chosen === "loam"),
+	"the Pattern set to Earth: the list offers Loam and Clay; choosing Loam fills in its colours", { earthList, loam });
+	await setField(page, SCENE, "cloudsPattern", "clouds");
 	await page.waitForTimeout(scaled(300));
-	const backToClouds = await filledIn();
-	p.check((backToClouds.pattern === "clouds") && (backToClouds.chosen === "nightSmoke"),
-		"a Clouds look after them puts the pattern back to Clouds", backToClouds);
-	await setField(page, SCENE, "cloudsPattern", "stone");
-	await page.waitForTimeout(scaled(300));
-	const patternByHand = await filledIn();
-	p.check((patternByHand.pattern === "stone") && (patternByHand.chosen === ""),
-		"the pattern changed by hand on Night Smoke's colours shows no preset", patternByHand);
+	const cloudsAgain = await filledIn();
+	p.check(offers(cloudsAgain, CLOUD_LOOKS) && (cloudsAgain.chosen === "") && (cloudsAgain.clouds === "#5e4128"),
+		"back to Clouds with Loam's colours: the Clouds looks again, on none of them", cloudsAgain);
 
 	// Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other, and nothing is saved yet
 	const tick = (key) => page.evaluate(({ sel, key }) => {
