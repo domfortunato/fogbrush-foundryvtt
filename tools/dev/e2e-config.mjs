@@ -19,11 +19,15 @@
 //   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand;
 // - Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other.
 // - the Pattern above the Preset list, and under it the two colours it fills in, one after the other;
-// - the Preset list offers the chosen pattern's looks only, each list on none of them for colours that are not one
-//   of its looks: with Space, Violet Nebula, which fills in both nebula colours (and no Stars box: the stars are
-//   Space's own); with Clouds the six Clouds looks, Night Smoke emptying the second colour; with Stone the four Stone
-//   looks, with Earth the two Earth looks; Granite and Loam fill in their colours and empty the second colour, the
-//   pattern as it was; saved, the window opens on Stone with the Stone looks and Granite chosen.
+// - the list's blank entry, for colours that are no look, reads Your Custom Colors;
+// - Use a Fog Texture ticked on the module's default colours starts on the lightest Clouds look, Gray Mist, its
+//   colours filled in; ticked on colours of one's own, it keeps them;
+// - the Preset list offers the chosen pattern's looks only, and a Pattern change starts on that pattern's lightest
+//   look, its colours filled in: with Space, Crimson Nebula (the list offering Violet, Crimson and Golden Nebula and
+//   Deep Space; Violet Nebula fills in both nebula colours; no Stars box: the stars are Space's own); with Clouds,
+//   Gray Mist, among the six Clouds looks, Night Smoke emptying the second colour; with Stone, Sandstone, among the
+//   five Stone looks; with Earth, Clay, among the three Earth looks; Granite and Loam fill in their colours and empty
+//   the second colour, the pattern as it was; saved, the window opens on Stone with the Stone looks and Granite chosen.
 // - every label sits on one line, and the labels name the fog's colours and opacities as the fog's (GM Fog Color, not
 //   GM Background Color) and each section's switch as "Use a ..."; the world's window is Default Fog Configuration;
 // - a setting that does nothing is greyed out (disabled, its row dimmed): Blur and Darken while the Blurred Map is
@@ -344,6 +348,7 @@ try {
 			const val = (k) => String(form?.querySelector(`[name$=".${k}"]`)?.value ?? "").toLowerCase();
 			return select ? {
 				chosen: select.value, options: [...select.options].map((o) => o.value),
+				none: select.querySelector("option[value='']")?.textContent ?? null,
 				inClouds: Boolean(select.closest("fieldset")?.querySelector("[name$='.cloudsColor']")),
 				gm: val("gmColorTint"), player: val("playerColorTint"), clouds: val("cloudsColor")
 			} : null;
@@ -356,9 +361,25 @@ try {
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 		return true;
 	}, { sel: SCENE, value });
+	/** What the Preset list and the colours it fills in show now, and the list's looks. */
+	const filledIn = () => page.evaluate((sel) => {
+		const form = document.querySelector(sel);
+		const val = (k) => String(form?.querySelector(`[name$=".${k}"]`)?.value ?? "").toLowerCase();
+		return {
+			chosen: form?.querySelector("select.fog-brush-preset")?.value, gm: val("gmColorTint"),
+			player: val("playerColorTint"), clouds: val("cloudsColor"), clouds2: val("cloudsColor2"),
+			starsBox: Boolean(form?.querySelector("[name$='.stars']")), pattern: val("cloudsPattern"),
+			options: [...(form?.querySelector("select.fog-brush-preset")?.options ?? [])].map((o) => o.value)
+		};
+	}, SCENE);
+	/** Whether what is shown is a look: its id chosen, its fog colour for the GM and players, its colours. */
+	const showsLook = (seen, id, fog, clouds, clouds2 = "") => (seen.chosen === id) && (seen.gm === fog)
+		&& (seen.player === fog) && (seen.clouds === clouds) && (seen.clouds2 === clouds2);
 	let look = await preset();
 	p.check(Boolean(look?.inClouds) && (look.chosen === "") && look.options.includes("nightSmoke"),
 		"the Clouds section has a Preset list, on none of its looks for the world's colours", look);
+	p.check(look?.none === "Your Custom Colors", "the list's entry for colours that are no look reads Your Custom Colors",
+		look?.none);
 	// The Pattern above the Preset list, whose looks are the pattern's; what a look fills in lies together under it
 	const order = await page.evaluate((sel) => {
 		const group = (el) => el?.closest(".form-group");
@@ -373,6 +394,10 @@ try {
 	p.check(Boolean(order.above?.endsWith(".cloudsPattern") && order.under[0]?.endsWith(".cloudsColor")
 		&& order.under[1]?.endsWith(".cloudsColor2")),
 	"the Pattern above the Preset list; under it the Color and then the Second Color", order);
+	// The module's default colours, as a Scene that never set its own shows them (the pattern first: a Pattern change
+	// fills in a look)
+	for (const [key, value] of [["cloudsPattern", "clouds"], ["gmColorTint", "#000000"], ["playerColorTint", "#000000"],
+		["cloudsColor", "#343a4a"], ["cloudsColor2", ""]]) await setField(page, SCENE, key, value);
 	await countUpdates(page);
 	await tick("clouds");
 	await page.waitForTimeout(scaled(300));
@@ -380,6 +405,11 @@ try {
 	p.check((textured.off.join() === rows(BLUR_ROWS, "cloudsColor2", PICTURE_ROWS)) && (textured.mismatched.length === 0),
 		"Use a Fog Texture ticked: its settings are no longer greyed out, but for the Second Pattern Color (Space only)",
 		textured);
+	const startLook = await filledIn();
+	const startSaved = await updates(page);
+	p.check(showsLook(startLook, "grayMist", "#6a7078", "#c3c8cf") && (startSaved === 0),
+		"ticked on the default colours, the list starts on the lightest Clouds look, Gray Mist, its colours filled in, "
+			+ "nothing saved yet", { startLook, startSaved });
 	await page.evaluate((sel) => document.querySelector(`${sel} select.fog-brush-preset`)?.closest("fieldset")
 		?.scrollIntoView(), SCENE);
 	await p.shot(page, "window-texture");
@@ -414,19 +444,9 @@ try {
 	const byHand = await page.evaluate((sel) => document.querySelector(sel)?.querySelector("select.fog-brush-preset")
 		?.value, SCENE);
 	p.check(byHand === "", "a colour changed by hand shows no preset", byHand);
-	const filledIn = () => page.evaluate((sel) => {
-		const form = document.querySelector(sel);
-		const val = (k) => String(form?.querySelector(`[name$=".${k}"]`)?.value ?? "").toLowerCase();
-		return {
-			chosen: form?.querySelector("select.fog-brush-preset")?.value, gm: val("gmColorTint"),
-			player: val("playerColorTint"), clouds: val("cloudsColor"), clouds2: val("cloudsColor2"),
-			starsBox: Boolean(form?.querySelector("[name$='.stars']")), pattern: val("cloudsPattern"),
-			options: [...(form?.querySelector("select.fog-brush-preset")?.options ?? [])].map((o) => o.value)
-		};
-	}, SCENE);
-	// The list offers the chosen pattern's looks only, and a look fills in its colours under the pattern chosen
+	// The list offers the chosen pattern's looks only; a Pattern change starts on its lightest look, filled in
 	const CLOUD_LOOKS = ["", "nightSmoke", "storm", "grayMist", "dust", "miasma", "ash"];
-	const SPACE_LOOKS = ["", "violetNebula"];
+	const SPACE_LOOKS = ["", "violetNebula", "crimsonNebula", "goldenNebula", "deepSpace"];
 	const STONE_LOOKS = ["", "granite", "slate", "sandstone", "basalt", "obsidian"];
 	const EARTH_LOOKS = ["", "loam", "clay", "peat"];
 	const offers = (seen, looks) => seen.options.join() === looks.join();
@@ -439,21 +459,21 @@ try {
 	await choose("violetNebula");
 	await page.waitForTimeout(scaled(300));
 	const space = await filledIn();
-	p.check(offers(spaceList, SPACE_LOOKS) && (spaceList.chosen === "") && !spaceList.starsBox
-		&& (space.pattern === "space") && (space.gm === "#05060c") && (space.player === "#05060c")
-		&& (space.clouds === "#6a3f96") && (space.clouds2 === "#18505a") && (space.chosen === "violetNebula"),
-	"the Pattern set to Space: the list offers Violet Nebula, which fills in its fog colour and both nebula colours; "
-		+ "the window has no Stars box", { spaceList, space });
+	p.check(offers(spaceList, SPACE_LOOKS) && showsLook(spaceList, "crimsonNebula", "#0c0406", "#8c2a35", "#b8682a")
+		&& !spaceList.starsBox && (space.pattern === "space") && showsLook(space, "violetNebula", "#05060c", "#6a3f96", "#18505a"),
+	"the Pattern set to Space: the list offers Violet, Crimson and Golden Nebula and Deep Space, starting on the lightest, "
+		+ "Crimson Nebula, filled in; Violet Nebula fills in its fog colour and both nebula colours; no Stars box",
+	{ spaceList, space });
 	await setField(page, SCENE, "cloudsPattern", "clouds");
 	await page.waitForTimeout(scaled(300));
 	const cloudList = await filledIn();
 	await choose("nightSmoke");
 	await page.waitForTimeout(scaled(300));
 	const smoke = await filledIn();
-	p.check(offers(cloudList, CLOUD_LOOKS) && (cloudList.chosen === "") && (smoke.clouds2 === "")
-		&& (smoke.chosen === "nightSmoke"),
-	"the Pattern set to Clouds: the list offers the six Clouds looks, and no other, on none for Violet Nebula's "
-		+ "colours; Night Smoke empties the second colour", { cloudList, smoke });
+	p.check(offers(cloudList, CLOUD_LOOKS) && showsLook(cloudList, "grayMist", "#6a7078", "#c3c8cf")
+		&& (smoke.clouds2 === "") && (smoke.chosen === "nightSmoke"),
+	"the Pattern set to Clouds: the list offers the six Clouds looks, and no other, starting on Gray Mist with its "
+		+ "colours, the second emptied; Night Smoke too", { cloudList, smoke });
 	await setField(page, SCENE, "cloudsPattern", "space");
 	await setField(page, SCENE, "cloudsColor2", "#18505a");
 	await setField(page, SCENE, "cloudsPattern", "stone");
@@ -462,9 +482,9 @@ try {
 	const stoneRows = await greyed(page, SCENE);
 	p.check(stoneRows.off.join() === rows(BLUR_ROWS, "cloudsColor2", "cloudsDrift", PICTURE_ROWS),
 		"with Stone, the Second Pattern Color and Drift are greyed out: stone takes neither", stoneRows);
-	p.check(offers(stoneList, STONE_LOOKS) && (stoneList.chosen === "") && (stoneList.clouds === "#343a4a"),
-		"the Pattern set to Stone: the list offers the four Stone looks only, on none for the colours shown, which stay",
-		stoneList);
+	p.check(offers(stoneList, STONE_LOOKS) && showsLook(stoneList, "sandstone", "#2a1d12", "#8a6a45"),
+		"the Pattern set to Stone: the list offers the five Stone looks only, starting on the lightest, Sandstone, its "
+			+ "colours filled in and the second emptied", stoneList);
 	await choose("granite");
 	await page.waitForTimeout(scaled(300));
 	const granite = await filledIn();
@@ -485,15 +505,24 @@ try {
 	await choose("loam");
 	await page.waitForTimeout(scaled(300));
 	const loam = await filledIn();
-	p.check(offers(earthList, EARTH_LOOKS) && (earthList.chosen === "") && (loam.pattern === "earth")
-		&& (loam.gm === "#1a120b") && (loam.player === "#1a120b") && (loam.clouds === "#5e4128")
-		&& (loam.clouds2 === "") && (loam.chosen === "loam"),
-	"the Pattern set to Earth: the list offers Loam and Clay; choosing Loam fills in its colours", { earthList, loam });
+	p.check(offers(earthList, EARTH_LOOKS) && showsLook(earthList, "clay", "#2e170f", "#86482f")
+		&& (loam.pattern === "earth") && showsLook(loam, "loam", "#1a120b", "#5e4128"),
+	"the Pattern set to Earth: the list offers Loam, Clay and Peat, starting on the lightest, Clay, filled in; choosing "
+		+ "Loam fills in its colours", { earthList, loam });
 	await setField(page, SCENE, "cloudsPattern", "clouds");
 	await page.waitForTimeout(scaled(300));
 	const cloudsAgain = await filledIn();
-	p.check(offers(cloudsAgain, CLOUD_LOOKS) && (cloudsAgain.chosen === "") && (cloudsAgain.clouds === "#5e4128"),
-		"back to Clouds with Loam's colours: the Clouds looks again, on none of them", cloudsAgain);
+	p.check(offers(cloudsAgain, CLOUD_LOOKS) && showsLook(cloudsAgain, "grayMist", "#6a7078", "#c3c8cf"),
+		"back to Clouds from Loam: the Clouds looks again, starting on Gray Mist, filled in", cloudsAgain);
+	// Ticked again on colours of one's own, they stay
+	await tick("clouds", false);
+	await setField(page, SCENE, "gmColorTint", "#123456");
+	await tick("clouds");
+	await page.waitForTimeout(scaled(300));
+	const ownKept = await filledIn();
+	p.check((ownKept.gm === "#123456") && (ownKept.player === "#6a7078") && (ownKept.clouds === "#c3c8cf")
+		&& (ownKept.chosen === ""), "Use a Fog Texture ticked on colours of one's own keeps them: Your Custom Colors",
+	ownKept);
 
 	// Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other, and nothing is saved yet
 	const boxes = () => page.evaluate((sel) => {
