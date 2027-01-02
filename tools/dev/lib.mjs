@@ -590,6 +590,68 @@ export async function screenPixel(page, point) {
 }
 
 /**
+ * A square of the screen centred on a canvas point, from one screenshot: rows of [r, g, b], `size` CSS pixels a side
+ * (more rows and columns on a screen that draws several device pixels to one).
+ */
+export async function screenBlock(page, point, size) {
+	const c = await page.evaluate((p) => canvas.clientCoordinatesFromCanvas(p), point);
+	const clip = { x: Math.round(c.x - (size / 2)), y: Math.round(c.y - (size / 2)), width: size, height: size };
+	return pngPixels(await page.screenshot({ clip }));
+}
+
+/**
+ * Every pixel of an 8-bit RGB or RGBA PNG (what Chromium writes), as rows of [r, g, b]: each row's filter undone
+ * against the row above (PNG filters 0 None, 1 Sub, 2 Up, 3 Average, 4 Paeth).
+ */
+export function pngPixels(buf) {
+	let off = 8;
+	let width = 0;
+	let height = 0;
+	let colorType = 0;
+	const idat = [];
+	while (off < buf.length) {
+		const len = buf.readUInt32BE(off);
+		const type = buf.toString("ascii", off + 4, off + 8);
+		const data = buf.subarray(off + 8, off + 8 + len);
+		if (type === "IHDR") {
+			width = data.readUInt32BE(0);
+			height = data.readUInt32BE(4);
+			colorType = data[9];
+		} else if (type === "IDAT") idat.push(data);
+		else if (type === "IEND") break;
+		off += 12 + len;
+	}
+	const bpp = (colorType === 6) ? 4 : 3;
+	const stride = width * bpp;
+	const raw = zlib.inflateSync(Buffer.concat(idat));
+	const rows = [];
+	let prev = new Uint8Array(stride);
+	for (let r = 0; r < height; r++) {
+		const start = r * (stride + 1);
+		const filter = raw[start];
+		const line = Uint8Array.from(raw.subarray(start + 1, start + 1 + stride));
+		for (let i = 0; i < stride; i++) {
+			const a = (i >= bpp) ? line[i - bpp] : 0;
+			const b = prev[i];
+			const c = (i >= bpp) ? prev[i - bpp] : 0;
+			let add = 0;
+			if (filter === 1) add = a;
+			else if (filter === 2) add = b;
+			else if (filter === 3) add = (a + b) >> 1;
+			else if (filter === 4) {
+				const p = a + b - c;
+				const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+				add = ((pa <= pb) && (pa <= pc)) ? a : ((pb <= pc) ? b : c);
+			}
+			line[i] = (line[i] + add) & 255;
+		}
+		rows.push(Array.from({ length: width }, (_, x) => [line[x * bpp], line[(x * bpp) + 1], line[(x * bpp) + 2]]));
+		prev = line;
+	}
+	return rows;
+}
+
+/**
  * Hide core's Game Paused banner (`#pause`, a spinning emblem over a dark band across the middle of the screen) on
  * this page, so screenPixel reads the canvas's own colours there. A world comes up paused. Lasts until a reload.
  */

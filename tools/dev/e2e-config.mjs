@@ -16,7 +16,8 @@
 //   was typed in it), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
 // - the Clouds section's Preset fills in a look's fog colour (GM's and players') and cloud colour, saves nothing until
-//   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand.
+//   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand;
+//   Space fills in both cloud colours and switches Stars on, and a look with one cloud colour empties the second.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
@@ -277,6 +278,26 @@ try {
 	const byHand = await page.evaluate((sel) => document.querySelector(sel)?.querySelector("select.fog-brush-preset")
 		?.value, SCENE);
 	p.check(byHand === "", "a colour changed by hand shows no preset", byHand);
+	const filledIn = () => page.evaluate((sel) => {
+		const form = document.querySelector(sel);
+		const val = (k) => String(form?.querySelector(`[name$=".${k}"]`)?.value ?? "").toLowerCase();
+		return {
+			chosen: form?.querySelector("select.fog-brush-preset")?.value, gm: val("gmColorTint"),
+			player: val("playerColorTint"), clouds: val("cloudsColor"), clouds2: val("cloudsColor2"),
+			stars: form?.querySelector("[name$='.stars']")?.checked ?? null
+		};
+	}, SCENE);
+	await choose("space");
+	await page.waitForTimeout(scaled(300));
+	const space = await filledIn();
+	p.check((space.gm === "#05060c") && (space.player === "#05060c") && (space.clouds === "#6a3f96")
+		&& (space.clouds2 === "#18505a") && (space.stars === true) && (space.chosen === "space"),
+	"choosing Space fills in its fog colour and both cloud colours, and switches Stars on", space);
+	await choose("nightSmoke");
+	await page.waitForTimeout(scaled(300));
+	const smoke = await filledIn();
+	p.check((smoke.clouds2 === "") && (smoke.stars === true) && (smoke.chosen === "nightSmoke"),
+		"Night Smoke after it empties the second cloud colour and leaves Stars as they were", smoke);
 	await closeFogWindows();
 
 	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.

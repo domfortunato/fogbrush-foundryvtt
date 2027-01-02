@@ -11,9 +11,17 @@
 // - Drift moves them, mostly east, about half a grid space a second at 100, map and padding together; at 0 they
 //   stay still;
 // - off again: no clouds, and the Scene's texture is kept for its next draw, which uses it again;
-// - over a Blurred Map, Darken lays less of the fog colour but leaves the clouds at their strength, on the map as
-//   over the padding.
-import { at, near, pixels, probe, probeScene, revealFrac, scaled, shownAndBare, until, viewScene } from "./lib.mjs";
+// - Stars: points of light over the clouds, sharp (no filter: cut by the soft mask Soft Fog Edges draws), over the
+//   padding too, from a texture of their own laid from the canvas's origin; brighter than the clouds on the player's
+//   screen, and none where the map is revealed;
+// - a second cloud colour lays a second cloud texture over the first (map and padding), at the same strength, size
+//   and origin, in its own colour;
+// - over a Blurred Map, Darken lays less of the fog colour but leaves the clouds and the stars at their strength, on
+//   the map as over the padding.
+import {
+	at, hidePause, near, pixels, probe, probeScene, revealFrac, scaled, screenAt, screenBlock, shownAndBare, until,
+	viewScene
+} from "./lib.mjs";
 
 const p = probe("dev:clouds", { watchdogMs: 300000 });
 const FOG_COLOUR = [12, 14, 22];
@@ -213,8 +221,109 @@ try {
 	const reused = await pl.evaluate(() => canvas.fogBrush.clouds.texture === globalThis.__fbTexture);
 	p.check(reused, "switched on again, the canvas uses the same texture");
 
+	// Stars: a square of the player's screen under fog, and one over the padding, before and after
+	const block = async (page, point) => {
+		await hidePause(page);
+		await screenAt(page, point);
+		await page.waitForTimeout(scaled(400));
+		return screenBlock(page, point, 100);
+	};
+	const dark = { map: await block(pl, centre), padding: await block(pl, padCentre) };
+	await setFlags(gm, { stars: true });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.stars, null, { timeout: 20000 });
+	await until(gm, () => canvas.ready && canvas.fogBrush?.stars, null, { timeout: 20000 });
+	// The soft mask is drawn on the canvas's ticker
+	await pl.waitForTimeout(scaled(600));
+	// Whether a container's sprites lie band for band on the padding fog's rectangles, on both pages
+	for (const page of [gm, pl]) {
+		await page.evaluate(() => {
+			globalThis.__fbBandsOn = (L, box) => {
+				const rects = L.paddingFog?.geometry.graphicsData.map((d) => d.shape) ?? [];
+				const bands = box?.children ?? [];
+				const same = (b, r) => ["x", "y", "width", "height"].every((k) => Math.abs(b[k] - r[k]) < 1e-6);
+				return (rects.length > 0) && (bands.length === rects.length)
+					&& bands.every((b, i) => same(b, rects[i]));
+			};
+		});
+	}
+	const starry = (page) => page.evaluate(() => {
+		const bandsOn = globalThis.__fbBandsOn;
+		const L = canvas.fogBrush;
+		const s = L.stars;
+		const box = L.paddingStars;
+		const top = Math.max(L.clouds.zIndex, L.clouds2?.zIndex ?? 0);
+		return s ? {
+			tiling: s instanceof PIXI.TilingSprite, inLayer: s.parent === L, sharp: !s.filters?.length,
+			softCut: s.mask?.texture instanceof PIXI.RenderTexture, overClouds: s.zIndex > top,
+			under: s.zIndex < L.fogImageOverlayLayer.zIndex, alpha: s.alpha, own: s.texture !== L.clouds.texture,
+			origin: [s.tilePosition.x + s.x, s.tilePosition.y + s.y],
+			padding: box ? {
+				shaped: bandsOn(L, box), alpha: box.alpha,
+				sameTexture: box.children.every((b) => b.texture === s.texture),
+				over: box.zIndex > Math.max(L.paddingClouds.zIndex, L.paddingClouds2?.zIndex ?? 0)
+			} : null
+		} : null;
+	});
+	const st = { gm: await starry(gm), player: await starry(pl) };
+	const placedStars = (l) => Boolean(l?.tiling && l.inLayer && l.sharp && l.softCut && l.overClouds && l.under
+		&& l.own && near(l.origin, [0, 0], 1e-6) && l.padding?.shaped && l.padding.over && l.padding.sameTexture);
+	const starsOk = placedStars(st.gm) && placedStars(st.player) && near(st.player.alpha, 1)
+		&& near(st.player.padding.alpha, 1);
+	p.check(starsOk,
+		"Stars: in the layer over the clouds and under the Fog Picture, sharp, cut by the soft mask, from the canvas's "
+		+ "origin; over the padding band for band; at the fog's opacity", st);
+	const brightest = (rows) => Math.max(...rows.flat().map(brightness));
+	const lit = (rows, above) => rows.flat().filter((px) => brightness(px) > above).length;
+	const starsNow = { map: await block(pl, centre), padding: await block(pl, padCentre) };
+	const seen = {
+		before: { map: brightest(dark.map), padding: brightest(dark.padding) },
+		lit: {
+			map: lit(starsNow.map, brightest(dark.map) + 20),
+			padding: lit(starsNow.padding, brightest(dark.padding) + 20)
+		}
+	};
+	p.check((seen.lit.map >= 3) && (seen.lit.padding >= 3),
+		"and the player sees them: points of light brighter than any cloud, on the map and over the padding", seen);
+	const rs = await shownAndBare(pl, R, [R], { hidePause: true });
+	p.check(near(rs.shown[0], rs.bare[0], 3), "where revealed, no stars", rs);
+
+	// A second cloud colour (green, to be told apart): a second texture over the first, map and padding
+	await setFlags(gm, { cloudsColor2: "#00c000" });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.clouds2, null, { timeout: 20000 });
+	await until(gm, () => canvas.ready && canvas.fogBrush?.clouds2, null, { timeout: 20000 });
+	const secondLook = (page) => page.evaluate(() => {
+		const bandsOn = globalThis.__fbBandsOn;
+		const L = canvas.fogBrush;
+		const c = L.clouds2;
+		const box = L.paddingClouds2;
+		const tint = (o) => (o ? new PIXI.Color(o.tint).toNumber() : null);
+		return c ? {
+			tiling: c instanceof PIXI.TilingSprite, inLayer: c.parent === L, masked: c.mask === L.maskSprite,
+			soft: Boolean(c.filters?.includes(L.blur)), over: c.zIndex > L.clouds.zIndex,
+			own: (c.texture !== L.clouds.texture) && (c.texture !== L.stars?.texture), tint: tint(c), alpha: c.alpha,
+			sameSize: c.tileScale.x === L.clouds.tileScale.x,
+			origin: [c.tilePosition.x + c.x, c.tilePosition.y + c.y],
+			padding: box ? {
+				shaped: bandsOn(L, box), tint: tint(box.children[0]), alpha: box.alpha,
+				over: box.zIndex > L.paddingClouds.zIndex,
+				sameTexture: box.children.every((b) => b.texture === c.texture)
+			} : null
+		} : null;
+	});
+	const two = { gm: await secondLook(gm), player: await secondLook(pl) };
+	const placedSecond = (l) => Boolean(l?.tiling && l.inLayer && l.masked && l.soft && l.over && l.own && l.sameSize
+		&& (l.tint === 0x00c000) && near(l.alpha, 1) && near(l.origin, [0, 0], 1e-6) && l.padding?.shaped
+		&& (l.padding.tint === 0x00c000) && near(l.padding.alpha, 1) && l.padding.over && l.padding.sameTexture);
+	p.check(placedSecond(two.gm) && placedSecond(two.player),
+		"a second cloud colour: a texture of its own over the first clouds, in that colour, at the same strength, size and "
+		+ "origin, cut and softened as they are; over the padding band for band", two);
+	const green = await pixels(pl, centre, strips, { hidePause: true });
+	const greener = green.filter((px, i) => ((px[1] - px[0]) >= 12) && ((px[1] - onPl.fog[i][1]) >= 8)).length;
+	p.check(greener >= 10, "and the player's fog shows the second colour among the first",
+		{ greener, of: green.length });
+
 	// Over a Blurred Map (core's setup illustration as the Level's background) at Darken 33: the colour at a third of
-	// the player's opacity, the clouds at their strength alone, as over the padding
+	// the player's opacity, the clouds (both colours) and the stars at their strength alone, as over the padding
 	await gm.evaluate((src) => canvas.level.update({ "background.src": src }), "ui/backgrounds/setup.webp");
 	await until(pl, () => canvas.ready
 		&& Boolean(canvas.primary.background?.texture?.baseTexture?.resource?.src?.includes("setup.webp")), null,
@@ -226,6 +335,15 @@ try {
 	p.check(near(overMap.colour, 0.33) && near(overMap.look.clouds?.alpha, 1) && near(overMap.look.padding?.alpha, 1),
 		"over a Blurred Map at Darken 33, the colour is laid at a third, the clouds at full strength, map and padding",
 		{ colour: overMap.colour, clouds: overMap.look.clouds?.alpha, padding: overMap.look.padding?.alpha });
+	const others = await pl.evaluate(() => {
+		const L = canvas.fogBrush;
+		return {
+			clouds2: L.clouds2?.alpha, paddingClouds2: L.paddingClouds2?.alpha, stars: L.stars?.alpha,
+			paddingStars: L.paddingStars?.alpha
+		};
+	});
+	p.check(Object.values(others).every((a) => near(a, 1)),
+		"and the second cloud colour and the stars are at full strength there too", others);
 } catch(err) {
 	await p.threw(err);
 }
