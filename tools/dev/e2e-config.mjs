@@ -78,6 +78,8 @@ const setField = (page, selector, key, value) => page.evaluate(({ selector, key,
 const BLUR_ROWS = ["blurredMapStrength", "blurredMapDim"];
 const TEXTURE_ROWS = ["cloudsPattern", "preset", "cloudsColor", "cloudsColor2", "cloudsStrength", "cloudsSize", "cloudsDrift"];
 const PICTURE_ROWS = ["fogImageOverlayFilePath", "fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha"];
+/** Greyed out in this probe's Scene window whatever else is shown: the Scene has no padding, so no margin to reach. */
+const NO_MARGIN = "removableMargin";
 const PICTURE = "ui/parchment.jpg";
 
 /**
@@ -174,7 +176,7 @@ try {
 	const opened = await greyed(page, SCENE);
 	const switches = await page.evaluate((sel) => ["blurredMap", "clouds", "fogPicture"]
 		.map((k) => document.querySelector(sel)?.querySelector(`[name$=".${k}"]`)?.checked ?? null), SCENE);
-	p.check(switches.every((on) => on === false) && (opened.off.join() === rows(BLUR_ROWS, TEXTURE_ROWS, PICTURE_ROWS))
+	p.check(switches.every((on) => on === false) && (opened.off.join() === rows(BLUR_ROWS, TEXTURE_ROWS, PICTURE_ROWS, NO_MARGIN))
 		&& (opened.mismatched.length === 0),
 	"with the Blurred Map, the Fog Texture and the Fog Picture off, each one's settings are greyed out, the rest not",
 	{ switches, opened });
@@ -403,7 +405,7 @@ try {
 	await tick("clouds");
 	await page.waitForTimeout(scaled(300));
 	const textured = await greyed(page, SCENE);
-	p.check((textured.off.join() === rows(BLUR_ROWS, "cloudsColor2", PICTURE_ROWS)) && (textured.mismatched.length === 0),
+	p.check((textured.off.join() === rows(BLUR_ROWS, "cloudsColor2", PICTURE_ROWS, NO_MARGIN)) && (textured.mismatched.length === 0),
 		"Use a Fog Texture ticked: its settings are no longer greyed out, but for the Second Pattern Color (Space only)",
 		textured);
 	const startLook = await filledIn();
@@ -455,7 +457,7 @@ try {
 	await page.waitForTimeout(scaled(300));
 	const spaceList = await filledIn();
 	const spaceRows = await greyed(page, SCENE);
-	p.check(spaceRows.off.join() === rows(BLUR_ROWS, PICTURE_ROWS), "with Space, the Second Pattern Color and Drift are in use",
+	p.check(spaceRows.off.join() === rows(BLUR_ROWS, PICTURE_ROWS, NO_MARGIN), "with Space, the Second Pattern Color and Drift are in use",
 		spaceRows);
 	await choose("violetNebula");
 	await page.waitForTimeout(scaled(300));
@@ -481,7 +483,7 @@ try {
 	await page.waitForTimeout(scaled(300));
 	const stoneList = await filledIn();
 	const stoneRows = await greyed(page, SCENE);
-	p.check(stoneRows.off.join() === rows(BLUR_ROWS, "cloudsColor2", "cloudsDrift", PICTURE_ROWS),
+	p.check(stoneRows.off.join() === rows(BLUR_ROWS, "cloudsColor2", "cloudsDrift", PICTURE_ROWS, NO_MARGIN),
 		"with Stone, the Second Pattern Color and Drift are greyed out: stone takes neither", stoneRows);
 	p.check(offers(stoneList, STONE_LOOKS) && showsLook(stoneList, "sandstone", "#2a1d12", "#8a6a45"),
 		"the Pattern set to Stone: the list offers the five Stone looks only, starting on the lightest, Sandstone, its "
@@ -545,7 +547,7 @@ try {
 		&& (mapOn.clouds === false) && (switchSaved === 0),
 	"ticking Cloud Fog unticks the Blurred Map, and ticking the Blurred Map unticks Cloud Fog, saving nothing yet",
 	{ cloudsOn, mapOn, switchSaved });
-	p.check((mapRows.off.join() === rows(TEXTURE_ROWS, PICTURE_ROWS)) && (mapRows.mismatched.length === 0),
+	p.check((mapRows.off.join() === rows(TEXTURE_ROWS, PICTURE_ROWS, NO_MARGIN)) && (mapRows.mismatched.length === 0),
 		"the Blurred Map ticked and so the Fog Texture unticked: Blur and Darken in use, the texture's settings greyed out",
 		mapRows);
 	await closeFogWindows();
