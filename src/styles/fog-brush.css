@@ -50,3 +50,16 @@ body.fog-brush-toolbar-on #scene-controls-tools {
 	border-color: var(--color-warm-2, #ee9b3a);
 	box-shadow: 0 0 4px var(--color-warm-3, #c0530d);
 }
+
+/* Fog Configuration. Core gives a label a third of the row, each line an input's height, so a long label wrapped
+   with a wide gap: a column wide enough for every label on one line, and close lines should one still wrap (a large
+   browser font). A setting that does nothing is greyed out: its control disabled, its whole row dimmed, since core's
+   disabled look alone is faint. */
+.fog-brush-config .form-group > label {
+	flex: 0 0 13rem;
+	line-height: 1.25;
+}
+
+.fog-brush-config .form-group.fog-brush-off {
+	opacity: 0.5;
+}

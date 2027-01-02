@@ -146,7 +146,8 @@ async function revealDoor(wall, attempt = 0) {
 }
 
 Hooks.on("canvasInit", () => {
-	const overlayFile = canvas.fogBrush?.getSetting("fogImageOverlayFilePath");
+	const layer = canvas.fogBrush;
+	const overlayFile = layer?.getSetting("fogPicture") ? layer.getSetting("fogImageOverlayFilePath") : "";
 	if (overlayFile) {
 		canvas.loadTexturesOptions.additionalSources.push(overlayFile);
 	}

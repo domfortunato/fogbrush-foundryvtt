@@ -1366,7 +1366,7 @@ test("Show Over the Fog cuts out each Tile marked so, its sheet's preview includ
 });
 
 test("a world on Z-Index Under Tokens moves to Above Tokens with Player Tokens Over the Fog on, once, by the active GM", async () => {
-	const stored = { zIndex: 190, config: { gmColorAlpha: 60 } };
+	const stored = { zIndex: 190, dataVersion: 1, config: { gmColorAlpha: 60 } };
 	const sets = [];
 	game.settings = {
 		get: (_scope, key) => stored[key],
@@ -1387,7 +1387,7 @@ test("a world on Z-Index Under Tokens moves to Above Tokens with Player Tokens O
 });
 
 test("a migration whose Player Tokens write fails leaves Z-Index to mark it, and is done again next time", async () => {
-	const stored = { zIndex: 190, config: { gmColorAlpha: 60 } };
+	const stored = { zIndex: 190, dataVersion: 1, config: { gmColorAlpha: 60 } };
 	let offline = true;
 	game.settings = {
 		get: (_scope, key) => stored[key],
@@ -1403,4 +1403,76 @@ test("a migration whose Player Tokens write fails leaves Z-Index to mark it, and
 	await migrateSettings();
 	assert.equal(stored.zIndex, 220);
 	assert.equal(stored.config.playerTokensOverFog, true);
+});
+
+/** Settings and Scenes for the Fog Picture's migration: every write recorded, Scene writes failing while offline. */
+function pictureWorld(config, sceneFlags) {
+	const stored = { zIndex: 1120, dataVersion: 0, config };
+	const writes = [];
+	const world = { stored, writes, offline: false };
+	game.settings = {
+		get: (_scope, key) => stored[key],
+		set: async (_scope, key, value) => {
+			writes.push(key);
+			stored[key] = value;
+		}
+	};
+	const scenes = sceneFlags.map((flags, i) => ({ id: `scene${i}`, flags: flags ? { "fog-brush": flags } : {} }));
+	game.scenes = {
+		filter: (fn) => scenes.filter(fn),
+		documentClass: {
+			updateDocuments: async (updates) => {
+				if (world.offline) throw new Error("Offline");
+				writes.push(...updates.map((u) => JSON.stringify(u)));
+			}
+		}
+	};
+	game.users = { activeGM: { isSelf: true } };
+	return world;
+}
+
+test("Use a Fog Picture is ticked, once, on each Scene with a picture of its own and on the world's defaults with one", async () => {
+	const log = console.log;
+	console.log = () => {};
+	try {
+		const { stored, writes } = pictureWorld({ gmColorAlpha: 60, fogPicture: false, fogImageOverlayFilePath: "mist.webp" }, [
+			{ fogImageOverlayFilePath: "rain.webp" },
+			{ fogImageOverlayFilePath: "" },
+			null,
+			{ fogImageOverlayFilePath: "snow.webp", fogPicture: false },
+			{ gmColorAlpha: 30 }
+		]);
+		await migrateSettings();
+		assert.deepEqual(writes, [
+			JSON.stringify({ _id: "scene0", "flags.fog-brush.fogPicture": true }), "config", "dataVersion"
+		], "the Scene with a picture and no box of its own, in one batch; then the world's; the version last");
+		assert.deepEqual(stored.config, { gmColorAlpha: 60, fogPicture: true, fogImageOverlayFilePath: "mist.webp" });
+		assert.equal(stored.dataVersion, 1);
+		await migrateSettings();
+		assert.equal(writes.length, 3, "a second run changes nothing");
+	} finally {
+		console.log = log;
+	}
+});
+
+test("a world without a picture only records its version; a failed Scene write leaves the version to be tried again", async () => {
+	const log = console.log;
+	console.log = () => {};
+	try {
+		const bare = pictureWorld({ gmColorAlpha: 60, fogPicture: false, fogImageOverlayFilePath: "" }, [null]);
+		await migrateSettings();
+		assert.deepEqual(bare.writes, ["dataVersion"]);
+		const world = pictureWorld({ gmColorAlpha: 60, fogPicture: false, fogImageOverlayFilePath: "" }, [
+			{ fogImageOverlayFilePath: "rain.webp" }
+		]);
+		world.offline = true;
+		await assert.rejects(migrateSettings());
+		assert.equal(world.stored.dataVersion, 0);
+		world.offline = false;
+		await migrateSettings();
+		assert.equal(world.stored.dataVersion, 1);
+		assert.equal(world.writes[0], JSON.stringify({ _id: "scene0", "flags.fog-brush.fogPicture": true }));
+	} finally {
+		console.log = log;
+	}
 });

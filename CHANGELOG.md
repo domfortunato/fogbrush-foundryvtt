@@ -6,28 +6,45 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
 ## Unreleased
 
 ### Added
-- **Textured Fog** in Fog Configuration, off by default: a pattern over the fog colour, the same on
-  every screen, over the Scene's padding too, in a section of its own, Fog Texture. Four patterns:
+- **Fog Texture** in Fog Configuration, off by default (Use a Fog Texture): a pattern over the fog
+  colour, the same on every screen, over the Scene's padding too, in a section of its own. Four
+  patterns:
   - **Clouds**: soft billows, softened at a reveal's edge like the rest of the fog, still or
     drifting.
   - **Stone**: blocks of rock split by dark cracks, large and small mixed, lit from the top left.
   - **Earth**: soil with dark flecks and pebbles of many sizes and shapes.
   - **Space**: a nebula of soft billows, still or drifting, among stars that stay put. A Second
-    Color lays a second layer of nebula, shaped apart from the first, over it: a nebula of two
-    colours.
+    Pattern Color lays a second layer of nebula, shaped apart from the first, over it: a nebula of
+    two colours.
 
   Stone, Earth and Space's stars stay sharp at a soft fog edge; Stone and Earth stay still. Strength,
   Size and the colour change
-  in place. The pattern lies under the Fog Picture, so a see-through picture shows it. Textured Fog
-  and Blurred Map Fog are one or the other: ticking either unticks the other, and a Scene set to
-  both shows the pattern.
+  in place. The pattern lies under the Fog Picture, so a see-through picture shows it. The Fog
+  Texture and the Blurred Map are one or the other: ticking either unticks the other, and a Scene
+  set to both shows the pattern.
 - A Preset list in the Fog Texture section, under the Pattern, offers looks for the pattern
   chosen: a fog colour and colours that go well together. For Clouds, Night Smoke, Storm, Gray
   Mist, Dust, Miasma and Ash; for Stone, Granite, Slate, Sandstone, Basalt and the very dark
   Obsidian; for Earth, Loam, Clay and the very dark Peat; for Space, Violet Nebula (a near-black fog
   and a violet and teal nebula).
+- **Use a Fog Picture**, a box at the top of the Fog Picture section: unticked, no picture shows, but
+  the file chosen is kept for later. Before, a picture could only be taken away by emptying its field.
+  A world or Scene that had a picture chosen gets the box ticked, once, when a GM next loads the world.
 
 ### Changed
+- Fog Configuration's labels call the fog's colours and opacities the fog's: GM Fog Color, GM Fog
+  Opacity, Assistant GM Fog Opacity and Player Fog Color (they said Background). Each section is
+  switched on by a box named for it: Use the Blurred Map (was Blurred Map Fog), Use a Fog Texture,
+  Use a Fog Picture. Every label fits on one line, and the window is a little wider.
+- Fog Configuration greys out a setting that does nothing: Blur and Darken while the Blurred Map is
+  off; the Fog Texture's settings while it is off, its Second Pattern Color but for Space and its
+  Drift for Stone and Earth; the Fog Picture's file and opacities while Use a Fog Picture is
+  unticked. A greyed-out setting keeps its value.
+- Clearer names in the module settings, the toolbar and its dialogs: Fog On/Off for This Scene (was
+  Enable/Disable Fog Brush), Confirm Turning Fog Off, Fog On for New Scenes, Player View for Player
+  Tokens (was Preview Player Vision), Fog Drawn Above (was Z-Index, its choices saying what shows
+  over the fog), Reset the Fog with Reveal All (was Blank), and the Toggle Reveal/Hide key. The
+  world's window is titled Default Fog Configuration. Several hints say more plainly what they do.
 - Soft Fog Edges soften the Fog Picture's edges too, where fog has been removed, as softly as the fog
   colour's. The picture itself stays sharp.
 - A GM sees the fog over a Scene's padding (the margin around the map) too, in the GM's fog colour

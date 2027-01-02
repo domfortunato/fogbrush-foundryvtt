@@ -32,7 +32,7 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   so players make out its shapes and colours but none of its detail. Only the Scene's background
   image is blurred; tiles, drawings and tokens stay out. Blur and Darken (how much of the fog
   colour lies over it) are set in the same window.
-- **Textured Fog**: a pattern over the fog colour, the same on every screen, in a colour, strength
+- **Fog Texture**: a pattern over the fog colour, the same on every screen, in a colour, strength
   and size of your choice. **Clouds**, still or slowly drifting; **Stone**, blocks of rock split by
   dark cracks, for dungeons; **Earth**, soil with pebbles, for caves; or **Space**, a nebula in one
   colour or two among stars. It takes the Blurred Map's place: the two are one or the other. A
@@ -40,7 +40,8 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   clouds, Granite or the very dark Obsidian for stone, Loam or Peat for earth, and Violet Nebula for
   space.
 - **Fog Picture**: mist, parchment or any picture of your choice wherever there is fog, over the fog
-  colour and the Blurred Map, at its own opacity for GMs and for players.
+  colour, the Blurred Map and the Fog Texture, at its own opacity for GMs and for players. Untick Use
+  a Fog Picture to hide it; the file chosen is kept.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
   (opaque by default; lower, players see the map faintly through the fog).
 - **Player View** on the toolbar: see the fog as your players do, until you switch it off.

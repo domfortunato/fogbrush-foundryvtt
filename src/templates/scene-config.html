@@ -44,6 +44,7 @@
 
     <fieldset>
         <legend>{{localize 'FOGBRUSH.fogImageOverlaySettings'}}</legend>
+        {{formGroup fields.fogPicture value=fogPicture rootId=rootId localize=true}}
         {{formGroup fields.fogImageOverlayFilePath value=fogImageOverlayFilePath rootId=rootId localize=true}}
         {{formGroup fields.fogImageOverlayGMAlpha value=fogImageOverlayGMAlpha rootId=rootId localize=true}}
         {{formGroup fields.fogImageOverlayPlayerAlpha value=fogImageOverlayPlayerAlpha rootId=rootId localize=true}}

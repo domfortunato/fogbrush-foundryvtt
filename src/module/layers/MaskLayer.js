@@ -972,7 +972,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
 		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, so with it on the picture's edge (and
 		// stone's, earth's and the stars') is softened by a mask of its own instead (_softenEdges).
-		const picturePath = this.getSetting("fogImageOverlayFilePath");
+		// Use a Fog Picture unticked: none, though a file stays chosen
+		const picturePath = this.getSetting("fogPicture") ? this.getSetting("fogImageOverlayFilePath") : "";
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
 		// No picture, nothing drawn: a masked sprite costs a pass over its area every frame, empty or not

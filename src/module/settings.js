@@ -78,6 +78,9 @@ export function registerSettings() {
 			}),
 			gmColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.gmColorTint" }),
 			playerColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "FOGBRUSH.playerColorTint" }),
+			// Off: no Fog Picture, though a file stays chosen for later. Worlds and Scenes that had a picture before this
+			// setting existed have it ticked by migrateSettings.
+			fogPicture: new BooleanField({ initial: false, label: "FOGBRUSH.fogPicture", hint: "FOGBRUSH.fogPictureHint" }),
 			fogImageOverlayFilePath: new FilePathField({
 				categories: ["IMAGE", "VIDEO"],
 				initial: "",
@@ -98,6 +101,13 @@ export function registerSettings() {
 			// The fog's colours, opacity, blur and overlay are read as the canvas draws
 			if (canvas.ready) canvas.draw();
 		}
+	});
+	// How far migrateSettings has brought this world's data (see there); 0 for a world it has never run in.
+	game.settings.register("fog-brush", "dataVersion", {
+		scope: "world",
+		config: false,
+		type: Number,
+		default: 0
 	});
 	// What the brush does, 0 (reveal) to 100 (hide): each GM's own, kept in their browser. The layer sets it.
 	game.settings.register("fog-brush", "brushOpacity", {
@@ -155,9 +165,25 @@ export function registerSettings() {
  * Z-Index "Under Tokens" (190) is gone: core erases what lies under its token layer in each token's shape, so every
  * token showed through the fog, monsters in unrevealed rooms too. A world that chose it gets the fog over the tokens
  * (Above Tokens) and Player Tokens Over the Fog on in its defaults, which keeps the party in sight.
+ * Data version 1, the Fog Picture's box (Use a Fog Picture, off by default): a picture chosen before it existed was
+ * shown, so each Scene with a picture of its own, and the world's defaults with one, get the box ticked. The version
+ * is written last, so a failed write is tried again next time. Scenes in compendiums are not reached.
  */
 export async function migrateSettings() {
 	if (!game.users.activeGM?.isSelf) return;
+	if (game.settings.get("fog-brush", "dataVersion") < 1) {
+		const updates = game.scenes.filter((scene) => {
+			const flags = scene.flags["fog-brush"] ?? {};
+			return Boolean(flags.fogImageOverlayFilePath) && !("fogPicture" in flags);
+		}).map((scene) => ({ _id: scene.id, "flags.fog-brush.fogPicture": true }));
+		if (updates.length) await game.scenes.documentClass.updateDocuments(updates);
+		const config = game.settings.get("fog-brush", "config");
+		if (config.fogImageOverlayFilePath && !config.fogPicture) {
+			await game.settings.set("fog-brush", "config", { ...config, fogPicture: true });
+		}
+		await game.settings.set("fog-brush", "dataVersion", 1);
+		console.log(`Fog Brush | Use a Fog Picture ticked where a picture was chosen: ${updates.length} Scene(s)`);
+	}
 	if (game.settings.get("fog-brush", "zIndex") === 190) {
 		// Z-Index last: it is what marks the world as not yet moved, so a failed first write is tried again next time
 		const config = game.settings.get("fog-brush", "config");

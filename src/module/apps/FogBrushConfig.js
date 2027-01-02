@@ -1,4 +1,5 @@
 import { PATTERNS } from "../clouds.js";
+import { NEED_SOURCES, NEEDY_SETTINGS, unusedSettings } from "../inUse.js";
 import { CLOUD_PRESETS, PRESET_KEYS, presetFor, presetsFor } from "../presets.js";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
@@ -45,12 +46,14 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	#shown = {};
 
 	static DEFAULT_OPTIONS = {
+		// The stylesheet gives its labels a column wide enough for one line each, and dims what is greyed out
+		classes: ["fog-brush-config"],
 		form: {
 			handler: FogBrushConfig.handler,
 			closeOnSubmit: true,
 		},
 		position: {
-			width: 500,
+			width: 560,
 			height: "auto",
 		},
 		tag: "form",
@@ -75,10 +78,10 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 
 	/* -------------------------------------------- */
 
-	/** The window says which Scene it edits. */
+	/** The window says which Scene it edits; the world's is Default Fog Configuration, as its settings menu. */
 	get title() {
-		const title = game.i18n.localize(this.options.window.title);
-		return this.scene ? `${title}: ${this.scene.name}` : title;
+		if (!this.scene) return game.i18n.localize("FOGBRUSH.SETTINGS.config.name");
+		return `${game.i18n.localize(this.options.window.title)}: ${this.scene.name}`;
 	}
 
 	/**
@@ -140,12 +143,16 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 		return context;
 	}
 
+	/** @override */
+	async _onRender(context, options) {
+		await super._onRender(context, options);
+		this.#greyOut();
+	}
+
 	/**
-	 * Textured Fog and the Blurred Map are one or the other: ticking either unticks the other (see
-	 * MaskLayer#drawBlurredMap). The Fog Texture section's Preset list offers the looks for the Pattern chosen above
-	 * it: choosing one fills in its fog colour (the GM's and the players') and its colours, the second blank if it has
-	 * none; a change to the pattern or one of those colours shows the look they now make, or none. Nothing is saved
-	 * until Save.
+	 * The Fog Texture and the Blurred Map are one or the other: ticking either unticks the other (see
+	 * MaskLayer#drawBlurredMap). The Preset list follows the pattern and the colours (#followPresets). Then what does
+	 * nothing with the values now shown is greyed out. Nothing is saved until Save.
 	 * @param {object} formConfig
 	 * @param {Event} event
 	 */
@@ -156,6 +163,38 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			const box = this.form?.querySelector(`[name$=".${other}"]`);
 			if (box) box.checked = false;
 		}
+		this.#followPresets(event);
+		this.#greyOut();
+	}
+
+	/**
+	 * Grey out each setting that does nothing with the values the window shows (inUse.js): its control disabled, so
+	 * it cannot be changed and is left out of the form when saved (its value kept, see handler), and its row dimmed.
+	 */
+	#greyOut() {
+		const form = this.form;
+		if (!form) return;
+		const control = (key) => form.querySelector((key === "preset") ? "select.fog-brush-preset" : `[name$=".${key}"]`);
+		const values = Object.fromEntries(NEED_SOURCES.map((key) => {
+			const el = control(key);
+			return [key, (el?.type === "checkbox") ? el.checked : el?.value];
+		}));
+		const unused = new Set(unusedSettings(values));
+		for (const key of NEEDY_SETTINGS) {
+			const el = control(key);
+			if (!el) continue;
+			el.disabled = unused.has(key);
+			el.closest(".form-group")?.classList.toggle("fog-brush-off", unused.has(key));
+		}
+	}
+
+	/**
+	 * The Fog Texture section's Preset list offers the looks for the Pattern chosen above it: choosing one fills in its
+	 * fog colour (the GM's and the players') and its colours, the second blank if it has none; a change to the pattern
+	 * or one of those colours shows the look they now make, or none.
+	 * @param {Event} event
+	 */
+	#followPresets(event) {
 		const select = this.form?.querySelector("select.fog-brush-preset");
 		if (!select) return;
 		const picker = (key) => this.form.querySelector(`[name$=".${key}"]`);
@@ -175,7 +214,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	/**
-	 * Fill the Preset list with a pattern's looks, after Your own colors.
+	 * Fill the Preset list with a pattern's looks, after Your Own Colors.
 	 * @param {HTMLSelectElement} select
 	 * @param {string} pattern
 	 */
@@ -231,8 +270,12 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			for (const key of RETIRED_KEYS) if (key in saved) flags[key] = _del;
 			await this.#saveSceneFlags(flags);
 		} else {
-			// A blank colour the setting may leave empty (Space's second colour) is none: a colour field takes no blank
+			// A greyed-out setting is not in the form (#greyOut): it keeps the world's value, which the setting would
+			// otherwise put back to its own default
 			const fields = game.settings.settings.get("fog-brush.config").type.fields;
+			const world = game.settings.get("fog-brush", "config");
+			for (const key of Object.keys(fields)) if (!(key in settings)) settings[key] = world[key];
+			// A blank colour the setting may leave empty (Space's second colour) is none: a colour field takes no blank
 			for (const [key, field] of Object.entries(fields)) {
 				const none = (field instanceof foundry.data.fields.ColorField) && field.nullable && (settings[key] === "");
 				if (none) settings[key] = null;
