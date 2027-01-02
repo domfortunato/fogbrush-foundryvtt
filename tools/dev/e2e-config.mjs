@@ -36,6 +36,10 @@
 //   is unticked; ticking one switch and so unticking the other greys and ungreys their rows;
 // - a greyed value is kept when the window is saved: a Scene's own Blur, and the world's Blur from its window;
 // - Use a Fog Picture ticked with a file saves both; unticked and saved, the file stays chosen.
+// - a Space look's second colour, saved and then greyed out under Stone, does not stop the list showing Granite;
+// - a Save that changes nothing (a Scene that emptied Space's second colour under a world that has one) updates
+//   nothing and does not draw the canvas again;
+// - Reset keeps the window scrolled where it was.
 // Screenshots of the window (top, middle, bottom) go to the shots folder.
 // The world setting is put back as it was found.
 import {
@@ -478,6 +482,15 @@ try {
 		&& (smoke.clouds2 === "") && (smoke.chosen === "nightSmoke"),
 	"the Pattern set to Clouds: the list offers the six Clouds looks, and no other, starting on Gray Mist with its "
 		+ "colours, the second emptied; Night Smoke too", { cloudList, smoke });
+	// A Space look saved, so the Scene keeps a second colour that Stone below takes none of (greyed out, not saved)
+	await setField(page, SCENE, "cloudsPattern", "space");
+	await page.waitForTimeout(scaled(300));
+	await choose("violetNebula");
+	await save(SCENE);
+	const savedSpace = await until(page, () => (canvas.fogBrush.getSetting("cloudsPattern") === "space")
+		&& Boolean(canvas.fogBrush.getSetting("cloudsColor2")));
+	await page.waitForTimeout(scaled(800));
+	await openSceneWindow();
 	await setField(page, SCENE, "cloudsPattern", "space");
 	await setField(page, SCENE, "cloudsColor2", "#18505a");
 	await setField(page, SCENE, "cloudsPattern", "stone");
@@ -500,9 +513,10 @@ try {
 	await page.waitForTimeout(scaled(800));
 	await openSceneWindow();
 	const reopened = await filledIn();
-	p.check(Boolean(savedStone) && (reopened.pattern === "stone") && offers(reopened, STONE_LOOKS)
+	p.check(Boolean(savedSpace) && Boolean(savedStone) && (reopened.pattern === "stone") && offers(reopened, STONE_LOOKS)
 		&& (reopened.chosen === "granite"),
-	"saved, the window opens on Stone, offering the Stone looks, with Granite chosen", { savedStone, reopened });
+	"saved, the window opens on Stone, offering the Stone looks, with Granite chosen, though the Space look saved "
+		+ "before left its second colour", { savedSpace, savedStone, reopened });
 	await setField(page, SCENE, "cloudsPattern", "earth");
 	await page.waitForTimeout(scaled(300));
 	const earthList = await filledIn();
@@ -582,6 +596,63 @@ try {
 		flags: { "fog-brush": { fogPicture: _del, fogImageOverlayFilePath: _del } }
 	}));
 	await page.waitForTimeout(scaled(800));
+
+	// A Scene on Space with no second colour of its own, under a world that has one: a Save that changes nothing
+	// updates nothing and draws nothing
+	const worldSecond = await page.evaluate(() => {
+		const second = game.settings.get("fog-brush", "config").cloudsColor2;
+		return (second === null) || (second === undefined) ? null : foundry.utils.Color.from(second).css;
+	});
+	await page.evaluate(async () => {
+		const c = game.settings.get("fog-brush", "config");
+		await game.settings.set("fog-brush", "config", { ...c, cloudsColor2: "#18505a" });
+	});
+	await page.waitForTimeout(scaled(1500));
+	await page.evaluate(async () => {
+		await canvas.scene.update({ flags: { "fog-brush": { clouds: true, cloudsPattern: "space", cloudsColor2: "" } } });
+		await canvas.draw();
+	});
+	await until(page, () => canvas.ready && (canvas.fogBrush?.getSetting("cloudsColor2") === ""), null, { timeout: 20000 });
+	await page.waitForTimeout(scaled(800));
+	await openSceneWindow();
+	await countUpdates(page);
+	await page.evaluate(() => {
+		window.__fogBrushDraws = 0;
+		Hooks.on("canvasReady", () => window.__fogBrushDraws++);
+	});
+	await save(SCENE);
+	await page.waitForTimeout(scaled(2000));
+	const unchanged = { updates: await updates(page), draws: await page.evaluate(() => window.__fogBrushDraws) };
+	p.check((unchanged.updates === 0) && (unchanged.draws === 0),
+		"a Scene that emptied Space's second colour under a world that has one: a Save that changes nothing updates "
+			+ "nothing and does not draw the canvas again", unchanged);
+
+	// Reset keeps the window where it was scrolled to
+	await openSceneWindow();
+	const scrolled = await page.evaluate(async (id) => {
+		const app = foundry.applications.instances.get(id);
+		app.setPosition({ height: 480 });
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		const body = app.parts?.body;
+		if (!body) return null;
+		body.scrollTop = 250;
+		return { top: body.scrollTop, scrolls: body.scrollHeight > body.clientHeight };
+	}, SCENE.slice(1));
+	await page.locator(`${SCENE} button[data-action="reset"]`).click();
+	await dialogButton(page, "yes");
+	await page.waitForTimeout(scaled(1500));
+	const afterReset = await page.evaluate(
+		(id) => foundry.applications.instances.get(id)?.parts?.body?.scrollTop ?? null, SCENE.slice(1));
+	p.check(Boolean(scrolled?.scrolls) && (scrolled.top >= 200) && (Math.abs(afterReset - scrolled.top) <= 2),
+		"Reset, answered Yes, keeps the window scrolled where it was", { scrolled, afterReset });
+	await closeFogWindows();
+	await page.evaluate(async (second) => {
+		const c = game.settings.get("fog-brush", "config");
+		await game.settings.set("fog-brush", "config", { ...c, cloudsColor2: second });
+	}, worldSecond);
+	await page.waitForTimeout(scaled(1500));
 
 	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.
 	// The other Scene is made first and viewed by hand: viewScene closes every open window.

@@ -19,15 +19,20 @@
 // - a Level with no background image falls back to the flat colour;
 // - Soft Fog Edges on the picture: with it on, the picture is cut by a soft mask the size of the screen and is never
 //   filtered itself; on the player's screen its edge at a reveal fades, at scale 1 and 0.5 (no step between
-//   neighbouring pixels more than half the hard edge's), and away from the edge it is exactly as without.
+//   neighbouring pixels more than half the hard edge's), and away from the edge it is exactly as without;
+// - before a GM has brought the world up to date (data version 0), a picture chosen with no Use a Fog Picture box of
+//   its own is drawn on a player's canvas, as before the box existed; a GM's load ticks the box and that GM's own
+//   canvas shows the picture;
+// - Match the Background with the Blurred Map and Tools Reach the Margin: beyond the canvas a player's screen shows
+//   what the margin shows (the blurred copy, the Level's colour there, under the fog colour at Darken).
 import {
-	CLEAR, FOG, PROBE_TAG, at, maskAt, near, pixels, probe, probeScene, revealFrac, scaled, screenPixel, shownAndBare,
-	until, viewScene
+	CLEAR, FOG, PROBE_TAG, at, hidePause, maskAt, near, pixels, probe, probeScene, reload, revealFrac, scaled, screenAt,
+	screenPixel, shownAndBare, until, viewScene
 } from "./lib.mjs";
 
 const IMAGE = "ui/backgrounds/setup.webp";
 const PICTURE = "ui/parchment.jpg";
-const p = probe("dev:map", { watchdogMs: 360000 });
+const p = probe("dev:map", { watchdogMs: 480000 });
 
 /** How much neighbouring pixels along a strip differ, per channel on average: the detail in it. */
 const roughness = (px) => {
@@ -248,6 +253,22 @@ try {
 	p.check(Boolean(unticked), "with Use a Fog Picture unticked, the picture is not drawn, though its file stays chosen",
 		await pl.evaluate(() => ({ path: canvas.fogBrush?.getSetting("fogImageOverlayFilePath"),
 			visible: canvas.fogBrush?.fogImageOverlayLayer?.visible })));
+	// A world brought up to this build whose GM has not loaded it yet (data version 0): a picture chosen with no box of
+	// its own is drawn, as before the box existed; a GM's load then ticks the box, and that GM's canvas shows it
+	await gm.evaluate(() => game.settings.set("fog-brush", "dataVersion", 0));
+	await setFlags(gm, { fogPicture: null });
+	const beforeGm = Boolean(await pictured(pl, 1));
+	p.check(beforeGm, "before a GM has brought the world up to date, a player's canvas draws a picture chosen with no "
+		+ "box of its own, as before the box existed", await pl.evaluate(() => ({
+		version: game.settings.get("fog-brush", "dataVersion"), flag: canvas.scene.flags["fog-brush"]?.fogPicture ?? null,
+		visible: canvas.fogBrush?.fogImageOverlayLayer?.visible
+	})));
+	await reload(gm);
+	const migrated = await until(gm, () => (game.settings.get("fog-brush", "dataVersion") === 1)
+		&& (canvas.scene.flags["fog-brush"]?.fogPicture === true), null, { timeout: 30000 });
+	const gmPictured = Boolean(await pictured(gm, 0.6));
+	p.check(Boolean(migrated) && gmPictured, "a GM's load ticks the box (data version 1), and that GM's own canvas shows "
+		+ "the picture", { migrated: Boolean(migrated), gmPictured });
 	await setFlags(gm, {
 		fogPicture: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null, fogImageOverlayZIndex: null
 	});
@@ -306,6 +327,27 @@ try {
 	await setFlags(gm, {
 		blurEnable: null, fogPicture: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null
 	});
+
+	// Match the Background over a Blurred Map margin: with Tools Reach the Margin ticked, the margin shows the blurred
+	// copy (the Level's colour there) under the fog colour at Darken; beyond the canvas shows the same
+	await gm.evaluate((src) => canvas.level.update({ "background.src": src }), IMAGE);
+	await gm.evaluate(() => canvas.scene.update({ padding: 0.25 }));
+	await setFlags(gm, { removableMargin: true });
+	const reached = await until(pl, () => canvas.ready && (canvas.fogBrush?.getSetting("removableMargin") === true)
+		&& Boolean(canvas.fogBrush.blurredMap) && (canvas.dimensions.rect.width > canvas.dimensions.sceneRect.width),
+	null, { timeout: 30000 });
+	await hidePause(pl);
+	const edge = await pl.evaluate(() => {
+		const { rect, sceneRect } = canvas.dimensions;
+		return { x: rect.x, y: sceneRect.y + (sceneRect.height / 2) };
+	});
+	await screenAt(pl, { x: edge.x + 150, y: edge.y });
+	await pl.waitForTimeout(scaled(600));
+	const marginPx = await screenPixel(pl, { x: edge.x + 60, y: edge.y });
+	const beyondPx = await screenPixel(pl, { x: edge.x - 150, y: edge.y });
+	p.check(Boolean(reached) && near(marginPx, beyondPx, 6), "with the Blurred Map and Tools Reach the Margin, beyond "
+		+ "the canvas the player's screen shows what its margin shows (Match the Background)", { marginPx, beyondPx });
+	await setFlags(gm, { removableMargin: null });
 } catch(err) {
 	await p.threw(err);
 }

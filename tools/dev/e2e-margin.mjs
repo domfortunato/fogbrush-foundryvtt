@@ -8,7 +8,8 @@
 // - the Room Tool in the margin does nothing (rooms are the map's);
 // - a player's see-through fog is as dense over the margin as over the map: one layer of fog there, not two;
 // - Reveal All removes the margin's fog too, and Reset brings it back;
-// - Fog Configuration: the box greyed out on a Scene with no padding, where it would do nothing; live on one with.
+// - Fog Configuration: the box greyed out on a Scene with no padding, where it would do nothing; live on one with,
+//   and in a window left open while padding is added.
 import {
 	CLEAR, clickAt, clickTool, dialogButton, dragThrough, fogControl, fogState, hidePause, maskAt, near, probe,
 	probeScene, scaled, shownAndBare, until, untilEvents, untilMask, viewScene
@@ -162,6 +163,24 @@ try {
 	p.check((padded?.disabled === false) && (bare?.disabled === true) && (bare?.dimmed === true),
 		"Fog Configuration: Tools Reach the Margin greyed out on a Scene with no padding, live on one with",
 		{ padded, bare });
+	// Left open while the Scene gets padding, the window follows it
+	await fogControl(gm);
+	await clickTool(gm, "sceneConfig");
+	const open = await gm.evaluate(() => `#fog-brush-scene-config-${canvas.scene.id}`);
+	await gm.waitForSelector(open, { timeout: scaled(10000) });
+	await gm.evaluate(() => canvas.scene.update({ padding: 0.25 }));
+	await until(gm, () => canvas.ready && (canvas.scene.padding === 0.25)
+		&& (canvas.dimensions.rect.width > canvas.dimensions.sceneRect.width), null, { timeout: 20000 });
+	await gm.waitForTimeout(scaled(800));
+	const followed = await gm.evaluate((sel) => {
+		const input = document.querySelector(`${sel} [name$=".removableMargin"]`);
+		return input ? { disabled: input.disabled, dimmed: input.closest(".form-group")?.classList.contains("fog-brush-off") } : null;
+	}, open);
+	p.check((followed?.disabled === false) && (followed?.dimmed === false),
+		"left open while padding is added to its Scene, the window no longer greys out Tools Reach the Margin", followed);
+	await gm.evaluate(() => {
+		for (const app of foundry.applications.instances.values()) if (app.id.startsWith("fog-brush-")) app.close({ animate: false });
+	});
 } catch(err) {
 	await p.threw(err);
 }
