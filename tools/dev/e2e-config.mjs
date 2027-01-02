@@ -17,7 +17,8 @@
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
 // - the Clouds section's Preset fills in a look's fog colour (GM's and players') and cloud colour, saves nothing until
 //   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand;
-//   Space fills in both cloud colours and switches Stars on, and a look with one cloud colour empties the second.
+//   Space fills in both cloud colours and switches Stars on, and a look with one cloud colour empties the second;
+// - Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
@@ -298,6 +299,33 @@ try {
 	const smoke = await filledIn();
 	p.check((smoke.clouds2 === "") && (smoke.stars === true) && (smoke.chosen === "nightSmoke"),
 		"Night Smoke after it empties the second cloud colour and leaves Stars as they were", smoke);
+
+	// Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other, and nothing is saved yet
+	const tick = (key) => page.evaluate(({ sel, key }) => {
+		const box = document.querySelector(sel)?.querySelector(`[name$=".${key}"]`);
+		if (!box) return false;
+		box.checked = true;
+		box.dispatchEvent(new Event("change", { bubbles: true }));
+		return true;
+	}, { sel: SCENE, key });
+	const boxes = () => page.evaluate((sel) => {
+		const form = document.querySelector(sel);
+		const on = (k) => form?.querySelector(`[name$=".${k}"]`)?.checked ?? null;
+		return { clouds: on("clouds"), blurredMap: on("blurredMap") };
+	}, SCENE);
+	await countUpdates(page);
+	await tick("blurredMap");
+	await tick("clouds");
+	await page.waitForTimeout(scaled(300));
+	const cloudsOn = await boxes();
+	await tick("blurredMap");
+	await page.waitForTimeout(scaled(300));
+	const mapOn = await boxes();
+	const switchSaved = await updates(page);
+	p.check((cloudsOn.clouds === true) && (cloudsOn.blurredMap === false) && (mapOn.blurredMap === true)
+		&& (mapOn.clouds === false) && (switchSaved === 0),
+	"ticking Cloud Fog unticks the Blurred Map, and ticking the Blurred Map unticks Cloud Fog, saving nothing yet",
+	{ cloudsOn, mapOn, switchSaved });
 	await closeFogWindows();
 
 	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.

@@ -16,8 +16,8 @@
 //   screen, and none where the map is revealed;
 // - a second cloud colour lays a second cloud texture over the first (map and padding), at the same strength, size
 //   and origin, in its own colour;
-// - over a Blurred Map, Darken lays less of the fog colour but leaves the clouds and the stars at their strength, on
-//   the map as over the padding.
+// - with the Blurred Map ticked too, Cloud Fog wins: no blurred map, the colour at the fog's opacity, the clouds and
+//   stars at their strength, the player's fog as it was; Cloud Fog off, the Blurred Map comes back.
 import {
 	at, hidePause, near, pixels, probe, probeScene, revealFrac, scaled, screenAt, screenBlock, shownAndBare, until,
 	viewScene
@@ -324,28 +324,47 @@ try {
 	p.check(greener >= 10, "and the player's fog shows the second colour among the first",
 		{ greener, of: green.length });
 
-	// Over a Blurred Map (core's setup illustration as the Level's background) at Darken 33: the colour at a third of
-	// the player's opacity, the clouds (both colours) and the stars at their strength alone, as over the padding
+	// The Blurred Map ticked too (core's setup illustration as the Level's background, Darken 33): Cloud Fog wins, as
+	// Fog Configuration keeps them one or the other. No blurred map, the colour at the player's opacity, the clouds
+	// (both colours) and the stars at their strength, and the player's fog as it was before.
 	await gm.evaluate((src) => canvas.level.update({ "background.src": src }), "ui/backgrounds/setup.webp");
 	await until(pl, () => canvas.ready
 		&& Boolean(canvas.primary.background?.texture?.baseTexture?.resource?.src?.includes("setup.webp")), null,
 	{ timeout: 30000 });
+	await pl.waitForTimeout(scaled(600));
+	const cloudsAlone = await pixels(pl, centre, strips, { hidePause: true });
+	// A canvas draw makes the colour's sprite again: the sign the change has been drawn
+	await pl.evaluate(() => {
+		globalThis.__fbDrawn = canvas.fogBrush.fogColorLayer;
+	});
 	await setFlags(gm, { blurredMap: true, blurredMapDim: 33 });
-	await until(pl, () => canvas.ready && canvas.fogBrush?.blurredMap && canvas.fogBrush.clouds, null,
-		{ timeout: 30000 });
-	const overMap = { look: await look(pl), colour: await pl.evaluate(() => canvas.fogBrush.fogColorLayer.alpha) };
-	p.check(near(overMap.colour, 0.33) && near(overMap.look.clouds?.alpha, 1) && near(overMap.look.padding?.alpha, 1),
-		"over a Blurred Map at Darken 33, the colour is laid at a third, the clouds at full strength, map and padding",
-		{ colour: overMap.colour, clouds: overMap.look.clouds?.alpha, padding: overMap.look.padding?.alpha });
-	const others = await pl.evaluate(() => {
+	await until(pl, () => canvas.ready && canvas.fogBrush?.clouds
+		&& canvas.fogBrush.fogColorLayer && (canvas.fogBrush.fogColorLayer !== globalThis.__fbDrawn), null,
+	{ timeout: 30000 });
+	await pl.waitForTimeout(scaled(600));
+	const both = await pl.evaluate(() => {
 		const L = canvas.fogBrush;
 		return {
-			clouds2: L.clouds2?.alpha, paddingClouds2: L.paddingClouds2?.alpha, stars: L.stars?.alpha,
-			paddingStars: L.paddingStars?.alpha
+			blurredMap: Boolean(L.blurredMap), colour: L.fogColorLayer.alpha, clouds: L.clouds?.alpha,
+			paddingClouds: L.paddingClouds?.alpha, clouds2: L.clouds2?.alpha, paddingClouds2: L.paddingClouds2?.alpha,
+			stars: L.stars?.alpha, paddingStars: L.paddingStars?.alpha
 		};
 	});
-	p.check(Object.values(others).every((a) => near(a, 1)),
-		"and the second cloud colour and the stars are at full strength there too", others);
+	const { blurredMap: mapDrawn, ...alphas } = both;
+	p.check(!mapDrawn && Object.values(alphas).every((a) => near(a, 1)),
+		"with the Blurred Map ticked too, Cloud Fog wins: no blurred map, the colour at the player's opacity, the clouds "
+		+ "(both colours) and the stars at their strength", both);
+	const withMapTicked = await pixels(pl, centre, strips, { hidePause: true });
+	const unlike = withMapTicked.filter((px, i) => px.some((v, k) => Math.abs(v - cloudsAlone[i][k]) > 3)).length;
+	p.check(unlike === 0, "and the player's fog looks as it did with Cloud Fog alone",
+		{ unlike, of: withMapTicked.length, sample: withMapTicked.slice(0, 4), before: cloudsAlone.slice(0, 4) });
+	// Cloud Fog off: the Blurred Map the Scene still asks for shows, the colour over it at a third (Darken 33)
+	await setFlags(gm, { clouds: false });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.blurredMap && !canvas.fogBrush.clouds, null,
+		{ timeout: 30000 });
+	const mapBack = await pl.evaluate(() => canvas.fogBrush.fogColorLayer.alpha);
+	p.check(near(mapBack, 0.33), "Cloud Fog off, the Blurred Map shows, the colour over it at a third",
+		{ colour: mapBack });
 } catch(err) {
 	await p.threw(err);
 }
