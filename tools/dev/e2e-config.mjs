@@ -176,8 +176,8 @@ try {
 	const opened = await greyed(page, SCENE);
 	const switches = await page.evaluate((sel) => ["blurredMap", "clouds", "fogPicture"]
 		.map((k) => document.querySelector(sel)?.querySelector(`[name$=".${k}"]`)?.checked ?? null), SCENE);
-	p.check(switches.every((on) => on === false) && (opened.off.join() === rows(BLUR_ROWS, TEXTURE_ROWS, PICTURE_ROWS, NO_MARGIN))
-		&& (opened.mismatched.length === 0),
+	p.check(switches.every((on) => on === false)
+		&& (opened.off.join() === rows(BLUR_ROWS, TEXTURE_ROWS, PICTURE_ROWS, NO_MARGIN)) && (opened.mismatched.length === 0),
 	"with the Blurred Map, the Fog Texture and the Fog Picture off, each one's settings are greyed out, the rest not",
 	{ switches, opened });
 	await clickTool(page, "sceneConfig");
