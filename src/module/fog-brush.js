@@ -145,10 +145,8 @@ async function revealDoor(wall, attempt = 0) {
 	}
 }
 
-// Match the Background: core asks for the Scene's colours before the layer draws, and again whenever showFogAs finds
-// the fog's colour changed
-Hooks.on("configureCanvasEnvironment", (config) => canvas.fogBrush?._configureEnvironment(config));
-Hooks.on("initializeCanvasEnvironment", () => canvas.fogBrush?._environmentReady());
+// Match the Background: beyond the canvas, the fog's colour in place of the one core has just set there
+Hooks.on("initializeCanvasEnvironment", () => canvas.fogBrush?.showBackground());
 
 Hooks.on("canvasInit", () => {
 	const layer = canvas.fogBrush;

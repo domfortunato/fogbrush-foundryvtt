@@ -283,30 +283,31 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			this.paddingFog.tint = tint;
 		}
 		this.#showClouds(alpha);
-		this.#followBackground();
+		this.showBackground();
 	}
 
 	/* -------------------------------------------- */
 	/*  Match the Background                        */
 	/* -------------------------------------------- */
 
-	/** The colour Match the Background last gave core for the Scene's background: null for core's own. */
-	#background = null;
-
 	/**
-	 * The colour Match the Background shows in place of the Scene's Background Color, beyond the margin and where the
-	 * map is see-through: the fog's on the whole, as this user sees the fog (showFogAs's colours and opacities), its
-	 * texture's colour mixed in as much as the Scene's own texture covers. Read from the settings, not from what is
-	 * drawn: core asks for it before the layer draws. Each colour counts as much as it shows through those over it,
-	 * so the fog drawn over this colour at any opacity gives this colour again: the margin, its fog over the
-	 * background, matches what lies beyond it.
-	 * @returns {number|null}   null for core's own colour: Match the Background off, or the fog off for the Scene
+	 * The colour Match the Background shows beyond the canvas, in place of core's (the Scene's Background Color, lit as
+	 * the Scene is): what the margin shows on the whole, the fog as this user sees it (showFogAs's colours and
+	 * opacities) over core's colour, its texture's colour mixed in as much as the Scene's own texture covers. Each
+	 * colour counts as much as it shows through those over it. Players' opaque fog gives the fog's colour itself; a
+	 * GM's see-through fog, that fog over the Scene's colour, as the GM's margin shows it. The Scene's colour itself is
+	 * left alone, so it still shows where the fog is removed from a see-through map.
+	 * @param {number} under   Core's colour beyond the canvas
+	 * @returns {number|null}  null for core's own: Match the Background off, or the fog off for the Scene
 	 */
-	backgroundColor() {
+	backgroundColor(under) {
 		if (!canvas.scene || !this.getSetting("matchBackground") || !this.getSetting("visible")) return null;
 		const asPlayer = this.seesAsPlayer();
 		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
-		const layers = [{ color: this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint"), alpha }];
+		const layers = [
+			{ color: under, alpha: 1 },
+			{ color: this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint"), alpha }
+		];
 		if (this.getSetting("clouds")) {
 			const named = this.getSetting("cloudsPattern");
 			const pattern = PATTERNS.includes(named) ? named : PATTERNS[0];
@@ -325,29 +326,15 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-	 * Core's configureCanvasEnvironment hook, as it works out the Scene's colours: the Scene's background colour is the
-	 * fog's while Match the Background is on. Core lays it under the map and the margin, lit as the Scene is.
-	 * @param {object} config   Core's CanvasEnvironmentConfig
+	 * Beyond the canvas, Match the Background's colour, or core's own with it off. Core sets its colour there only as
+	 * it works out the Scene's colours (its initializeCanvasEnvironment hook, which calls this), so this follows each
+	 * of those and each change to how the fog looks.
 	 */
-	_configureEnvironment(config) {
-		this.#background = this.backgroundColor();
-		if (this.#background !== null) config.backgroundColor = this.#background;
-	}
-
-	/**
-	 * Core's initializeCanvasEnvironment hook, once it has set the colours: beyond the canvas too, the fog's colour as
-	 * it is. Core darkens what it shows there as it darkens the Scene (by token vision's daylight, and by night), but
-	 * the fog it meets is never darkened.
-	 */
-	_environmentReady() {
+	showBackground() {
 		const renderer = canvas.app?.renderer;
-		if ((this.#background !== null) && renderer) renderer.background.color = this.#background;
-	}
-
-	/** After a change to how the fog looks: core's colours worked out again when Match the Background's has changed. */
-	#followBackground() {
-		if (!canvas.ready || !canvas.environment || (this.backgroundColor() === this.#background)) return;
-		canvas.environment.initialize();
+		const core = canvas.environment?.colors?.rendererBackground;
+		if (!renderer || (core === undefined)) return;
+		renderer.background.color = this.backgroundColor(Number(core)) ?? core;
 	}
 
 	/* -------------------------------------------- */
@@ -1005,8 +992,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const v = canvas.scene.getFlag("fog-brush", "visible") ?? false;
 		this.visible = !v;
 		await canvas.scene.setFlag("fog-brush", "visible", !v);
-		// Core's background colour again with the fog off, the fog's with it on (Match the Background)
-		this.#followBackground();
+		// Core's colour beyond the canvas again with the fog off, the fog's with it on (Match the Background)
+		this.showBackground();
 	}
 
 	async _draw() {

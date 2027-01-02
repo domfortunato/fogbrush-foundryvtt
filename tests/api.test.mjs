@@ -1506,29 +1506,32 @@ const mix = (a, b, k) => [16, 8, 0].reduce((out, shift) => {
 	return out | (Math.round((x * (1 - k)) + (y * k)) << shift);
 }, 0);
 
-test("Match the Background: the fog's colour as this user sees it, or core's with the box or the fog off", () => {
+/** Core's colour beyond the canvas in these tests: Foundry's default Background Color, in daylight. */
+const CORE = 0x999999;
+
+test("Match the Background: the margin's colour as this user sees it, or core's with the box or the fog off", () => {
 	backgroundSettings();
-	// Plain fog: its colour, whatever its opacity (a see-through margin over it gives it again)
-	assert.equal(layer.backgroundColor(), 0x402010, "a GM: the GM's colour, at 60% or not");
+	// The fog over core's colour, as the margin shows it
+	assert.equal(layer.backgroundColor(CORE), mix(CORE, 0x402010, 0.6), "a GM: the GM's fog at 60% over core's colour");
 	game.user.isGM = false;
-	assert.equal(layer.backgroundColor(), 0x0c0e16, "a player: the players'");
+	assert.equal(layer.backgroundColor(CORE), 0x0c0e16, "a player: the players' opaque fog, its colour itself");
 	game.user.isGM = true;
 	layer.playerView = true;
-	assert.equal(layer.backgroundColor(), 0x0c0e16, "a GM in Player View: the players'");
+	assert.equal(layer.backgroundColor(CORE), 0x0c0e16, "a GM in Player View: the players'");
 	layer.playerView = false;
-	// Off, or the fog off for the Scene, or no fog to see: core's own
+	layer.settings.gmColorAlpha = 0;
+	assert.equal(layer.backgroundColor(CORE), CORE, "a GM who sees no fog: core's colour");
+	layer.settings.gmColorAlpha = 60;
+	// Off, or the fog off for the Scene: core's own
 	layer.settings.matchBackground = false;
-	assert.equal(layer.backgroundColor(), null, "the box off");
+	assert.equal(layer.backgroundColor(CORE), null, "the box off");
 	layer.settings.matchBackground = true;
 	flags.set("visible", false);
-	assert.equal(layer.backgroundColor(), null, "the fog off for the Scene");
+	assert.equal(layer.backgroundColor(CORE), null, "the fog off for the Scene");
 	flags.set("visible", true);
-	layer.settings.gmColorAlpha = 0;
-	assert.equal(layer.backgroundColor(), null, "a GM who sees no fog at all");
 	// A Scene's own box wins over the world's
 	flags.set("matchBackground", false);
-	layer.settings.gmColorAlpha = 60;
-	assert.equal(layer.backgroundColor(), null, "the Scene's box off");
+	assert.equal(layer.backgroundColor(CORE), null, "the Scene's box off");
 });
 
 test("Match the Background: a texture's colour mixed in as much as the Scene's own texture covers", async () => {
@@ -1541,69 +1544,63 @@ test("Match the Background: a texture's colour mixed in as much as the Scene's o
 		const clouds = cover("clouds", "scene");
 		assert.ok((clouds > 0.2) && (clouds < 0.5), `the Scene's clouds cover ${clouds}`);
 		// Opaque fog, the clouds over it at their cover: that much of the cloud colour
-		assert.equal(layer.backgroundColor(), mix(0x0c0e16, 0x343a4a, clouds));
+		assert.equal(layer.backgroundColor(CORE), mix(0x0c0e16, 0x343a4a, clouds));
 		layer.settings.cloudsStrength = 50;
-		assert.equal(layer.backgroundColor(), mix(0x0c0e16, 0x343a4a, clouds / 2), "half strength, half as much");
+		assert.equal(layer.backgroundColor(CORE), mix(0x0c0e16, 0x343a4a, clouds / 2), "half strength, half as much");
 		// Stone: its own texture; a second colour is Space's only
 		Object.assign(layer.settings, { cloudsStrength: 100, cloudsPattern: "stone", cloudsColor2: "#ff0000" });
-		assert.equal(layer.backgroundColor(), mix(0x0c0e16, 0x343a4a, cover("stone", "scene")), "stone, no second colour");
+		assert.equal(layer.backgroundColor(CORE), mix(0x0c0e16, 0x343a4a, cover("stone", "scene")),
+			"stone, no second colour");
 		// Space: the second nebula over the first, then the stars in white
 		layer.settings.cloudsPattern = "space";
 		const second = cover("space", "scene:2");
 		const stars = textureCover(starTexture(cloudSeed("scene:stars")));
 		assert.ok((stars > 0) && (stars < 0.02), `the stars cover ${stars}`);
 		const first = mix(0x0c0e16, 0x343a4a, clouds);
-		assert.equal(layer.backgroundColor(), mix(mix(first, 0xff0000, second), 0xffffff, stars), "Space");
+		assert.equal(layer.backgroundColor(CORE), mix(mix(first, 0xff0000, second), 0xffffff, stars), "Space");
 		// A pattern the Scene's flags name that is none: clouds
 		flags.set("cloudsPattern", "lava");
-		assert.equal(layer.backgroundColor(), mix(0x0c0e16, 0x343a4a, clouds));
+		assert.equal(layer.backgroundColor(CORE), mix(0x0c0e16, 0x343a4a, clouds));
+		// A GM's see-through fog and its clouds over core's colour
+		game.user.isGM = true;
+		flags.delete("cloudsPattern");
+		layer.settings.cloudsPattern = "clouds";
+		assert.equal(layer.backgroundColor(CORE), mix(mix(CORE, 0x402010, 0.6), 0x343a4a, 0.6 * clouds));
 	} finally {
 		restore();
 	}
 });
 
-test("Match the Background: core is given the colour, and asked again only when a look change changes it", async () => {
-	backgroundSettings();
+test("Match the Background: beyond the canvas, set after core's colours and after each look change", async () => {
+	// The fog's sprites, as showFogAs sets them, with Match the Background's settings
 	fogLook();
-	Object.assign(layer.settings, { matchBackground: true, gmColorTint: "#402010", playerColorTint: "#0c0e16" });
-	const renderer = { background: { color: 0x999999 } };
-	let initialized = 0;
-	// Core's initialize, as far as the layer meets it: its two hooks, and the renderer's colour set between
+	backgroundSettings({ fogImageOverlayGMAlpha: 30, fogImageOverlayPlayerAlpha: 100, blurredMapDim: 40 });
+	const renderer = { background: { color: 0x123456 } };
 	canvas.app = { renderer, ticker: { add() {}, remove() {} } };
-	canvas.environment = { initialize() {
-		initialized++;
-		const config = {};
-		layer._configureEnvironment(config);
-		renderer.background.color = config.backgroundColor ?? 0x999999;
-		layer._environmentReady();
-		this.config = config;
-	} };
 	try {
-		canvas.environment.initialize();
-		assert.deepEqual([canvas.environment.config.backgroundColor, renderer.background.color], [0x402010, 0x402010]);
-		layer.showFogAs();
-		assert.equal(initialized, 1, "the same colour: core not asked again");
+		// Before core has worked the Scene's colours out: left alone
+		canvas.environment = { colors: {} };
+		layer.showBackground();
+		assert.equal(renderer.background.color, 0x123456);
+		canvas.environment.colors.rendererBackground = CORE;
+		const gmColour = mix(CORE, 0x402010, 0.6);
+		layer.showBackground();
+		assert.equal(renderer.background.color, gmColour, "core's colours worked out: the GM's margin colour");
 		layer.setPlayerView(true);
-		assert.deepEqual([initialized, renderer.background.color], [2, 0x0c0e16], "Player View: the players' colour");
+		assert.equal(renderer.background.color, 0x0c0e16, "Player View: the players' colour");
 		layer.setPlayerView(false);
+		assert.equal(renderer.background.color, gmColour);
 		flags.set("matchBackground", false);
 		layer.showFogAs();
-		assert.deepEqual([initialized, canvas.environment.config.backgroundColor, renderer.background.color],
-			[4, undefined, 0x999999], "the box off: core's own colour, left as core set it");
-		// The GM who switches the fog off: no Scene update comes back to this client to show it, so the toggle asks
+		assert.equal(renderer.background.color, CORE, "the box off: core's own colour");
 		flags.delete("matchBackground");
 		layer.showFogAs();
-		assert.equal(initialized, 5);
+		// The GM who switches the fog off: no Scene update comes back to this client to show it, so the toggle sets it
 		scene.setFlag = async (_scope, key, value) => flags.set(key, value);
 		await Object.getPrototypeOf(FogBrushLayer.prototype).toggle.call(layer);
-		assert.deepEqual([initialized, renderer.background.color], [6, 0x999999], "the fog switched off: core's colour");
+		assert.equal(renderer.background.color, CORE, "the fog switched off: core's colour");
 		await Object.getPrototypeOf(FogBrushLayer.prototype).toggle.call(layer);
-		assert.deepEqual([initialized, renderer.background.color], [7, 0x402010], "and on again: the fog's");
-		// Not while the canvas draws: the layer's own draw calls showFogAs, with core's colours just worked out
-		canvas.ready = false;
-		flags.set("gmColorTint", "#112233");
-		layer.showFogAs();
-		assert.equal(initialized, 7);
+		assert.equal(renderer.background.color, gmColour, "and on again: the margin's");
 	} finally {
 		delete canvas.environment;
 		delete canvas.app;

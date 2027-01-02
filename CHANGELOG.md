@@ -32,12 +32,12 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   Nebula. So does ticking Use a Fog Texture while the colours are still the defaults; colours you
   set yourself are kept. Colours that are no look show as Your Custom Colors.
 - **Match the Background** in Fog Configuration, on by default: beyond the margin around the map,
-  and where the map itself is see-through, each screen shows the fog's color as that user sees it,
-  with its texture's color mixed in, in place of the Scene's Background Color (Foundry's grey unless
-  set). A GM sees the GM's fog color, a player or a GM in Player View the players'. It follows a
-  change to the fog's colors, Player View and the fog switched on or off at once. The Background
-  Color in Scene Configuration stays as saved; while the box is on, a color tried there does not
-  show. Untick it for Foundry's own color.
+  where Foundry shows the Scene's Background Color (grey unless set), each screen shows the color
+  of the fog over the margin instead, as that user sees the fog, with its texture's color mixed in.
+  Players see their fog's color; a GM sees the GM's fog over the Scene's color, as the margin shows
+  it. It follows a change to the fog's colors, Player View and the fog switched on or off at once.
+  The Scene's Background Color is not changed: it still shows wherever fog is removed from a
+  see-through map. Untick the box for Foundry's own color.
 - **Use a Fog Picture**, a box at the top of the Fog Picture section: unticked, no picture shows, but
   the file chosen is kept for later. Before, a picture could only be taken away by emptying its field.
   A world or Scene that had a picture chosen gets the box ticked, once, when a GM next loads the world.
