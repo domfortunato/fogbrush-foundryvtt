@@ -170,10 +170,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
+	 * Where the fog can be removed and drawn, and where the tools work: the whole canvas, margin and all, when the
+	 * Scene's Tools Reach the Margin box is ticked; otherwise the map alone, the margin fogged whatever the mask holds
+	 * (#drawPaddingFog). The Room Tool keeps to the map whatever it says: rooms are the map's.
 	 * @returns {PIXI.Rectangle}
 	 */
-	get dimensions() {
-		return game.user.isGM ? canvas.dimensions.sceneRect : canvas.dimensions.rect;
+	reach() {
+		return this.getSetting("removableMargin") ? canvas.dimensions.rect : canvas.dimensions.sceneRect;
 	}
 
 	/* -------------------------------------------- */
@@ -374,13 +377,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const pattern = this.getSetting("cloudsPattern");
 		this.texturePattern = PATTERNS.includes(pattern) ? pattern : PATTERNS[0];
 		const look = this.#look();
-		const { sceneRect } = canvas.dimensions;
+		const reach = this.reach();
 		const texture = patternTexture(this.texturePattern, cloudSeed(canvas.scene.id));
-		this.clouds = this.#fogSprite(texture, sceneRect, CLOUDS_Z, { soft: look.soft, tiling: true });
+		this.clouds = this.#fogSprite(texture, reach, CLOUDS_Z, { soft: look.soft, tiling: true });
 		this.paddingClouds = this.#paddingSprites(texture, PADDING_CLOUDS_Z);
 		if (!look.second || (this.#cloudsColor2() === null)) return;
 		const texture2 = patternTexture(this.texturePattern, cloudSeed(`${canvas.scene.id}:2`));
-		this.clouds2 = this.#fogSprite(texture2, sceneRect, CLOUDS2_Z, { soft: look.soft, tiling: true });
+		this.clouds2 = this.#fogSprite(texture2, reach, CLOUDS2_Z, { soft: look.soft, tiling: true });
 		this.paddingClouds2 = this.#paddingSprites(texture2, PADDING_CLOUDS2_Z);
 	}
 
@@ -393,7 +396,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.stars = this.paddingStars = null;
 		if (!this.clouds || !this.#look().stars) return;
 		const texture = starTexture(cloudSeed(`${canvas.scene.id}:stars`));
-		this.stars = this.#fogSprite(texture, canvas.dimensions.sceneRect, STARS_Z, { tiling: true });
+		this.stars = this.#fogSprite(texture, this.reach(), STARS_Z, { tiling: true });
 		this.paddingStars = this.#paddingSprites(texture, PADDING_STARS_Z);
 		for (const sprite of [this.stars, ...(this.paddingStars?.children ?? [])]) {
 			sprite.tilePosition.set(-sprite.x, -sprite.y);
@@ -623,12 +626,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		});
 	}
 
-	/** Reveal the whole Scene: a history of one batch, a box over it. */
+	/** Reveal the whole Scene: a history of one batch, a box over it (and over the margin, if the tools reach it). */
 	async blankMask() {
 		if (this.lock) return;
 		await this.#holdLock(async () => {
 			const context = this._getHistoryContext();
-			const { x, y, width, height } = this.dimensions;
+			const { x, y, width, height } = this.reach();
 			const box = { shape: this.BRUSH_TYPES.BOX, fill: 0x000000, x, y, width, height };
 			await replaceHistory(context.scene, context.historyKey, [box]);
 			// In full: a replaced record's batches are named by their place (e0), which an older one had too
@@ -768,12 +771,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * and outlines the map just outside its edge; a reveal that runs past the map's edge (a brush, a box) would uncover
 	 * both, which on a light fog reads as a grey line with a soft shadow. The saved history is left as it is. Its tint
 	 * and opacity are the fog colour's at the fog's opacity, as this user sees the fog (showFogAs). It is the only fog
-	 * over the margin: the colour stops at the map's edge.
+	 * over the margin: the colour stops at the map's edge. With Tools Reach the Margin ticked there is none: the fog's
+	 * own parts (its colour, texture and stars) reach over the whole canvas, masked as over the map, so the fog can
+	 * be removed there, one sprite each with no seam at the map's edge.
 	 * @returns {PIXI.Graphics|null}
 	 */
 	#drawPaddingFog() {
 		const bands = paddingBands(canvas.dimensions);
-		if (!bands.length) return null;
+		if (!bands.length || this.getSetting("removableMargin")) return null;
 		const fog = new PIXI.Graphics();
 		fog.beginFill(0xffffff);
 		for (const band of bands) fog.drawShape(band);
@@ -801,11 +806,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const background = canvas.primary.background;
 		const source = background?.texture;
 		if (!background?.visible || !source?.valid || (source === PIXI.Texture.EMPTY)) return null;
-		const r = canvas.dimensions.sceneRect;
-		const side = Math.max(r.width, r.height);
-		const reach = Math.max(1, (this.getSetting("blurredMapStrength") / 100) * BLURRED_MAP_REACH * side);
-		// Small enough that the reach is BLURRED_MAP_BLUR pixels of the texture; never larger than the map itself
-		const scale = Math.min(1, BLURRED_MAP_BLUR / reach, BLURRED_MAP_SIDE / side);
+		// The blur reaches as far as the map's size says; the copy covers the map, and the margin too when the tools
+		// reach it (the Level's colour there, blurred in at the map's edge, as under the margin)
+		const map = canvas.dimensions.sceneRect;
+		const r = this.reach();
+		const reach = Math.max(1, (this.getSetting("blurredMapStrength") / 100) * BLURRED_MAP_REACH
+			* Math.max(map.width, map.height));
+		// Small enough that the reach is BLURRED_MAP_BLUR pixels of the texture; never larger than what it copies
+		const scale = Math.min(1, BLURRED_MAP_BLUR / reach, BLURRED_MAP_SIDE / Math.max(r.width, r.height));
 		const texture = PIXI.RenderTexture.create({
 			width: Math.max(1, Math.ceil(r.width * scale)),
 			height: Math.max(1, Math.ceil(r.height * scale))
@@ -880,7 +888,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	/** Give the Fog Picture, stone or earth, and the stars a soft edge (see #softMask), from the next frame. */
 	_softenEdges() {
 		this.#softShape = new PIXI.Container();
-		this.#softShape.addChild(this.#fogSprite(PIXI.Texture.WHITE, canvas.dimensions.sceneRect, 0, { soft: true }));
+		this.#softShape.addChild(this.#fogSprite(PIXI.Texture.WHITE, this.reach(), 0, { soft: true }));
 		this.#softView = null;
 		this.#softDirty = true;
 		canvas.app.ticker.add(this.#onSoftTick, undefined, PIXI.UPDATE_PRIORITY.LOW + 0.5);
@@ -973,12 +981,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-   * Fills the mask layer with solid white
-   */
+	 * Fog everywhere on the mask: the whole canvas, margin and all, for every user. Over a margin the tools cannot
+	 * reach, the mask is never shown (the padding fog is drawn whatever it holds).
+	 */
 	setFill() {
 		const fill = new PIXI.Graphics();
 		fill.beginFill(0xffffff);
-		const { x, y, width, height } = this.dimensions;
+		const { x, y, width, height } = canvas.dimensions.rect;
 		fill.drawRect(x, y, width, height);
 		fill.endFill();
 		this.composite(fill);
@@ -1011,10 +1020,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.maskTexture = MaskLayer.getMaskTexture();
 		this.maskSprite = new PIXI.Sprite(this.maskTexture);
 
-		// The fog's colour over the map; showFogAs sets its tint and opacity. The padding fog covers the margin, for every
-		// user: a colour over it too would lay a see-through fog there twice, denser than over the map
-		const { sceneRect } = canvas.dimensions;
-		this.fogColorLayer = this.#fogSprite(PIXI.Texture.WHITE, sceneRect, FOG_COLOR_Z, { soft: true });
+		// The fog's colour over the map, or the whole canvas when the tools reach the margin; showFogAs sets its tint and
+		// opacity. Otherwise the padding fog covers the margin, for every user: a colour over it too would lay a
+		// see-through fog there twice, denser than over the map
+		this.fogColorLayer = this.#fogSprite(PIXI.Texture.WHITE, this.reach(), FOG_COLOR_Z, { soft: true });
 		this.blurredMap = this.#drawBlurredMap();
 		this.paddingFog = this.#drawPaddingFog();
 		this.#drawClouds();

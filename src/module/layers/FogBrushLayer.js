@@ -515,7 +515,8 @@ export default class FogBrushLayer extends MaskLayer {
 
 	/**
 	 * Where a press lands, if it may start an operation: not while the fog is off (nothing drawn would show, and it
-	 * would be saved), not while the last one is still being saved, and only on the Scene. An operation that could
+	 * would be saved), not while the last one is still being saved, and only on the map (or in the margin, where the
+	 * Scene lets the tools reach it: reach). An operation that could
 	 * not be saved is saved again instead. What an operation draws is saved where it began, whatever the canvas
 	 * shows by the time it ends.
 	 * @returns {{x: number, y: number}|null}
@@ -527,7 +528,7 @@ export default class FogBrushLayer extends MaskLayer {
 			return null;
 		}
 		const p = this.#eventPoint(e);
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return null;
+		if (!this.reach().contains(p.x, p.y)) return null;
 		this._strokeContext = this._getHistoryContext();
 		return p;
 	}
@@ -650,12 +651,12 @@ export default class FogBrushLayer extends MaskLayer {
 	/** The stroke's last dab, where it was released (unless a dab is there already). */
 	#finishBrush(p) {
 		const prev = this.#brushPrev;
-		if (!prev || !canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
+		if (!prev || !this.reach().contains(p.x, p.y)) return;
 		if ((Math.round(p.x) !== Math.round(prev.x)) || (Math.round(p.y) !== Math.round(prev.y))) this.#stampBrush(p);
 	}
 
 	_pointerMoveBrush(p) {
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) {
+		if (!this.reach().contains(p.x, p.y)) {
 			this.ellipsePreview.visible = false;
 			return;
 		}
@@ -820,7 +821,7 @@ export default class FogBrushLayer extends MaskLayer {
 		this.#showPointer({ x, y });
 
 		if (!this.polygon || this.polygon.length === 0) return;
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) {
+		if (!this.reach().contains(p.x, p.y)) {
 			this.polygonPreview.visible = false;
 			this.genericPointer.visible = false;
 			return;
@@ -901,7 +902,7 @@ export default class FogBrushLayer extends MaskLayer {
 
 	_pointerMoveGrid(p) {
 		this.#showGridSpace();
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y) || canvas.grid.isGridless) return;
+		if (!this.reach().contains(p.x, p.y) || canvas.grid.isGridless) return;
 		// The grid space under the pointer, as core's grid has it (its size, its hexagons' corners)
 		const offset = canvas.grid.getOffset({ x: p.x, y: p.y });
 		const { x, y } = canvas.grid.getTopLeftPoint(offset);

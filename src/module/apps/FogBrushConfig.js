@@ -179,6 +179,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			const el = control(key);
 			return [key, (el?.type === "checkbox") ? el.checked : el?.value];
 		}));
+		values.padding = this.scene?.padding;
 		const unused = new Set(unusedSettings(values));
 		for (const key of NEEDY_SETTINGS) {
 			const el = control(key);

@@ -54,6 +54,10 @@ export function registerSettings() {
 			matchBackground: new BooleanField({
 				initial: true, label: "FOGBRUSH.matchBackground", hint: "FOGBRUSH.matchBackgroundHint"
 			}),
+			// Off: the margin stays fogged whatever is drawn, as before this setting existed (MaskLayer#reach)
+			removableMargin: new BooleanField({
+				initial: false, label: "FOGBRUSH.removableMargin", hint: "FOGBRUSH.removableMarginHint"
+			}),
 			// The viewed Level's background, blurred, under the fog colour. Off: the fog is flat colour.
 			blurredMap: new BooleanField({ initial: false, label: "FOGBRUSH.blurredMap", hint: "FOGBRUSH.blurredMapHint" }),
 			blurredMapStrength: percent(50, {

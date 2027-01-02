@@ -38,6 +38,12 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   it. It follows a change to the fog's colors, Player View and the fog switched on or off at once.
   The Scene's Background Color is not changed: it still shows wherever fog is removed from a
   see-through map. Untick the box for Foundry's own color.
+- **Tools Reach the Margin** in Fog Configuration, a box per Scene, off by default: the margin
+  around the map (the Scene's Padding) becomes fog like the map. Every tool but the Room Tool
+  removes and draws fog there, and Reveal All and Reset reach it; fog already removed past the
+  map's edge shows there too. The fog's color, texture and stars run on over the margin without a
+  seam at the map's edge. Unticked, the margin stays fogged whatever is drawn, as before. The box is
+  greyed out on a Scene with no padding.
 - **Use a Fog Picture**, a box at the top of the Fog Picture section: unticked, no picture shows, but
   the file chosen is kept for later. Before, a picture could only be taken away by emptying its field.
   A world or Scene that had a picture chosen gets the box ticked, once, when a GM next loads the world.

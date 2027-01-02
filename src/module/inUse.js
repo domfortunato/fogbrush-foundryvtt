@@ -5,9 +5,11 @@ const lookOf = (values) => PATTERN_LOOKS[values.cloudsPattern] ?? PATTERN_LOOKS[
 
 /**
  * What each setting in Fog Configuration needs before it does anything, from the values the window shows; the window
- * greys out a setting whose need is not met. "preset" is the Fog Texture section's Preset list.
+ * greys out a setting whose need is not met. "preset" is the Fog Texture section's Preset list. "padding" is the
+ * Scene's own (its margin), given by a Scene's window only: the world's window, for every Scene, greys nothing for it.
  */
 const NEEDS = Object.freeze({
+	removableMargin: (values) => values.padding !== 0,
 	blurredMapStrength: (values) => values.blurredMap,
 	blurredMapDim: (values) => values.blurredMap,
 	cloudsPattern: (values) => values.clouds,

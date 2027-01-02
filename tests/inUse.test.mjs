@@ -14,7 +14,8 @@ const sorted = (...lists) => lists.flat().sort();
 
 test("with every section switched off, each one's settings do nothing", () => {
 	assert.deepEqual(unused({}), sorted(BLUR, TEXTURE, PICTURE));
-	assert.deepEqual(NEEDY_SETTINGS.slice().sort(), sorted(BLUR, TEXTURE, PICTURE), "nothing else is ever greyed out");
+	assert.deepEqual(NEEDY_SETTINGS.slice().sort(), sorted(BLUR, TEXTURE, PICTURE, "removableMargin"),
+		"nothing else is ever greyed out");
 	assert.deepEqual(NEED_SOURCES, ["blurredMap", "clouds", "fogPicture", "cloudsPattern"]);
 });
 
@@ -44,4 +45,11 @@ test("every setting that can be greyed out has a label in the language file", ()
 		assert.equal(typeof label, "string", key);
 	}
 	assert.equal(en.fogPicture, "Use a Fog Picture");
+});
+
+test("Tools Reach the Margin does nothing on a Scene with no padding; the world's window greys nothing for it", () => {
+	assert.ok(unused({ padding: 0 }).includes("removableMargin"), "a Scene with no margin");
+	assert.ok(!unused({ padding: 0.25 }).includes("removableMargin"), "a Scene with one");
+	assert.ok(!unused({}).includes("removableMargin"), "the world's window: no Scene, no padding given");
+	assert.deepEqual(unused({ padding: 0 }).filter((key) => key !== "removableMargin"), unused({}), "nothing else");
 });

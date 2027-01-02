@@ -48,6 +48,8 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   fog's color, its texture's color mixed in, in place of the Scene's Background Color, so the fog
   does not end in Foundry's grey. The Scene's own Background Color is not changed, and still shows
   wherever fog is removed from a see-through map.
+- **Tools Reach the Margin**, a box per Scene: the margin around the map becomes fog like the map,
+  so the brush and every other tool but Room can remove it there too. Off, the margin stays fogged.
 - **Player View** on the toolbar: see the fog as your players do, until you switch it off.
 - **Player Tokens Over the Fog**: the party's tokens stay in sight over the fog; every other token
   stays hidden under it until the fog there is removed.

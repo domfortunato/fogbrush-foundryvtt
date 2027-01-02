@@ -58,6 +58,8 @@
 		"playerColorTint": "Player Fog Color",
 		"playerFogAlpha": "Player Fog Opacity",
 		"playerFogAlphaHint": "How opaque the fog is on a player's screen, 0 to 100. At 100 players see nothing under fog that is not revealed; lower, they see the map faintly through it, and any token Foundry shows them there too.",
+		"removableMargin": "Tools Reach the Margin",
+		"removableMarginHint": "The margin around the map (the Scene's Padding) becomes fog like the map: every tool but the Room Tool removes and draws fog there, and Reveal All and Reset reach it. Fog already removed past the map's edge shows there too. Unticked, the margin stays fogged whatever is drawn. For a Scene with padding only.",
 		"matchBackground": "Match the Background",
 		"matchBackgroundHint": "Beyond the margin around the map, where Foundry shows the Scene's Background Color, each user sees the color of the fog over the margin instead, as they see the fog, with its texture's color mixed in. The Scene's Background Color is not changed: it still shows wherever fog is removed from a see-through map.",
 

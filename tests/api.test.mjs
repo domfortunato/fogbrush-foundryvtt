@@ -1606,3 +1606,33 @@ test("Match the Background: beyond the canvas, set after core's colours and afte
 		delete canvas.app;
 	}
 });
+
+/** A margin of 25 around the stub's 100 x 100 map: the whole canvas, as core's dimensions give it. */
+function withMargin() {
+	canvas.dimensions.rect = {
+		x: -25, y: -25, width: 150, height: 150, left: -25, right: 125, top: -25, bottom: 125,
+		contains: (x, y) => x >= -25 && x < 125 && y >= -25 && y < 125
+	};
+}
+
+test("Tools Reach the Margin: the tools and Reveal All reach the whole canvas when ticked, the map alone when not", async () => {
+	withMargin();
+	assert.equal(layer.reach(), canvas.dimensions.sceneRect, "off by default: the map");
+	brushLayer();
+	layer._onClickLeft(at(-10, 50));
+	assert.equal(layer.historyBuffer.length, 0, "a press in the margin takes nothing");
+	layer.op = false;
+	flags.set("removableMargin", true);
+	assert.equal(layer.reach(), canvas.dimensions.rect, "ticked: the whole canvas");
+	layer._onClickLeft(at(-10, 50));
+	assert.deepEqual(layer.historyBuffer.map((op) => [op.x, op.y]), [[-10, 50]], "ticked, the brush starts there");
+	await layer._pointerUp(at(-10, 50));
+	// Reveal All: a box over what the tools reach
+	await layer.blankMask();
+	const [box] = batches()[0].ops;
+	assert.deepEqual([box.x, box.y, box.width, box.height], [-25, -25, 150, 150]);
+	flags.delete("removableMargin");
+	await layer.blankMask();
+	const [mapBox] = batches()[0].ops;
+	assert.deepEqual([mapBox.x, mapBox.y, mapBox.width, mapBox.height], [0, 0, 100, 100], "off: the map alone");
+});
