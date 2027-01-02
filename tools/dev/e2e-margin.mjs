@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // dev:margin: Tools Reach the Margin, on a Scene with padding (the margin core adds around the map), token vision off
-// and no map image, so where the fog is removed the map and the margin show the Scene's Background Color; the
-// players' fog black:
+// and no map image, so where the fog is removed the map and the margin show the Scene's Background Color (Match the
+// Background off for the Scene, which would colour the margin's ground); the players' fog black:
 // - off by default: a brush stroke in the margin saves nothing, and the margin stays fogged on a player's screen;
 // - ticked: a brush stroke in the margin is saved, and the player sees the margin bare there and fogged beside it;
 // - a stroke across the map's edge: the fog's soft edge runs on across it, the same in the margin as on the map;
 // - the Room Tool in the margin does nothing (rooms are the map's);
 // - a player's see-through fog is as dense over the margin as over the map: one layer of fog there, not two;
+// - with Match the Background on, fog removed from the margin shows the fog's colour (a blue players' fog here), the
+//   margin's ground, where it was the Scene's Background Color;
 // - Reveal All removes the margin's fog too, and Reset brings it back;
 // - Fog Configuration: the box greyed out on a Scene with no padding, where it would do nothing; live on one with,
 //   and in a window left open while padding is added.
@@ -55,7 +57,7 @@ async function marginBox(page) {
 
 try {
 	const { gm, pl } = await p.gmAndPlayer();
-	const sceneId = await probeScene(p, gm, "margin", { padding: 0.25 });
+	const sceneId = await probeScene(p, gm, "margin", { padding: 0.25, flags: { "fog-brush": { matchBackground: false } } });
 	await gm.evaluate(async () => {
 		await canvas.scene.update({ tokenVision: false });
 		await canvas.draw();
@@ -137,6 +139,21 @@ try {
 		"a player's see-through fog (black at 60%) is as dense over the margin as over the map",
 		{ margin: thin, map: thinMap });
 	await setFlags(gm, { playerFogAlpha: null });
+
+	// Match the Background on, the players' fog blue: where the fog is removed from the margin, the fog's colour, the
+	// margin's ground, shows
+	const BLUE = [0x33, 0x66, 0x99];
+	await setFlags(gm, { matchBackground: null, playerColorTint: "#336699" });
+	await until(pl, () => canvas.fogBrush?.getSetting("matchBackground") === true
+		&& canvas.fogBrush.colorSetting("playerColorTint") === 0x336699, null, { timeout: 20000 });
+	await pl.waitForTimeout(scaled(400));
+	const matched = await shownAndBare(pl, struck, [struck]);
+	const matchedFog = await shownAndBare(pl, untouched, [untouched]);
+	p.check(near(matched.shown[0], BLUE, 4) && near(matchedFog.shown[0], BLUE, 4),
+		"with Match the Background on, fog removed from the margin shows the fog's colour, the margin's ground, as the fog "
+			+ "beside it does, not the Scene's Background Color", { removed: matched, fogged: matchedFog, want: BLUE });
+	await setFlags(gm, { matchBackground: false, playerColorTint: null });
+	await until(pl, () => canvas.fogBrush?.getSetting("matchBackground") === false, null, { timeout: 20000 });
 
 	// Reveal All reaches the margin; Reset fogs it again
 	const corner = { x: 60, y: 60 };

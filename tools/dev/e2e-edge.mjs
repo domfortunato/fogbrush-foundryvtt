@@ -84,7 +84,8 @@ try {
 	p.check(off.dip <= 3, "with the blur off, the edge is never darker than the map or the fog beside it", off);
 
 	// Padding: a box revealed from 200px outside the map's left edge to 400px inside it.
-	const padId = await probeScene(p, gm, "edge padding", { padding: 0.25 });
+	// Match the Background off: the fog over the margin is read against the Scene's Background Color under it
+	const padId = await probeScene(p, gm, "edge padding", { padding: 0.25, flags: { "fog-brush": { matchBackground: false } } });
 	await paper(gm);
 	const r = await gm.evaluate(() => {
 		const { sceneRect: s, rect } = canvas.dimensions;
