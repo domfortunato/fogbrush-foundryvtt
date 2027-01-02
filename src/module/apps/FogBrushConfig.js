@@ -137,14 +137,20 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	/**
-	 * The Clouds section's Preset: choosing a look fills in its fog colour (the GM's and the players') and its cloud
-	 * colours, the second blank if it has none, and Space ticks Stars; a change to one of those colours shows the look
-	 * they now make, or none. Nothing is saved until Save.
+	 * Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other (see
+	 * MaskLayer#drawBlurredMap). The Clouds section's Preset: choosing a look fills in its fog colour (the GM's and the
+	 * players') and its cloud colours, the second blank if it has none, and Space ticks Stars; a change to one of those
+	 * colours shows the look they now make, or none. Nothing is saved until Save.
 	 * @param {object} formConfig
 	 * @param {Event} event
 	 */
 	_onChangeForm(formConfig, event) {
 		super._onChangeForm(formConfig, event);
+		const other = { clouds: "blurredMap", blurredMap: "clouds" }[event.target?.name?.split(".").pop()];
+		if (other && event.target.checked) {
+			const box = this.form?.querySelector(`[name$=".${other}"]`);
+			if (box) box.checked = false;
+		}
 		const select = this.form?.querySelector("select.fog-brush-preset");
 		if (!select) return;
 		const picker = (key) => this.form.querySelector(`[name$=".${key}"]`);

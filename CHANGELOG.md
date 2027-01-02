@@ -9,8 +9,9 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
 - **Cloud Fog** in Fog Configuration, off by default: soft clouds in a cloud colour over the fog
   colour, the same on every screen, softened at a reveal's edge like the rest of the fog and over the
   Scene's padding too. Cloud Strength, Cloud Size and Drift (still by default) change in place. The
-  clouds lie under the Fog Picture, so a see-through picture shows them, and over a Blurred Map at
-  their own strength: Darken covers the blurred map with less of the fog colour, not less cloud.
+  clouds lie under the Fog Picture, so a see-through picture shows them. Cloud Fog and Blurred Map
+  Fog are one or the other: ticking either unticks the other, and a Scene set to both shows the
+  clouds.
   A Second Cloud Color lays a second layer of clouds, shaped apart from the first, over them: a
   nebula of two colours.
 - **Stars** in the same section, off by default: points of light over the fog and its clouds, the

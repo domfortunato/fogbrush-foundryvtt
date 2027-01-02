@@ -261,8 +261,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * map's opacity, the overlay image's, the padding's and the clouds'. A GM previewing a player's view (Preview Player
 	 * Vision, or the toolbar's Player View) gets a player's. With the blurred map, the map is drawn at the fog's opacity
 	 * and the colour over it at that opacity times the Darken setting; the padding, with no map under it, at the fog's
-	 * opacity. The clouds go over the colour at the fog's opacity times their strength, map and padding alike: Darken
-	 * says how much of the colour covers the blurred map, not how strongly the clouds show.
+	 * opacity. The clouds (never over a blurred map: Cloud Fog wins) go over the colour at the fog's opacity times
+	 * their strength, map and padding alike.
 	 * @param {boolean} [asPlayer]   As a player sees it; by default, as this user does (seesAsPlayer)
 	 */
 	showFogAs(asPlayer = this.seesAsPlayer()) {
@@ -376,8 +376,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
 	 * The clouds' look: each layer in its colour, at the fog's opacity times Cloud Strength, over the map and the
-	 * padding alike (the Blurred Map's Darken is for the colour only); billows Cloud Size wide; drifting on the canvas's
-	 * ticker at the Drift speed, or still. The stars at the fog's opacity.
+	 * padding alike; billows Cloud Size wide; drifting on the canvas's ticker at the Drift speed, or still. The stars at
+	 * the fog's opacity.
 	 * @param {number} alpha   The fog's opacity for whoever is looking
 	 */
 	#showClouds(alpha) {
@@ -713,10 +713,16 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * few pixels, so the blur costs one pass over a fraction of the map, and every frame after draws one stretched
 	 * sprite. Only the background: tiles, drawings and tokens stay out of it. The copy takes core's own background
 	 * mesh as placed (its fit, offset, scale and rotation) and the Level's background colour around it.
-	 * @returns {PIXI.Sprite|null}   None when the setting is off or the Level shows no background image
+	 *
+	 * Cloud Fog and the Blurred Map are one or the other (Fog Configuration unticks one when the other is ticked):
+	 * patchy clouds over a map players can make out read as stains, not fog, and the padding, with no map under it,
+	 * stands out dark around a pale map. A Scene that asks for both anyway (saved so before, or by a macro) gets the
+	 * clouds.
+	 * @returns {PIXI.Sprite|null}   None when the setting is off, Cloud Fog is on, or the Level shows no background
+	 *                               image
 	 */
 	#drawBlurredMap() {
-		if (!this.getSetting("blurredMap")) return null;
+		if (!this.getSetting("blurredMap") || this.getSetting("clouds")) return null;
 		const background = canvas.primary.background;
 		const source = background?.texture;
 		if (!background?.visible || !source?.valid || (source === PIXI.Texture.EMPTY)) return null;

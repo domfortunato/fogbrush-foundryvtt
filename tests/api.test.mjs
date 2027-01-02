@@ -1000,7 +1000,8 @@ test("a GM's padding is fogged in the GM's look, a player's in theirs, and the B
 });
 
 test("clouds take the fog's look for who is looking, a size from the grid, the canvas's origin, and drift if asked", () => {
-	const look = fogLook();
+	// The layer's sprites set up for showFogAs
+	fogLook();
 	Object.assign(layer.settings, { cloudsColor: 0x343a4a, cloudsStrength: 50, cloudsSize: 50, cloudsDrift: 0 });
 	// A TilingSprite as far as the layer uses it: its tile scale and position are PIXI points
 	const sprite = (x) => ({
@@ -1056,13 +1057,6 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	assert.deepEqual(clouds().alpha, [0.5, 0.5]);
 	assert.deepEqual(stars(), [1, 1]);
 	layer.setPlayerView(false);
-	// With the Blurred Map, Darken lays less of the colour over the map but leaves the clouds at their strength
-	layer.blurredMap = {};
-	layer.showFogAs();
-	assert.deepEqual(clouds().alpha, [0.3, 0.3]);
-	assert.deepEqual(second().alpha, [0.3, 0.3]);
-	assert.deepEqual(stars(), [0.6, 0.6]);
-	assert.equal(look().alpha, 0.24);
 	// Drift 100: half a grid space a second, mostly east; both move together, once on the ticker
 	flags.set("cloudsDrift", 100);
 	layer.showFogAs();
