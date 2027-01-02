@@ -32,7 +32,7 @@ import {
 
 const IMAGE = "ui/backgrounds/setup.webp";
 const PICTURE = "ui/parchment.jpg";
-const p = probe("dev:map", { watchdogMs: 480000 });
+const p = probe("dev:map", { watchdogMs: 600000 });
 
 /** How much neighbouring pixels along a strip differ, per channel on average: the detail in it. */
 const roughness = (px) => {
@@ -264,6 +264,7 @@ try {
 		visible: canvas.fogBrush?.fogImageOverlayLayer?.visible
 	})));
 	await reload(gm);
+	await viewScene(gm, sceneId);
 	const migrated = await until(gm, () => (game.settings.get("fog-brush", "dataVersion") === 1)
 		&& (canvas.scene.flags["fog-brush"]?.fogPicture === true), null, { timeout: 30000 });
 	const gmPictured = Boolean(await pictured(gm, 0.6));

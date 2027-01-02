@@ -10,10 +10,11 @@
 // over the map.
 // And the fog's own edges, with the blur on: the Gamemaster's fog (black at 60% over the white map) stays solid to
 // the map's bottom edge, at scale 1 and at a fractional scale, and to the window's right edge, with no pale rim where
-// the blur reaches past either.
+// the blur reaches past either; and on the screen pixels at the map's bottom and right edges it is one layer deep,
+// wherever within a pixel the edge falls (no darker line where the fog over the map meets the padding's).
 import {
-	CLEAR, clickTool, fogControl, hidePause, maskAt, near, pngFirstPixel, probe, probeScene, scaled, screenAt,
-	screenPixel, shownAndBare, until, untilMask, viewScene
+	CLEAR, clickTool, fogControl, hidePause, maskAt, near, pngFirstPixel, pngPixels, probe, probeScene, scaled,
+	screenAt, screenPixel, shownAndBare, until, untilMask, viewScene
 } from "./lib.mjs";
 
 const p = probe("dev:edge", { watchdogMs: 300000 });
@@ -191,6 +192,37 @@ try {
 	p.check(gmBlur.blur && (gmBlur.filters === 1) && edges.every((e) => (e.ref < 200) && (e.worst <= 4)),
 		"with the blur on, the Gamemaster's fog stays solid to the map's bottom edge, at scale 1 and 0.73 (no pale rim)",
 		{ gmBlur, edges });
+
+	// The map's edge itself, where the colour's blurred fog meets the padding's: one layer of the GM's 60% on each
+	// screen pixel there, never two, wherever within a pixel the edge falls (at 0.73, the edge set at each fraction)
+	const map = await gm.evaluate(() => {
+		const s = canvas.dimensions.sceneRect;
+		return { right: s.right, bottom: s.bottom, x: s.x + 1000, y: s.y + 800 };
+	});
+	const seams = [];
+	for (const side of ["bottom", "right"]) {
+		for (const frac of [0.15, 0.35, 0.6, 0.85]) {
+			const scale = 0.73;
+			const edge = (side === "bottom") ? { x: map.x, y: map.bottom } : { x: map.right, y: map.y };
+			const centre = (side === "bottom") ? { x: edge.x, y: edge.y - ((100 + frac) / scale) }
+				: { x: edge.x - ((100 + frac) / scale), y: edge.y };
+			await gm.evaluate(({ x, y, scale }) => canvas.pan({ x, y, scale }), { ...centre, scale });
+			await gm.waitForTimeout(scaled(400));
+			const c = await gm.evaluate((p) => canvas.clientCoordinatesFromCanvas(p), edge);
+			const clip = (side === "bottom") ? { x: Math.round(c.x), y: Math.floor(c.y) - 5, width: 1, height: 11 }
+				: { x: Math.floor(c.x) - 5, y: Math.round(c.y), width: 11, height: 1 };
+			const px = pngPixels(await gm.screenshot({ clip })).flat().map(brightness);
+			const inward = (side === "bottom") ? { x: edge.x, y: edge.y - 40 } : { x: edge.x - 40, y: edge.y };
+			const outward = (side === "bottom") ? { x: edge.x, y: edge.y + 40 } : { x: edge.x + 40, y: edge.y };
+			const sides = [brightness(await screenPixel(gm, inward)), brightness(await screenPixel(gm, outward))];
+			seams.push({ side, frac, at: side === "bottom" ? c.y : c.x, px, sides, dip: Math.min(...sides) - Math.min(...px) });
+		}
+	}
+	for (const s of seams) console.log(`  note  across the map's ${s.side} edge at ${s.at.toFixed(2)}: ${s.px.join(" ")}; sides ${s.sides.join("/")}`);
+	p.check(seams.every((s) => s.dip <= 6),
+		"the Gamemaster's fog is one layer deep on the screen pixels at the map's edge, wherever the edge falls within a "
+			+ "pixel (no darker line where the fog over the map meets the padding's)",
+		seams.map(({ side, frac, px, sides, dip }) => ({ side, frac, px: px.join(" "), sides, dip })));
 
 	await gm.evaluate(() => {
 		const style = document.createElement("style");

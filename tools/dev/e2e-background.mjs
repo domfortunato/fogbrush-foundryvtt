@@ -12,13 +12,18 @@
 // - with a Fog Texture, the colour the clouds and the fog make on the whole: the fog colour with the cloud colour over
 //   it as much as the Scene's cloud texture covers, and at half strength half as much, without a canvas draw;
 // - the fog switched off for the Scene: Foundry's own colour;
-// - the Level's saved background colour never changes.
+// - the Level's saved background colour never changes;
+// - while the canvas draws again (Foundry showing a snapshot of the last frame meanwhile), beyond the canvas still
+//   shows the fog's colour, not the Level's;
+// - Foundry's dark line around the canvas does not stand between the GM's see-through margin and the colour beyond.
 import {
-	CLEAR, at, clickTool, fogControl, hidePause, near, probe, probeScene, revealFrac, scaled, screenAt, screenPixel,
-	until, untilMask, viewScene
+	CLEAR, at, clickTool, fogControl, hidePause, near, pngFirstPixel, probe, probeScene, revealFrac, scaled, screenAt,
+	screenPixel, until, untilMask, viewScene
 } from "./lib.mjs";
 
-const p = probe("dev:background", { watchdogMs: 240000 });
+const p = probe("dev:background", { watchdogMs: 300000 });
+/** A 1x1 PNG: the texture a canvas draw is made to wait for. */
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const PLAYER_FOG = 0x0c0e16;
 const GM_FOG = 0x402010;
 const CLOUDS = 0x343a4a;
@@ -97,6 +102,46 @@ try {
 	p.check(shows(gmSees, gmWant) && near(gmSees.margin, gmSees.screen, 4),
 		"and the GM's the GM's fog colour at 60% over the Scene's Background Color, as the GM's see-through margin shows",
 		{ ...gmSees, renderer: hex(gmSees.renderer), want: hex(gmWant) });
+	// Foundry's line around the canvas (4 pixels of 75% black just outside it) stays under the colour beyond
+	const border = await gm.evaluate(() => {
+		const { rect, sceneRect } = canvas.dimensions;
+		return { x: rect.x, y: sceneRect.y + (sceneRect.height / 2) };
+	});
+	const line = [];
+	for (const dx of [1, 2, 3]) line.push(await screenPixel(gm, { x: border.x - dx, y: border.y }));
+	p.check(line.every((px) => near(px, gmSees.screen, 6)),
+		"no dark line at the canvas's edge between the GM's see-through margin and the matching colour beyond it",
+		{ line, beyond: gmSees.screen });
+
+	// A canvas draw, held up by a texture it waits for: Foundry shows a snapshot of the last frame meanwhile, taken
+	// over the Level's colour; beyond the canvas it shows the fog's colour all the same
+	const slow = "**/fog-brush-probe-slow.png";
+	await pl.route(slow, async (route) => {
+		await new Promise((resolve) => {
+			setTimeout(resolve, scaled(5000));
+		});
+		await route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from(PNG_1PX, "base64") });
+	});
+	await beyond(pl);
+	const spot = await pl.evaluate(() => {
+		const { rect, sceneRect } = canvas.dimensions;
+		return canvas.clientCoordinatesFromCanvas({ x: rect.x - 150, y: sceneRect.y + (sceneRect.height / 2) });
+	});
+	await pl.evaluate(() => {
+		Hooks.once("canvasInit", () => canvas.loadTexturesOptions.additionalSources.push("fog-brush-probe-slow.png"));
+		canvas.draw();
+	});
+	await pl.waitForTimeout(scaled(2000));
+	const drawing = await pl.evaluate(() => !canvas.ready);
+	const during = pngFirstPixel(await pl.screenshot({
+		clip: { x: Math.round(spot.x), y: Math.round(spot.y), width: 1, height: 1 }
+	}));
+	await until(pl, () => canvas.ready, null, { timeout: 30000 });
+	await pl.unroute(slow);
+	await pl.waitForTimeout(scaled(500));
+	p.check(drawing && near(during, rgb(PLAYER_FOG), 3),
+		"while the canvas draws again, beyond the canvas still shows the players' fog colour, not the Level's",
+		{ drawing, during, want: hex(PLAYER_FOG), level: hex(level) });
 
 	// Fog removed from the map, see-through here: the Scene's own colour shows there, not the fog's
 	await revealFrac(gm, 0.4, 0.4, 0.2, 0.2);
