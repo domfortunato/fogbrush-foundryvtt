@@ -847,7 +847,7 @@ test("an operation is saved to the Scene it began on, whatever the canvas shows 
 	assert.equal(active(), 1);
 });
 
-test("the soft mask (Fog Picture, stars) is drawn before a frame only when the mask or the view changed, and follows a resize", () => {
+test("the soft mask (Fog Picture, stone, earth, stars) is drawn before a frame only when the mask or the view changed, and follows a resize", () => {
 	const saved = globalThis.PIXI;
 	const renders = [];
 	let tick;
@@ -953,9 +953,30 @@ test("the soft mask (Fog Picture, stars) is drawn before a frame only when the m
 		layer.composite({});
 		tick.fn();
 		assert.equal(draws(), 6, "nothing sharp to cut: not drawn");
+		// Clouds are softened by the colour's filter, so the soft mask leaves them be; stone and earth are sharp. (The
+		// mask is handed out with each new texture, as a canvas draw or a resize makes one.)
+		const clouds = { visible: true, mask: layer.maskSprite };
+		layer.clouds = clouds;
+		layer.texturePattern = "clouds";
+		layer.composite({});
+		tick.fn();
+		assert.equal(draws(), 6, "clouds alone: not drawn for them");
+		layer.fogImageOverlayLayer = picture;
+		screen.width = 1100;
+		tick.fn();
+		assert.equal(clouds.mask, layer.maskSprite, "with the picture's made anew, the clouds keep the fog's own mask");
+		for (const [pattern, width] of [["stone", 1200], ["earth", 1300]]) {
+			layer.fogImageOverlayLayer = { visible: false, texture: null };
+			layer.texturePattern = pattern;
+			screen.width = width;
+			tick.fn();
+			assert.equal(clouds.mask?.texture, renders.at(-1).options.renderTexture, `${pattern} alone: cut by the soft mask`);
+		}
+		assert.equal(draws(), 9, "drawn for the picture, then for stone alone, then for earth alone");
 	} finally {
 		globalThis.PIXI = saved;
-		layer.stars = null;
+		layer.stars = layer.clouds = null;
+		layer.texturePattern = "clouds";
 	}
 });
 
@@ -1079,6 +1100,24 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	flags.set("cloudsColor2", "");
 	layer.clouds2 = layer.paddingClouds2 = layer.stars = layer.paddingStars = null;
 	assert.doesNotThrow(() => layer.showFogAs());
+	// Stone and earth: at Drift 100 still, laid from the canvas's origin, not where the clouds had drifted to; stone
+	// at half the clouds' size; the pattern is drawn afresh, so a change to it is no change in place
+	flags.set("cloudsDrift", 100);
+	for (const [pattern, scale] of [["stone", 2.34375], ["earth", 4.6875]]) {
+		layer.texturePattern = pattern;
+		layer.showFogAs();
+		assert.equal(added.length, 0, `${pattern}: nothing on the ticker`);
+		assert.deepEqual(clouds(), {
+			alpha: [0.3, 0.3], tint: [0x343a4a, 0x343a4a], scale: [scale, scale], at: [[0, 0], [25, 25]]
+		}, pattern);
+	}
+	assert.equal(layer.showSettingsChange(["cloudsPattern"]), false);
+	layer.texturePattern = "clouds";
+	layer.showFogAs();
+	assert.equal(added.length, 1, "clouds again: drifting");
+	assert.deepEqual(clouds().at, [[mx, my], [px, py]], "from where they had drifted to");
+	flags.set("cloudsDrift", 0);
+	layer.showFogAs();
 });
 
 test("Player View shows a GM the fog as players see it, and switching it off brings the GM's look back", () => {

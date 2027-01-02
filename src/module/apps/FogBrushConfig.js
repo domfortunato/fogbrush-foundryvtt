@@ -137,10 +137,10 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	}
 
 	/**
-	 * Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other (see
-	 * MaskLayer#drawBlurredMap). The Clouds section's Preset: choosing a look fills in its fog colour (the GM's and the
-	 * players') and its cloud colours, the second blank if it has none, and Space ticks Stars; a change to one of those
-	 * colours shows the look they now make, or none. Nothing is saved until Save.
+	 * Textured Fog and the Blurred Map are one or the other: ticking either unticks the other (see
+	 * MaskLayer#drawBlurredMap). The Fog Texture section's Preset: choosing a look fills in its pattern, its fog colour
+	 * (the GM's and the players') and its colours, the second blank if it has none, and Space ticks Stars; a change to
+	 * one of those shows the look they now make, or none. Nothing is saved until Save.
 	 * @param {object} formConfig
 	 * @param {Event} event
 	 */
@@ -158,6 +158,8 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			const look = CLOUD_PRESETS.find(({ id }) => id === select.value);
 			if (!look) return;
 			// Each picker announces its change, which comes back here and sets the list to what the colours make
+			const pattern = picker("cloudsPattern");
+			if (pattern) pattern.value = look.pattern ?? "clouds";
 			picker("gmColorTint").value = look.fog;
 			picker("playerColorTint").value = look.fog;
 			picker("cloudsColor").value = look.clouds;

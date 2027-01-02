@@ -28,6 +28,7 @@
             </div>
             <p class="hint">{{localize 'FOGBRUSH.cloudsPresetHint'}}</p>
         </div>
+        {{formGroup fields.cloudsPattern value=cloudsPattern rootId=rootId localize=true}}
         {{formGroup fields.cloudsColor value=cloudsColor rootId=rootId localize=true}}
         {{formGroup fields.cloudsColor2 value=cloudsColor2 rootId=rootId localize=true}}
         {{formGroup fields.cloudsStrength value=cloudsStrength rootId=rootId localize=true}}

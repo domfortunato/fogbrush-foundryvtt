@@ -1,5 +1,6 @@
 import FogBrushConfig from "./apps/FogBrushConfig.js";
 import FogBrushToolbar from "./apps/FogBrushToolbar.js";
+import { PATTERNS } from "./clouds.js";
 
 /**
  * A whole-number percentage, `min` (0) to 100. A label or hint is passed only when given: DataField takes an
@@ -23,7 +24,7 @@ function worldSetting(key, options) {
 }
 
 export function registerSettings() {
-	const { BooleanField, ColorField, FilePathField, NumberField, SchemaField } = foundry.data.fields;
+	const { BooleanField, ColorField, FilePathField, NumberField, SchemaField, StringField } = foundry.data.fields;
 	// Register global config settings
 	game.settings.registerMenu("fog-brush", "config", {
 		name: "FOGBRUSH.SETTINGS.config.name",
@@ -54,9 +55,15 @@ export function registerSettings() {
 				min: 1, label: "FOGBRUSH.blurredMapStrength", hint: "FOGBRUSH.blurredMapStrengthHint"
 			}),
 			blurredMapDim: percent(40, { label: "FOGBRUSH.blurredMapDim", hint: "FOGBRUSH.blurredMapDimHint" }),
-			// Soft clouds over the fog colour. Off: the fog is as before this setting existed. The cloud colour is a
-			// little lighter than a dark fog's (#0c0e16): the recipe of the module's banner.
+			// A texture over the fog colour (Textured Fog). Off: the fog is as before this setting existed. Its colour is a
+			// little lighter than a dark fog's (#0c0e16): the recipe of the module's banner. The keys keep the name of
+			// the first pattern, clouds.
 			clouds: new BooleanField({ initial: false, label: "FOGBRUSH.clouds", hint: "FOGBRUSH.cloudsHint" }),
+			// required, so the list has no blank choice
+			cloudsPattern: new StringField({
+				required: true, initial: PATTERNS[0], label: "FOGBRUSH.cloudsPattern", hint: "FOGBRUSH.cloudsPatternHint",
+				choices: Object.fromEntries(PATTERNS.map((id) => [id, `FOGBRUSH.cloudsPatterns.${id}`]))
+			}),
 			cloudsColor: new ColorField({ required: true, nullable: false, initial: "#343a4a", label: "FOGBRUSH.cloudsColor" }),
 			cloudsStrength: percent(100, { label: "FOGBRUSH.cloudsStrength", hint: "FOGBRUSH.cloudsStrengthHint" }),
 			cloudsSize: percent(50, { min: 1, label: "FOGBRUSH.cloudsSize", hint: "FOGBRUSH.cloudsSizeHint" }),

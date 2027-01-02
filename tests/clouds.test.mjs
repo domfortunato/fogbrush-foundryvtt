@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CLOUD_SIDE, STARS, cloudAlpha, cloudSeed, paintStar, starAlpha } from "../src/module/clouds.js";
+import {
+	CLOUD_SIDE, PATTERN_SCALE, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha, paintStar, patternTexture, starAlpha,
+	stoneAlpha
+} from "../src/module/clouds.js";
 
 const SIDE = 256;
 
@@ -74,4 +77,77 @@ test("stars: points on a dark sky, mostly faint, a few near full brightness", ()
 		const points = a.filter((v, i) => (v > 0) && (i % CLOUD_SIDE > 0) && (a[i - 1] === 0)).length;
 		assert.ok(points > STARS / 2, `${name}: ${points} points`);
 	}
+});
+
+test("Stone and Earth: a Scene's are the same on every client, another Scene's differ, and each is its own", () => {
+	for (const alpha of [stoneAlpha, earthAlpha]) {
+		const a = alpha(cloudSeed("Scene.abc"));
+		assert.equal(a.length, CLOUD_SIDE * CLOUD_SIDE);
+		assert.deepEqual(a, alpha(cloudSeed("Scene.abc")));
+		const b = alpha(cloudSeed("Scene.abd"));
+		assert.ok(a.some((v, i) => v !== b[i]), `${alpha.name}: another Scene's differs`);
+	}
+	const seed = cloudSeed("Scene.abc");
+	const [clouds, stone, earth] = [cloudAlpha(seed), stoneAlpha(seed), earthAlpha(seed)];
+	const unlike = (a, b) => a.filter((v, i) => Math.abs(v - b[i]) > 20).length > a.length / 4;
+	assert.ok(unlike(stone, clouds) && unlike(earth, clouds) && unlike(stone, earth), "three patterns, not one");
+});
+
+test("Stone and Earth tile: the step across each seam is no rougher than between any two neighbouring columns or rows", () => {
+	const S = CLOUD_SIDE;
+	for (const alpha of [stoneAlpha, earthAlpha]) {
+		for (const name of ["one", "two"]) {
+			const a = alpha(cloudSeed(name));
+			const at = (x, y) => a[((((y % S) + S) % S) * S) + (((x % S) + S) % S)];
+			// The mean step from column k - 1 to k (row k - 1 to k), k = 0 being the seam, from the last to the first
+			const mean = (f) => {
+				let sum = 0;
+				for (let i = 0; i < S; i++) sum += f(i);
+				return sum / S;
+			};
+			const column = (k) => mean((y) => Math.abs(at(k, y) - at(k - 1, y)));
+			const row = (k) => mean((x) => Math.abs(at(x, k) - at(x, k - 1)));
+			for (const step of [column, row]) {
+				const seam = step(0);
+				let roughest = 0;
+				for (let k = 1; k < S; k++) roughest = Math.max(roughest, step(k));
+				assert.ok(seam <= roughest, `${alpha.name} ${name}: the seam ${seam}, the roughest inside ${roughest}`);
+			}
+		}
+	}
+});
+
+test("Stone: blocks split by dark cracks, about a seventh of it crack, the faces mid to light, some near full", () => {
+	for (const name of ["one", "two", "three"]) {
+		const a = stoneAlpha(cloudSeed(name));
+		const mean = a.reduce((s, v) => s + v, 0) / a.length;
+		const crack = a.filter((v) => v < 40).length / a.length;
+		const bright = a.filter((v) => v > 200).length / a.length;
+		assert.ok((mean > 110) && (mean < 155), `${name}: mean ${mean}`);
+		assert.ok((crack > 0.08) && (crack < 0.22), `${name}: crack ${crack}`);
+		assert.ok((bright > 0.04) && (bright < 0.22), `${name}: near full ${bright}`);
+	}
+});
+
+test("Earth: soil of middling alpha, with a few dark specks and a few bright pebbles", () => {
+	for (const name of ["one", "two", "three"]) {
+		const a = earthAlpha(cloudSeed(name));
+		const mean = a.reduce((s, v) => s + v, 0) / a.length;
+		const dark = a.filter((v) => v < 40).length / a.length;
+		const bright = a.filter((v) => v > 200).length / a.length;
+		assert.ok((mean > 95) && (mean < 130), `${name}: mean ${mean}`);
+		assert.ok((dark > 0.001) && (dark < 0.02), `${name}: dark ${dark}`);
+		assert.ok((bright > 0.0002) && (bright < 0.01), `${name}: bright ${bright}`);
+	}
+});
+
+test("every pattern has a scale and a name in the language file; an unknown one makes no texture", async () => {
+	const { readFileSync } = await import("node:fs");
+	const en = JSON.parse(readFileSync(new URL("../src/lang/en.json", import.meta.url), "utf8"));
+	assert.deepEqual(PATTERNS, ["clouds", "stone", "earth"]);
+	assert.deepEqual(Object.keys(PATTERN_SCALE), PATTERNS);
+	assert.equal(PATTERN_SCALE.clouds, 1);
+	assert.equal(PATTERN_SCALE.stone, 0.5);
+	assert.deepEqual(Object.keys(en.FOGBRUSH.cloudsPatterns), PATTERNS);
+	assert.throws(() => patternTexture("sand", 1), /sand/);
 });

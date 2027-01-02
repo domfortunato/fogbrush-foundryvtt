@@ -1,8 +1,9 @@
-/* The Clouds fog's textures, worked out here in code (no image is shipped): soft billows, white with the clouds in its
- * alpha, tiling seamlessly so a TilingSprite can lay it over a map of any size. Octaves of smooth value noise, each on
- * a lattice that wraps at the texture's edges, blended and stretched as the module's banner fog was made. And stars:
- * points of light scattered over the same square. Seeded from the Scene, so every client draws the same clouds and
- * stars in the same places.
+/* Textured Fog's textures, worked out here in code (no image is shipped), each white with its pattern in its alpha,
+ * tiling seamlessly so a TilingSprite can lay it over a map of any size. Clouds: soft billows, octaves of smooth value
+ * noise, each on a lattice that wraps at the texture's edges, blended and stretched as the module's banner fog was
+ * made. Stone: blocks of rock, large and small, split by dark cracks. Earth: soil with pebbles. And stars: points of
+ * light scattered over the same square. Seeded from the Scene, so every client draws the same texture and stars in the
+ * same places.
  */
 
 /** The texture's side in pixels: a power of two, so the GPU repeats it itself; the clouds are smooth, so few suffice. */
@@ -149,6 +150,220 @@ export function starAlpha(seed, side = CLOUD_SIDE) {
 	return Uint8ClampedArray.from(alpha);
 }
 
+/**
+ * One octave of smooth value noise, `side` x `side`, on a lattice of `cells` across that wraps at the edges, spread
+ * to -1 to 1.
+ * @param {() => number} next   The seeded generator
+ * @param {number} cells
+ * @param {number} [side]
+ * @returns {Float32Array}
+ */
+function octave(next, cells, side = CLOUD_SIDE) {
+	const lattice = Float32Array.from({ length: cells * cells }, () => next());
+	const taps = Array.from({ length: side }, (_, i) => {
+		const u = (i / side) * cells;
+		const c = Math.floor(u);
+		return { at: [-1, 0, 1, 2].map((k) => (((c + k) % cells) + cells) % cells), w: spline(u - c) };
+	});
+	const across = new Float32Array(cells * side);
+	for (let r = 0; r < cells; r++) {
+		for (let x = 0; x < side; x++) {
+			const { at, w } = taps[x];
+			let v = 0;
+			for (let k = 0; k < 4; k++) v += w[k] * lattice[(r * cells) + at[k]];
+			across[(r * side) + x] = v;
+		}
+	}
+	const out = new Float32Array(side * side);
+	let lo = Infinity;
+	let hi = -Infinity;
+	for (let y = 0; y < side; y++) {
+		const { at, w } = taps[y];
+		for (let x = 0; x < side; x++) {
+			let v = 0;
+			for (let k = 0; k < 4; k++) v += w[k] * across[(at[k] * side) + x];
+			out[(y * side) + x] = v;
+			lo = Math.min(lo, v);
+			hi = Math.max(hi, v);
+		}
+	}
+	for (let i = 0; i < out.length; i++) out[i] = (((out[i] - lo) / (hi - lo)) * 2) - 1;
+	return out;
+}
+
+/** 0 below `a`, 1 above `b`, a smooth step between. */
+function smoothstep(a, b, v) {
+	const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+	return t * t * (3 - (2 * t));
+}
+
+/**
+ * The Stone pattern's alpha, CLOUD_SIDE square, one byte a pixel, row by row, tiling as the clouds' does: blocks of
+ * rock split by dark cracks. Cellular noise: each pixel belongs to the nearest of points scattered over a wrapping
+ * grid of `cells`, and the gap to the next block's edge makes the crack and the bevel. One point in each cell and in
+ * about half the cells one to three more, so big blocks mix with clusters of small stones. Each stone has its own shade
+ * and darkens one way across itself; the lookup is bent by smooth noise so the cracks waver; the edge facing the light
+ * (top left) is lit and the far edge in shade; mottled and speckled over all.
+ * @param {number} seed
+ * @returns {Uint8ClampedArray}
+ */
+export function stoneAlpha(seed) {
+	const side = CLOUD_SIDE;
+	const [cells, crack, bevel, warp, relief] = [9, 1.1, 8, 9, 62];
+	const next = random(seed);
+	const cell = side / cells;
+	const byCell = Array.from({ length: cells * cells }, () => {
+		const extra = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3][Math.floor(next() * 16)];
+		const here = [];
+		for (let n = 0; n <= extra; n++) {
+			// Apart from the cell's other stones, so none is a sliver: the best of a few tries
+			let x = 0;
+			let y = 0;
+			let room = -1;
+			for (let tries = 0; tries < 12; tries++) {
+				const cx = 0.08 + (0.84 * next());
+				const cy = 0.08 + (0.84 * next());
+				const gap = Math.min(1, ...here.map((o) => Math.hypot(o.x - cx, o.y - cy)));
+				if (gap > room) [x, y, room] = [cx, cy, gap];
+				if (room > 0.42) break;
+			}
+			const t = next() * Math.PI * 2;
+			const m = 18 + (next() * 34);
+			here.push({ x, y, tone: next(), slope: [Math.cos(t) * m, Math.sin(t) * m] });
+		}
+		return here;
+	});
+	const wx = octave(next, 8);
+	const wy = octave(next, 8);
+	const broad = octave(next, 5);
+	const mottle = octave(next, 20);
+	const fine = octave(next, 96);
+	// For each cell (one beyond each edge too, where the bent lookup may fall), the stones of the cells around it,
+	// where they lie beside it (wrapping): x, y, then the stone's shade and slope
+	const span = cells + 2;
+	const around = Array.from({ length: span * span }, (_, n) => {
+		const ci = (n % span) - 1;
+		const cj = Math.floor(n / span) - 1;
+		const list = [];
+		for (let dj = -2; dj <= 2; dj++) {
+			for (let di = -2; di <= 2; di++) {
+				const i = ci + di;
+				const j = cj + dj;
+				const w = ((((j % cells) + cells) % cells) * cells) + (((i % cells) + cells) % cells);
+				for (const stone of byCell[w]) {
+					list.push((i + stone.x) * cell, (j + stone.y) * cell, stone.tone, ...stone.slope);
+				}
+			}
+		}
+		return Float64Array.from(list);
+	});
+	const light = [-Math.SQRT1_2, -Math.SQRT1_2];
+	const alpha = new Float32Array(side * side);
+	for (let y = 0; y < side; y++) {
+		for (let x = 0; x < side; x++) {
+			const k = (y * side) + x;
+			const qx = x + (wx[k] * warp);
+			const qy = y + (wy[k] * warp);
+			const ci = Math.min(cells, Math.max(-1, Math.floor(qx / cell)));
+			const cj = Math.min(cells, Math.max(-1, Math.floor(qy / cell)));
+			const near = around[((cj + 1) * span) + ci + 1];
+			// The nearest stone
+			let best = 0;
+			let bd = Infinity;
+			for (let n = 0; n < near.length; n += 5) {
+				const dx = near[n] - qx;
+				const dy = near[n + 1] - qy;
+				const d = (dx * dx) + (dy * dy);
+				if (d < bd) {
+					bd = d;
+					best = n;
+				}
+			}
+			const bx = near[best];
+			const by = near[best + 1];
+			// The distance to its block's nearest edge (the bisector with each neighbour), and that edge's way out
+			let edge = Infinity;
+			let nx = 0;
+			let ny = 0;
+			for (let n = 0; n < near.length; n += 5) {
+				if (n === best) continue;
+				const ex = near[n] - bx;
+				const ey = near[n + 1] - by;
+				const len = Math.sqrt((ex * ex) + (ey * ey));
+				const d = -((((qx - ((near[n] + bx) / 2)) * ex) + ((qy - ((near[n + 1] + by) / 2)) * ey)) / len);
+				if (d < edge) {
+					edge = d;
+					nx = ex / len;
+					ny = ey / len;
+				}
+			}
+			const face = smoothstep(crack, crack + 1.5, edge);
+			const rim = 1 - smoothstep(0, bevel, edge - crack);
+			const lit = -((nx * light[0]) + (ny * light[1]));
+			const across = (((qx - bx) * near[best + 3]) + ((qy - by) * near[best + 4])) / cell;
+			const shade = 112 + (near[best + 2] * 96) + across + (broad[k] * 34) + (mottle[k] * 22) + (fine[k] * 13)
+				+ ((next() - 0.5) * 14) - (rim * lit * relief);
+			alpha[k] = 18 + (face * (shade - 18));
+		}
+	}
+	return Uint8ClampedArray.from(alpha);
+}
+
+/**
+ * Paint a soft disc into `alpha` (CLOUD_SIDE square), wrapping round its edges: `fn(old, strength)` gives each
+ * pixel's new value, strength 1 inside the disc falling to 0 at its rim.
+ */
+function disc(alpha, x, y, radius, fn) {
+	const side = CLOUD_SIDE;
+	const reach = Math.ceil(radius + 1);
+	for (let py = Math.floor(y) - reach; py <= Math.floor(y) + reach; py++) {
+		for (let px = Math.floor(x) - reach; px <= Math.floor(x) + reach; px++) {
+			const d = Math.hypot((px + 0.5) - x, (py + 0.5) - y);
+			const s = 1 - smoothstep(radius - 0.8, radius + 0.6, d);
+			if (s <= 0) continue;
+			const k = ((((py % side) + side) % side) * side) + (((px % side) + side) % side);
+			alpha[k] = fn(alpha[k], s);
+		}
+	}
+}
+
+/** The Earth pattern's pebbles and dark specks over the texture's square. */
+export const PEBBLES = 160;
+const SPECKS = 700;
+
+/**
+ * The Earth pattern's alpha, CLOUD_SIDE square, one byte a pixel, row by row, tiling as the clouds' does: soil in
+ * clods and fine grain, dark specks, and pebbles, each lit from the top left with its shadow to the bottom right.
+ * @param {number} seed
+ * @returns {Uint8ClampedArray}
+ */
+export function earthAlpha(seed) {
+	const side = CLOUD_SIDE;
+	const next = random(seed);
+	const clods = octave(next, 7);
+	const lumps = octave(next, 22);
+	const mid = octave(next, 60);
+	const grain = octave(next, 160);
+	const alpha = new Float32Array(side * side);
+	for (let k = 0; k < alpha.length; k++) {
+		alpha[k] = 118 + (clods[k] * 58) + (lumps[k] * 32) + (mid[k] * 18) + (grain[k] * 16) + ((next() - 0.5) * 34);
+	}
+	for (let i = 0; i < SPECKS; i++) {
+		const v = 30 + (next() * 50);
+		disc(alpha, next() * side, next() * side, 0.7 + (next() * 1.2), (a, s) => a + ((Math.min(a, v) - a) * s));
+	}
+	for (let i = 0; i < PEBBLES; i++) {
+		const x = next() * side;
+		const y = next() * side;
+		const r = 1.6 + ((next() ** 2) * 3);
+		const v = 150 + (next() * 50);
+		disc(alpha, x + (r * 0.4), y + (r * 0.5), r, (a, s) => a + ((Math.min(a, 50) - a) * s * 0.7));
+		disc(alpha, x, y, r, (a, s) => a + ((v - a) * s));
+		disc(alpha, x - (r * 0.3), y - (r * 0.35), r * 0.4, (a, s) => a + ((Math.min(255, v + 25) - a) * s * 0.6));
+	}
+	return Uint8ClampedArray.from(alpha);
+}
+
 /** Textures made, by what they are and their seed: a Scene's are made once, however often its canvas is drawn. */
 const made = new Map();
 
@@ -190,13 +405,27 @@ function keptTexture(key, alpha) {
 	return texture;
 }
 
+/** Textured Fog's patterns, the first the default. */
+export const PATTERNS = Object.freeze(["clouds", "stone", "earth"]);
+
 /**
- * The clouds' texture for a seed: white, the clouds in its alpha, repeating at its edges.
+ * Each pattern's size against the clouds' at the same Size setting: stone blocks at half, so at Size 50 the largest
+ * are a grid space or so across.
+ */
+export const PATTERN_SCALE = Object.freeze({ clouds: 1, stone: 0.5, earth: 1 });
+
+const PATTERN_ALPHA = { clouds: cloudAlpha, stone: stoneAlpha, earth: earthAlpha };
+
+/**
+ * A pattern's texture for a seed: white, the pattern in its alpha, repeating at its edges.
+ * @param {string} pattern   One of PATTERNS
  * @param {number} seed
  * @returns {PIXI.Texture}
  */
-export function cloudTexture(seed) {
-	return keptTexture(`clouds:${seed}`, () => cloudAlpha(seed));
+export function patternTexture(pattern, seed) {
+	const alpha = PATTERN_ALPHA[pattern];
+	if (!alpha) throw new Error(`No Textured Fog pattern "${pattern}"`);
+	return keptTexture(`${pattern}:${seed}`, () => alpha(seed));
 }
 
 /**

@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { CLOUD_PRESETS, presetFor } from "../src/module/presets.js";
+import { PATTERNS } from "../src/module/clouds.js";
+import { CLOUD_PRESETS, PRESET_KEYS, presetFor } from "../src/module/presets.js";
 
 const en = JSON.parse(readFileSync(new URL("../src/lang/en.json", import.meta.url), "utf8"));
 
 test("every preset has its own id, a name in the language file, and colours the pickers take", () => {
 	assert.ok(CLOUD_PRESETS.length >= 3);
 	assert.equal(new Set(CLOUD_PRESETS.map((p) => p.id)).size, CLOUD_PRESETS.length);
-	for (const { id, fog, clouds, clouds2, stars } of CLOUD_PRESETS) {
+	for (const { id, fog, clouds, clouds2, stars, pattern } of CLOUD_PRESETS) {
 		assert.equal(typeof en.FOGBRUSH.cloudsPresets[id], "string", `a name for ${id}`);
+		assert.ok((pattern === undefined) || PATTERNS.includes(pattern), `${id}'s pattern`);
+		if (pattern) assert.ok((clouds2 === undefined) && (stars === undefined), `${id}: only clouds take a second colour`);
 		assert.match(fog, /^#[0-9a-f]{6}$/, `${id}'s fog colour`);
 		assert.match(clouds, /^#[0-9a-f]{6}$/, `${id}'s cloud colour`);
 		if (clouds2 !== undefined) assert.match(clouds2, /^#[0-9a-f]{6}$/, `${id}'s second cloud colour`);
@@ -20,10 +23,12 @@ test("every preset has its own id, a name in the language file, and colours the 
 });
 
 test("the colours of a look show it; any colour of one's own shows none", () => {
-	for (const { id, fog, clouds, clouds2 = "" } of CLOUD_PRESETS) {
-		assert.equal(presetFor(fog, fog, clouds, clouds2), id);
-		assert.equal(presetFor(fog.toUpperCase(), fog, clouds.toUpperCase(), clouds2.toUpperCase()), id,
+	for (const { id, fog, clouds, clouds2 = "", pattern = "clouds" } of CLOUD_PRESETS) {
+		assert.equal(presetFor(fog, fog, clouds, clouds2, pattern), id);
+		assert.equal(presetFor(fog.toUpperCase(), fog, clouds.toUpperCase(), clouds2.toUpperCase(), pattern), id,
 			"as a picker may write them");
+		const other = PATTERNS.find((p) => p !== pattern);
+		assert.equal(presetFor(fog, fog, clouds, clouds2, other), "", `${id} in another pattern is no preset`);
 	}
 	const [{ fog, clouds }] = CLOUD_PRESETS;
 	assert.equal(presetFor(fog, "#000000", clouds), "", "the players' fog differs");
@@ -40,4 +45,19 @@ test("Space: a near-black fog, violet and teal clouds, and stars; the second col
 	const [{ fog, clouds }] = CLOUD_PRESETS;
 	assert.equal(presetFor(fog, fog, clouds, "#18505a"), "", "a second colour of one's own shows none");
 	assert.equal(presetFor(fog, fog, clouds, null), CLOUD_PRESETS[0].id, "none, as a setting holds it, is blank");
+});
+
+test("the Stone and Earth looks: their pattern and the colours chosen for them; none given is clouds", () => {
+	const looks = Object.fromEntries(CLOUD_PRESETS.map(({ id, ...look }) => [id, look]));
+	assert.deepEqual(looks.granite, { pattern: "stone", fog: "#1c1c1f", clouds: "#6b6a66" });
+	assert.deepEqual(looks.slate, { pattern: "stone", fog: "#121619", clouds: "#46505a" });
+	assert.deepEqual(looks.sandstone, { pattern: "stone", fog: "#2a1d12", clouds: "#8a6a45" });
+	assert.deepEqual(looks.basalt, { pattern: "stone", fog: "#0c0c0e", clouds: "#3a3a40" });
+	assert.deepEqual(looks.loam, { pattern: "earth", fog: "#1a120b", clouds: "#5e4128" });
+	assert.deepEqual(looks.clay, { pattern: "earth", fog: "#2e170f", clouds: "#86482f" });
+	assert.equal(presetFor("#0c0e16", "#0c0e16", "#343a4a", ""), "nightSmoke", "no pattern: clouds");
+	assert.equal(presetFor("#0c0e16", "#0c0e16", "#343a4a", "", ""), "nightSmoke", "a blank pattern: clouds");
+	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "", "stone"), "granite");
+	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "#18505a", "stone"), "", "a second colour: not Granite");
+	assert.equal(PRESET_KEYS.at(-1), "cloudsPattern", "the pattern is presetFor's last argument");
 });
