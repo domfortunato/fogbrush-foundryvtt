@@ -12,10 +12,21 @@
 // the map's bottom edge, at scale 1 and at a fractional scale, and to the window's right edge, with no pale rim where
 // the blur reaches past either; and on the screen pixels at the map's bottom and right edges it is one layer deep,
 // wherever within a pixel the edge falls (no darker line where the fog over the map meets the padding's).
+// With Soft Fog Edges on the fog colour has no blur of its own: it takes its edge from a soft mask the size of the
+// screen, drawn again only when the fog or the view changes, so with nothing moving no blur runs a frame.
 import {
-	CLEAR, clickTool, fogControl, hidePause, maskAt, near, pngFirstPixel, pngPixels, probe, probeScene, scaled,
-	screenAt, screenPixel, shownAndBare, until, untilMask, viewScene
+	CLEAR, blurPasses, clickTool, fogControl, hidePause, maskAt, near, pngFirstPixel, pngPixels, probe, probeScene,
+	scaled, screenAt, screenPixel, shownAndBare, twoFrames, until, untilMask, viewScene
 } from "./lib.mjs";
+
+/** Whether the fog colour takes its edge from the soft mask (the size of the screen) and has no filter of its own. */
+const softCut = (page) => page.evaluate(() => {
+	const L = canvas.fogBrush;
+	const c = L.fogColorLayer;
+	const m = c.mask;
+	return Boolean(m) && (m !== L.maskSprite) && (m.texture?.width === canvas.app.screen.width)
+		&& (m.texture?.height === canvas.app.screen.height) && !c.filters?.length;
+});
 
 const p = probe("dev:edge", { watchdogMs: 300000 });
 
@@ -63,11 +74,15 @@ try {
 	p.check(reveal?.status === "committed", "a box is revealed", reveal);
 
 	await viewScene(pl, sceneId);
+	await twoFrames(pl);
 	const setup = await pl.evaluate(() => ({
 		tint: new PIXI.Color(canvas.fogBrush.fogColorLayer.tint).toNumber(), alpha: canvas.fogBrush.fogColorLayer.alpha,
-		blur: canvas.fogBrush.getSetting("blurEnable"), filters: canvas.fogBrush.fogColorLayer.filters?.length ?? 0
+		blur: canvas.fogBrush.getSetting("blurEnable")
 	}));
-	p.check(setup.tint === 0xffffff && setup.alpha === 1 && setup.blur === true && setup.filters === 1, "the player's fog is opaque white, blurred", setup);
+	setup.softCut = await softCut(pl);
+	p.check(setup.tint === 0xffffff && setup.alpha === 1 && setup.blur === true && setup.softCut,
+		"the player's fog is opaque white; with Soft Fog Edges on it takes its edge from the soft mask, with no blur of "
+		+ "its own", setup);
 
 	const lineOn = await profile(pl, 750, 740, 860, 2);
 	const on = band(lineOn, 800, 40);
@@ -75,6 +90,10 @@ try {
 	console.log(`  note  the player's mask at x 760, 840 (y 750): ${await maskAt(pl, [{ x: 760, y: 750 }, { x: 840, y: 750 }])}`);
 	await p.shot(pl, "blur-on");
 	p.check(on.dip <= 3, "with the blur on, the edge is never darker than the map or the fog beside it", on);
+	const passes = await blurPasses(pl);
+	p.check((passes.still.frames >= 20) && (passes.still.blurs === 0) && (passes.moving.blurs >= 1),
+		"with nothing moving the player's canvas runs no blur a frame; while the view pans the soft edge is drawn again",
+		passes);
 
 	await gm.evaluate(() => canvas.scene.setFlag("fog-brush", "blurEnable", false));
 	await until(pl, () => canvas.ready && canvas.fogBrush?.getSetting("blurEnable") === false && canvas.fogBrush.fogColorLayer, null, { timeout: 20000 });
@@ -174,9 +193,8 @@ try {
 	// The fog's own edges. The blur's work texture is larger than what it blurs on the right and at the bottom (the
 	// left and top repeat their edge pixels by themselves), so those are the edges read: up from the map's bottom
 	// edge, away from the reveal, and in from the window's right edge with Foundry's interface hidden.
-	const gmBlur = await gm.evaluate(() => ({
-		blur: canvas.fogBrush.getSetting("blurEnable"), filters: canvas.fogBrush.fogColorLayer.filters?.length ?? 0
-	}));
+	await twoFrames(gm);
+	const gmBlur = { blur: await gm.evaluate(() => canvas.fogBrush.getSetting("blurEnable")), softCut: await softCut(gm) };
 	await hidePause(gm);
 	const bottom = r.y + 1500;
 	const mapEdge = async (scale) => {
@@ -190,7 +208,7 @@ try {
 	};
 	const edges = [await mapEdge(1), await mapEdge(0.73)];
 	for (const e of edges) console.log(`  note  up from the map's bottom edge at scale ${e.scale}: ${e.rim.join(" ")}; fog ${e.ref}`);
-	p.check(gmBlur.blur && (gmBlur.filters === 1) && edges.every((e) => (e.ref < 200) && (e.worst <= 4)),
+	p.check(gmBlur.blur && gmBlur.softCut && edges.every((e) => (e.ref < 200) && (e.worst <= 4)),
 		"with the blur on, the Gamemaster's fog stays solid to the map's bottom edge, at scale 1 and 0.73 (no pale rim)",
 		{ gmBlur, edges });
 

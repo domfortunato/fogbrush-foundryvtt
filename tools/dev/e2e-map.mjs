@@ -2,7 +2,8 @@
 // dev:map: the Blurred Map fog, on a Scene whose Level shows core's setup illustration as its background,
 // part of it revealed, token vision off so a player sees the map:
 // - off (the default), the fog is flat colour: no blurred map, the colour at the player's fog opacity;
-// - on, each client lays a small blurred copy of the background under the fog colour, cut by the same mask, at
+// - on, each client lays a small blurred copy of the background under the fog colour, its edge from the same soft
+//   mask as the colour's (Soft Fog Edges on: no filter of its own), at
 //   the fog opacity (a player's 1, the GM's 0.6), with the colour over it at that opacity times Darken (40%);
 // - on a player's screen, under fog, the map shows with its detail gone (neighbouring pixels differ far less
 //   than on the map itself) and its colours kept; where revealed, exactly what shows with the layer hidden; at
@@ -50,12 +51,19 @@ const mean = (px) => [0, 1, 2].map((c) => px.reduce((s, x) => s + x[c], 0) / px.
 const round = (xs) => xs.map((x) => Math.round(x * 100) / 100);
 
 /** What a page's layer shows: the blurred map, if any, and the fog colour's opacity. */
-const look = (page) => page.evaluate(() => {
+const look = (page) => page.evaluate(async () => {
+	// After what the canvas's ticker does before a frame (the soft mask)
+	await new Promise((resolve) => {
+		requestAnimationFrame(() => requestAnimationFrame(resolve));
+	});
 	const L = canvas.fogBrush;
 	const m = L.blurredMap;
 	return {
 		map: m ? {
-			alpha: m.alpha, masked: m.mask === L.maskSprite, inLayer: m.parent === L,
+			alpha: m.alpha, inLayer: m.parent === L,
+			// Its edge from the colour's soft mask (the size of the screen), with no filter of its own
+			softCut: Boolean(m.mask) && (m.mask !== L.maskSprite) && (m.mask === L.fogColorLayer.mask)
+				&& (m.mask.texture?.width === canvas.app.screen.width) && !m.filters?.length,
 			under: m.zIndex < L.fogColorLayer.zIndex, side: Math.max(m.texture.width, m.texture.height)
 		} : null,
 		color: L.fogColorLayer.alpha
@@ -123,8 +131,9 @@ try {
 	await setFlags(gm, { blurredMap: true });
 	p.check(Boolean(await untilLook(pl, true, 0.4)), "switched on for the Scene, the player's canvas draws a blurred map");
 	const on = { gm: await look(gm), player: await look(pl) };
-	const placed = (m) => m && m.masked && m.inLayer && m.under;
-	p.check(placed(on.gm.map) && placed(on.player.map), "the blurred map sits in Fog Brush's layer, under the colour, cut by the same mask", on);
+	const placed = (m) => m && m.softCut && m.inLayer && m.under;
+	p.check(placed(on.gm.map) && placed(on.player.map),
+		"the blurred map sits in Fog Brush's layer, under the colour, its edge from the colour's soft mask", on);
 	const opacities = near(on.player.map?.alpha, 1) && near(on.player.color, 0.4)
 		&& near(on.gm.map?.alpha, 0.6) && near(on.gm.color, 0.24);
 	p.check(opacities,

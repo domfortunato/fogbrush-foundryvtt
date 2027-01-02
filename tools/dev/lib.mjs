@@ -801,3 +801,52 @@ export const untilFogAlpha = (page, want) => until(page, (want) => {
 
 /** The newest event's operations, as saved (none when the history is empty). */
 export const lastEventOps = (page) => page.evaluate(() => canvas.fogBrush.activeHistory().at(-1)?.ops ?? []);
+
+/**
+ * How often Soft Fog Edges' blur ran over frames the layer drew: first with nothing moving (after a few frames to
+ * settle), then while the view pans a little each frame (put back after). Each blurred part runs it once a frame it
+ * is drawn; the soft mask runs it only when the fog or the view changes.
+ */
+export const blurPasses = (page) => page.evaluate(async () => {
+	const L = canvas.fogBrush;
+	const blur = L.blur;
+	const counts = { frames: 0, blurs: 0 };
+	const apply = blur.apply;
+	const render = L.render;
+	blur.apply = function (...args) {
+		counts.blurs += 1;
+		return apply.apply(this, args);
+	};
+	L.render = function (...args) {
+		counts.frames += 1;
+		return render.apply(this, args);
+	};
+	const frames = (n) => new Promise((resolve) => {
+		let left = n;
+		const next = () => ((--left <= 0) ? resolve() : requestAnimationFrame(next));
+		requestAnimationFrame(next);
+	});
+	try {
+		await frames(10);
+		counts.frames = counts.blurs = 0;
+		await frames(40);
+		const still = { ...counts };
+		counts.frames = counts.blurs = 0;
+		const { x, y } = canvas.stage.pivot;
+		for (let i = 1; i <= 20; i++) {
+			canvas.pan({ x: x + (i * 4), y });
+			await frames(1);
+		}
+		const moving = { ...counts };
+		canvas.pan({ x, y });
+		return { still, moving };
+	} finally {
+		delete blur.apply;
+		delete L.render;
+	}
+});
+
+/** Wait two frames on a page, so what the canvas's ticker does before a frame (the soft mask) has run. */
+export const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => {
+	requestAnimationFrame(() => requestAnimationFrame(resolve));
+}));

@@ -3,7 +3,8 @@
 // banner's: #0c0e16, opaque for the GM as for the player (so both screens can be compared pixel for pixel):
 // - off (the default), no clouds on either canvas, and the fog is flat;
 // - on, each canvas lays the clouds in Fog Brush's layer, over the fog colour and under the Fog Picture, cut by the
-//   fog's mask and softened by Soft Fog Edges, and over the padding one per band of the padding fog; the same
+//   fog's mask, its edge from the soft mask Soft Fog Edges draws (no filter of its own), and over the padding one per
+//   band of the padding fog; the same
 //   clouds on both screens (the texture's pixels, its size and where it starts: the canvas's origin);
 // - under fog, the clouds vary the fog and stay between the fog colour and the cloud colour, the same on the GM's
 //   screen as the player's; the padding is clouded too; the revealed map is untouched;
@@ -11,11 +12,11 @@
 // - Drift moves them, mostly east, about half a grid space a second at 100, map and padding together; at 0 they
 //   stay still;
 // - off again: no clouds, and the Scene's texture is kept for its next draw, which uses it again;
-// - the Space pattern: the clouds' texture as its nebula, softened as the clouds are, and stars: points of light over
+// - the Space pattern: the clouds' texture as its nebula, its edge softened as the clouds' is, and stars: points of light over
 //   it, sharp (no filter: cut by the soft mask Soft Fog Edges draws), over the padding too, from a texture of their own
 //   laid from the canvas's origin; brighter than the nebula on the player's screen, and none where the map is revealed;
 // - Space's second colour lays a second nebula texture over the first (map and padding), at the same strength, size
-//   and origin, in its own colour;
+//   and origin, in its own colour; with nothing moving, the player's canvas runs no blur a frame for any of them;
 // - with the Blurred Map ticked too, Cloud Fog wins: no blurred map, the colour at the fog's opacity, the clouds and
 //   stars at their strength, the player's fog as it was; Cloud Fog off, the Blurred Map comes back;
 // - the Clouds pattern with a second colour set: one layer of clouds and no stars;
@@ -25,8 +26,8 @@
 //   same points, and where revealed the map itself;
 // - the Earth pattern: a texture of its own again, sharp, at the clouds' scale, still, between the two colours.
 import {
-	at, hidePause, near, pixels, probe, probeScene, revealFrac, scaled, screenAt, screenBlock, shownAndBare, until,
-	viewScene
+	at, blurPasses, hidePause, near, pixels, probe, probeScene, revealFrac, scaled, screenAt, screenBlock, shownAndBare,
+	until, viewScene
 } from "./lib.mjs";
 
 const p = probe("dev:clouds", { watchdogMs: 300000 });
@@ -44,8 +45,14 @@ const setFlags = (gm, flags) => gm.evaluate(async (flags) => {
 }, flags);
 
 /** What a page's layer holds of the clouds. `origin` is where the texture starts, in canvas coordinates. */
-const look = (page) => page.evaluate(() => {
+const look = (page) => page.evaluate(async () => {
+	await new Promise((resolve) => {
+		requestAnimationFrame(() => requestAnimationFrame(resolve));
+	});
 	const L = canvas.fogBrush;
+	// Its edge from the soft mask Soft Fog Edges draws (the size of the screen, the colour's own), no filter of its own
+	const softCut = (s) => Boolean(s?.mask) && (s.mask !== L.maskSprite) && (s.mask === L.fogColorLayer.mask)
+		&& (s.mask.texture?.width === canvas.app.screen.width) && !s.filters?.length;
 	const one = (s) => (s ? {
 		alpha: s.alpha, tint: new PIXI.Color(s.tint).toNumber(), scale: s.tileScale.x,
 		origin: [s.tilePosition.x + s.x, s.tilePosition.y + s.y], tiling: s instanceof PIXI.TilingSprite,
@@ -60,7 +67,7 @@ const look = (page) => page.evaluate(() => {
 	const origins = bands.map((b) => one(b).origin);
 	return {
 		clouds: c ? {
-			...one(c), masked: c.mask === L.maskSprite, soft: Boolean(c.filters?.includes(L.blur)),
+			...one(c), softCut: softCut(c),
 			over: c.zIndex > L.fogColorLayer.zIndex, under: c.zIndex < L.fogImageOverlayLayer.zIndex
 		} : null,
 		padding: pc ? {
@@ -140,11 +147,11 @@ try {
 		"switched on for the Scene, the player's canvas draws clouds");
 	await until(gm, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 });
 	const on = { gm: await look(gm), player: await look(pl) };
-	const placed = (l) => l.clouds?.tiling && l.clouds.inLayer && l.clouds.masked && l.clouds.soft && l.clouds.over
+	const placed = (l) => l.clouds?.tiling && l.clouds.inLayer && l.clouds.softCut && l.clouds.over
 		&& l.clouds.under && l.padding?.tiling && l.padding.inLayer && l.padding.shaped && l.padding.sameTexture
 		&& l.padding.overPaddingFog;
 	p.check(placed(on.gm) && placed(on.player),
-		"in Fog Brush's layer, over the colour and under the Fog Picture, cut by the fog's mask and softened; and over "
+		"in Fog Brush's layer, over the colour and under the Fog Picture, its edge from the colour's soft mask; and over "
 		+ "the padding, band for band on the padding fog's rectangles, from the same texture", on);
 	// The largest billows three grid spaces (300 px) wide, eight of them to the 512 px texture
 	const size = (l) => near(l.clouds?.scale, 4.6875, 1e-6) && near(l.padding?.scale, 4.6875, 1e-6);
@@ -256,18 +263,23 @@ try {
 			};
 		});
 	}
-	const starry = (page) => page.evaluate(() => {
+	const starry = (page) => page.evaluate(async () => {
+		await new Promise((resolve) => {
+			requestAnimationFrame(() => requestAnimationFrame(resolve));
+		});
 		const bandsOn = globalThis.__fbBandsOn;
 		const L = canvas.fogBrush;
+		// Its edge from the soft mask Soft Fog Edges draws (the screen's size, the colour's own), no filter of its own
+		const softCut = (s) => Boolean(s?.mask) && (s.mask !== L.maskSprite) && (s.mask === L.fogColorLayer.mask)
+			&& (s.mask.texture?.width === canvas.app.screen.width) && !s.filters?.length;
 		const s = L.stars;
 		const box = L.paddingStars;
 		const top = Math.max(L.clouds.zIndex, L.clouds2?.zIndex ?? 0);
 		return s ? {
-			// The nebula: the clouds' own texture (the player's page has it), softened as they are
-			nebula: (globalThis.__fbTexture ? L.clouds.texture === globalThis.__fbTexture : true)
-				&& Boolean(L.clouds.filters?.includes(L.blur)),
+			// The nebula: the clouds' own texture (the player's page has it), its edge softened as theirs is
+			nebula: (globalThis.__fbTexture ? L.clouds.texture === globalThis.__fbTexture : true) && softCut(L.clouds),
 			tiling: s instanceof PIXI.TilingSprite, inLayer: s.parent === L, sharp: !s.filters?.length,
-			softCut: s.mask?.texture instanceof PIXI.RenderTexture, overClouds: s.zIndex > top,
+			softCut: softCut(s), overClouds: s.zIndex > top,
 			under: s.zIndex < L.fogImageOverlayLayer.zIndex, alpha: s.alpha, own: s.texture !== L.clouds.texture,
 			origin: [s.tilePosition.x + s.x, s.tilePosition.y + s.y],
 			padding: box ? {
@@ -305,15 +317,21 @@ try {
 	await setFlags(gm, { cloudsColor2: "#00c000" });
 	await until(pl, () => canvas.ready && canvas.fogBrush?.clouds2, null, { timeout: 20000 });
 	await until(gm, () => canvas.ready && canvas.fogBrush?.clouds2, null, { timeout: 20000 });
-	const secondLook = (page) => page.evaluate(() => {
+	const secondLook = (page) => page.evaluate(async () => {
+		await new Promise((resolve) => {
+			requestAnimationFrame(() => requestAnimationFrame(resolve));
+		});
 		const bandsOn = globalThis.__fbBandsOn;
 		const L = canvas.fogBrush;
+		// Its edge from the soft mask Soft Fog Edges draws (the screen's size, the colour's own), no filter of its own
+		const softCut = (s) => Boolean(s?.mask) && (s.mask !== L.maskSprite) && (s.mask === L.fogColorLayer.mask)
+			&& (s.mask.texture?.width === canvas.app.screen.width) && !s.filters?.length;
 		const c = L.clouds2;
 		const box = L.paddingClouds2;
 		const tint = (o) => (o ? new PIXI.Color(o.tint).toNumber() : null);
 		return c ? {
-			tiling: c instanceof PIXI.TilingSprite, inLayer: c.parent === L, masked: c.mask === L.maskSprite,
-			soft: Boolean(c.filters?.includes(L.blur)), over: c.zIndex > L.clouds.zIndex,
+			tiling: c instanceof PIXI.TilingSprite, inLayer: c.parent === L, softCut: softCut(c),
+			over: c.zIndex > L.clouds.zIndex,
 			own: (c.texture !== L.clouds.texture) && (c.texture !== L.stars?.texture), tint: tint(c), alpha: c.alpha,
 			sameSize: c.tileScale.x === L.clouds.tileScale.x,
 			// Where each texture's corner lies: the first clouds' drift so far is kept through canvas draws
@@ -327,16 +345,20 @@ try {
 		} : null;
 	});
 	const two = { gm: await secondLook(gm), player: await secondLook(pl) };
-	const placedSecond = (l) => Boolean(l?.tiling && l.inLayer && l.masked && l.soft && l.over && l.own && l.sameSize
+	const placedSecond = (l) => Boolean(l?.tiling && l.inLayer && l.softCut && l.over && l.own && l.sameSize
 		&& (l.tint === 0x00c000) && near(l.alpha, 1) && near(l.origin, l.first, 1e-6) && l.padding?.shaped
 		&& (l.padding.tint === 0x00c000) && near(l.padding.alpha, 1) && l.padding.over && l.padding.sameTexture);
 	p.check(placedSecond(two.gm) && placedSecond(two.player),
 		"Space's second colour: a texture of its own over the first nebula, in that colour, at the same strength, size "
-		+ "and origin, cut and softened as it is; over the padding band for band", two);
+		+ "and origin, its edge from the same soft mask; over the padding band for band", two);
 	const green = await pixels(pl, centre, strips, { hidePause: true });
 	const greener = green.filter((px, i) => ((px[1] - px[0]) >= 12) && ((px[1] - onPl.fog[i][1]) >= 8)).length;
 	p.check(greener >= 10, "and the player's fog shows the second colour among the first",
 		{ greener, of: green.length });
+	const passes = await blurPasses(pl);
+	p.check((passes.still.frames >= 20) && (passes.still.blurs === 0) && (passes.moving.blurs >= 1),
+		"Space with both colours, nothing moving: the player's canvas runs no blur a frame (the colour, both nebulae and "
+		+ "the stars take their edge from one soft mask, drawn again only while the view pans)", passes);
 
 	// The Blurred Map ticked too (core's setup illustration as the Level's background, Darken 33): Cloud Fog wins, as
 	// Fog Configuration keeps them one or the other. No blurred map, the colour at the player's opacity, the clouds
@@ -381,15 +403,21 @@ try {
 		{ colour: mapBack });
 
 	// Switching the pattern draws the canvas again
-	const patternLook = (page) => page.evaluate(() => {
+	const patternLook = (page) => page.evaluate(async () => {
+		await new Promise((resolve) => {
+			requestAnimationFrame(() => requestAnimationFrame(resolve));
+		});
 		const L = canvas.fogBrush;
+		// Its edge from the soft mask Soft Fog Edges draws (the screen's size, the colour's own), no filter of its own
+		const softCut = (s) => Boolean(s?.mask) && (s.mask !== L.maskSprite) && (s.mask === L.fogColorLayer.mask)
+			&& (s.mask.texture?.width === canvas.app.screen.width) && !s.filters?.length;
 		const c = L.clouds;
 		const bands = L.paddingClouds?.children ?? [];
 		const origin = (s) => [s.tilePosition.x + s.x, s.tilePosition.y + s.y];
 		return c ? {
 			notClouds: globalThis.__fbTexture ? (c.texture !== globalThis.__fbTexture) : null,
 			notStone: globalThis.__fbStone ? (c.texture !== globalThis.__fbStone) : null,
-			sharp: !c.filters?.length, softCut: c.mask?.texture instanceof PIXI.RenderTexture,
+			sharp: !c.filters?.length, softCut: softCut(c),
 			scale: c.tileScale.x, paddingScale: bands[0]?.tileScale.x ?? null, origin: origin(c),
 			paddingOrigin: bands[0] ? origin(bands[0]) : null,
 			sameTexture: (bands.length > 0) && bands.every((b) => b.texture === c.texture),
