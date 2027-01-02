@@ -312,8 +312,13 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				// Left as the window showed it, a value the Scene does not set stays the world's, whatever that is now
 				if (!(key in saved) && (val === this.#shown[key])) continue;
 				const isEqualToDefault = defaultSettings[key] === val || defaultSettings[key]?.css === val;
-				if (!isEqualToDefault) flags[key] = val;
-				else if (key in saved) flags[key] = _del;
+				if (isEqualToDefault) {
+					if (key in saved) flags[key] = _del;
+					continue;
+				}
+				// Already the Scene's: nothing to write (an update that changes nothing would still draw the canvas here)
+				const kept = colour ? (String(saved[key] ?? "").toLowerCase() === val) : (saved[key] === val);
+				if (!(key in saved) || !kept) flags[key] = val;
 			}
 			if (refused.length) {
 				const fields = game.i18n.getListFormatter().format(refused);
