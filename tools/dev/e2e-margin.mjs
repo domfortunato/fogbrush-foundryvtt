@@ -64,7 +64,8 @@ try {
 	await hidePause(pl);
 	const d = await gm.evaluate(() => {
 		const s = canvas.dimensions.sceneRect;
-		return { x: s.x, y: s.y, w: s.width, h: s.height, brush: canvas.fogBrush.brushSize };
+		// The brush's radius: the layer sets it as the tools first come up, half a grid space until then
+		return { x: s.x, y: s.y, w: s.width, h: s.height, brush: canvas.fogBrush.brushSize ?? (canvas.grid.size / 2) };
 	});
 	// In the left margin: a stroke across it a third of the way down, and a point lower down it never touches
 	const strokeY = Math.round(d.y + (d.h * 0.3));
@@ -116,11 +117,12 @@ try {
 
 	// The Room Tool: rooms are the map's
 	await fogControl(gm, "room");
+	const beforeRoom = (await fogState(gm)).events;
 	await clickAt(gm, untouched);
 	await gm.waitForTimeout(scaled(800));
 	const room = await fogState(gm);
-	p.check((room.events === before + 2) && (room.buffer === 0), "the Room Tool in the margin does nothing",
-		{ events: room.events, buffer: room.buffer });
+	p.check((room.events === beforeRoom) && (room.buffer === 0), "the Room Tool in the margin does nothing",
+		{ before: beforeRoom, events: room.events, buffer: room.buffer });
 
 	// A player's see-through fog: one layer over the margin, as over the map
 	await setFlags(gm, { playerFogAlpha: 60 });
