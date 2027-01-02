@@ -10,14 +10,14 @@ const en = JSON.parse(readFileSync(new URL("../src/lang/en.json", import.meta.ur
 test("every preset has its own id, a name in the language file, and colours the pickers take", () => {
 	assert.ok(CLOUD_PRESETS.length >= 3);
 	assert.equal(new Set(CLOUD_PRESETS.map((p) => p.id)).size, CLOUD_PRESETS.length);
-	for (const { id, fog, clouds, clouds2, stars, pattern } of CLOUD_PRESETS) {
+	for (const { id, fog, clouds, clouds2, pattern, ...rest } of CLOUD_PRESETS) {
 		assert.equal(typeof en.FOGBRUSH.cloudsPresets[id], "string", `a name for ${id}`);
 		assert.ok((pattern === undefined) || PATTERNS.includes(pattern), `${id}'s pattern`);
-		if (pattern) assert.ok((clouds2 === undefined) && (stars === undefined), `${id}: only clouds take a second colour`);
+		assert.deepEqual(rest, {}, `${id}: no other keys (no Stars switch: the stars are Space's own)`);
+		if (pattern !== "space") assert.equal(clouds2, undefined, `${id}: only Space takes a second colour`);
 		assert.match(fog, /^#[0-9a-f]{6}$/, `${id}'s fog colour`);
 		assert.match(clouds, /^#[0-9a-f]{6}$/, `${id}'s cloud colour`);
-		if (clouds2 !== undefined) assert.match(clouds2, /^#[0-9a-f]{6}$/, `${id}'s second cloud colour`);
-		assert.ok([undefined, true].includes(stars), `${id}'s stars`);
+		if (clouds2 !== undefined) assert.match(clouds2, /^#[0-9a-f]{6}$/, `${id}'s second colour`);
 	}
 	assert.equal(Object.keys(en.FOGBRUSH.cloudsPresets).length, CLOUD_PRESETS.length, "no name without a preset");
 });
@@ -37,11 +37,14 @@ test("the colours of a look show it; any colour of one's own shows none", () => 
 	assert.equal(presetFor(undefined, undefined, undefined, undefined), "");
 });
 
-test("Space: a near-black fog, violet and teal clouds, and stars; the second colour tells it apart", () => {
-	const space = CLOUD_PRESETS.find((p) => p.id === "space");
-	assert.deepEqual(space, { id: "space", fog: "#05060c", clouds: "#6a3f96", clouds2: "#18505a", stars: true });
-	assert.equal(presetFor(space.fog, space.fog, space.clouds, space.clouds2), "space");
-	assert.equal(presetFor(space.fog, space.fog, space.clouds, ""), "", "without its second colour it is not Space");
+test("Violet Nebula: Space's look, a near-black fog and a violet and teal nebula; the second colour tells it apart", () => {
+	const nebula = CLOUD_PRESETS.find((p) => p.id === "violetNebula");
+	assert.deepEqual(nebula, {
+		id: "violetNebula", pattern: "space", fog: "#05060c", clouds: "#6a3f96", clouds2: "#18505a"
+	});
+	assert.equal(presetFor(nebula.fog, nebula.fog, nebula.clouds, nebula.clouds2, "space"), "violetNebula");
+	assert.equal(presetFor(nebula.fog, nebula.fog, nebula.clouds, "", "space"), "", "without its second colour: none");
+	assert.equal(presetFor(nebula.fog, nebula.fog, nebula.clouds, nebula.clouds2), "", "under Clouds: none");
 	const [{ fog, clouds }] = CLOUD_PRESETS;
 	assert.equal(presetFor(fog, fog, clouds, "#18505a"), "", "a second colour of one's own shows none");
 	assert.equal(presetFor(fog, fog, clouds, null), CLOUD_PRESETS[0].id, "none, as a setting holds it, is blank");
@@ -53,8 +56,10 @@ test("the Stone and Earth looks: their pattern and the colours chosen for them; 
 	assert.deepEqual(looks.slate, { pattern: "stone", fog: "#121619", clouds: "#46505a" });
 	assert.deepEqual(looks.sandstone, { pattern: "stone", fog: "#2a1d12", clouds: "#8a6a45" });
 	assert.deepEqual(looks.basalt, { pattern: "stone", fog: "#0c0c0e", clouds: "#3a3a40" });
+	assert.deepEqual(looks.obsidian, { pattern: "stone", fog: "#050506", clouds: "#222227" }, "very dark");
 	assert.deepEqual(looks.loam, { pattern: "earth", fog: "#1a120b", clouds: "#5e4128" });
 	assert.deepEqual(looks.clay, { pattern: "earth", fog: "#2e170f", clouds: "#86482f" });
+	assert.deepEqual(looks.peat, { pattern: "earth", fog: "#060403", clouds: "#2a1d13" }, "very dark");
 	assert.equal(presetFor("#0c0e16", "#0c0e16", "#343a4a", ""), "nightSmoke", "no pattern: clouds");
 	assert.equal(presetFor("#0c0e16", "#0c0e16", "#343a4a", "", ""), "nightSmoke", "a blank pattern: clouds");
 	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "", "stone"), "granite");
@@ -64,9 +69,10 @@ test("the Stone and Earth looks: their pattern and the colours chosen for them; 
 
 test("each pattern's looks, in the list's order: every look under one pattern, none given is clouds", () => {
 	const ids = (pattern) => presetsFor(pattern).map((p) => p.id);
-	assert.deepEqual(ids("clouds"), ["nightSmoke", "storm", "grayMist", "dust", "miasma", "ash", "space"]);
-	assert.deepEqual(ids("stone"), ["granite", "slate", "sandstone", "basalt"]);
-	assert.deepEqual(ids("earth"), ["loam", "clay"]);
+	assert.deepEqual(ids("clouds"), ["nightSmoke", "storm", "grayMist", "dust", "miasma", "ash"]);
+	assert.deepEqual(ids("stone"), ["granite", "slate", "sandstone", "basalt", "obsidian"]);
+	assert.deepEqual(ids("earth"), ["loam", "clay", "peat"]);
+	assert.deepEqual(ids("space"), ["violetNebula"]);
 	assert.deepEqual(ids(), ids("clouds"));
 	assert.deepEqual(ids(""), ids("clouds"));
 	assert.deepEqual(PATTERNS.flatMap(ids).sort(), CLOUD_PRESETS.map((p) => p.id).sort(), "every look offered once");

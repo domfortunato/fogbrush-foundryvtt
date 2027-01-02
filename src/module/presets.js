@@ -1,8 +1,8 @@
 /**
  * Looks for the Fog Texture section's Preset list, each for a pattern (clouds when none is named): a fog colour (the
- * GM's and the players' alike), the texture's colour and a second colour or none (clouds only), that go well together
- * in that pattern. The list offers the chosen pattern's looks; choosing one fills in its colours in Fog Configuration
- * (and Space switches Stars on); Save keeps them. Each name is FOGBRUSH.cloudsPresets.<id> in the language file.
+ * GM's and the players' alike), the texture's colour and a second colour or none (Space only), that go well together
+ * in that pattern. The list offers the chosen pattern's looks; choosing one fills in its colours in Fog
+ * Configuration; Save keeps them. Each name is FOGBRUSH.cloudsPresets.<id> in the language file.
  */
 export const CLOUD_PRESETS = Object.freeze([
 	{ id: "nightSmoke", fog: "#0c0e16", clouds: "#343a4a" },
@@ -11,13 +11,15 @@ export const CLOUD_PRESETS = Object.freeze([
 	{ id: "dust", fog: "#2b2219", clouds: "#85704f" },
 	{ id: "miasma", fog: "#121a12", clouds: "#4a5a3a" },
 	{ id: "ash", fog: "#1c1a19", clouds: "#6b6560" },
-	{ id: "space", fog: "#05060c", clouds: "#6a3f96", clouds2: "#18505a", stars: true },
+	{ id: "violetNebula", pattern: "space", fog: "#05060c", clouds: "#6a3f96", clouds2: "#18505a" },
 	{ id: "granite", pattern: "stone", fog: "#1c1c1f", clouds: "#6b6a66" },
 	{ id: "slate", pattern: "stone", fog: "#121619", clouds: "#46505a" },
 	{ id: "sandstone", pattern: "stone", fog: "#2a1d12", clouds: "#8a6a45" },
 	{ id: "basalt", pattern: "stone", fog: "#0c0c0e", clouds: "#3a3a40" },
+	{ id: "obsidian", pattern: "stone", fog: "#050506", clouds: "#222227" },
 	{ id: "loam", pattern: "earth", fog: "#1a120b", clouds: "#5e4128" },
-	{ id: "clay", pattern: "earth", fog: "#2e170f", clouds: "#86482f" }
+	{ id: "clay", pattern: "earth", fog: "#2e170f", clouds: "#86482f" },
+	{ id: "peat", pattern: "earth", fog: "#060403", clouds: "#2a1d13" }
 ].map(Object.freeze));
 
 /**

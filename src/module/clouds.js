@@ -1,9 +1,9 @@
 /* Textured Fog's textures, worked out here in code (no image is shipped), each white with its pattern in its alpha,
  * tiling seamlessly so a TilingSprite can lay it over a map of any size. Clouds: soft billows, octaves of smooth value
  * noise, each on a lattice that wraps at the texture's edges, blended and stretched as the module's banner fog was
- * made. Stone: blocks of rock, large and small, split by dark cracks. Earth: soil with pebbles. And stars: points of
- * light scattered over the same square. Seeded from the Scene, so every client draws the same texture and stars in the
- * same places.
+ * made. Stone: blocks of rock, large and small, split by dark cracks. Earth: soil with pebbles. And Space's stars:
+ * points of light scattered over the same square, over a nebula of clouds. Seeded from the Scene, so every client draws
+ * the same texture and stars in the same places.
  */
 
 /** The texture's side in pixels: a power of two, so the GPU repeats it itself; the clouds are smooth, so few suffice. */
@@ -100,7 +100,7 @@ export function cloudAlpha(seed, side = CLOUD_SIDE, gain = CLOUD_GAIN) {
 }
 
 /**
- * Stars over the texture's square: how many, and the share of them bright enough to glow. The rest are points a
+ * Space's stars over the texture's square: how many, and the share of them bright enough to glow. The rest are points a
  * pixel or two across, most of them faint.
  */
 export const STARS = 700;
@@ -442,26 +442,38 @@ function keptTexture(key, alpha) {
 }
 
 /** Textured Fog's patterns, the first the default. */
-export const PATTERNS = Object.freeze(["clouds", "stone", "earth"]);
+export const PATTERNS = Object.freeze(["clouds", "stone", "earth", "space"]);
 
 /**
- * Each pattern's size against the clouds' at the same Size setting: stone blocks at half, so at Size 50 the largest
- * are a grid space or so across.
+ * How each pattern is drawn:
+ * - texture: the texture it is made from (Space's nebula is the clouds');
+ * - scale: its size against the clouds' at the same Size setting (stone blocks at half, so at Size 50 the largest are
+ *   a grid space or so across);
+ * - soft: softened at a reveal's edge as the fog colour is; stone and earth stay sharp, as a blur would smear their
+ *   cracks and pebbles;
+ * - drifts: moves at the Drift speed;
+ * - second: a second colour lays a second layer of it, shaped apart;
+ * - stars: points of light over it.
  */
-export const PATTERN_SCALE = Object.freeze({ clouds: 1, stone: 0.5, earth: 1 });
+export const PATTERN_LOOKS = Object.freeze({
+	clouds: Object.freeze({ texture: "clouds", scale: 1, soft: true, drifts: true, second: false, stars: false }),
+	stone: Object.freeze({ texture: "stone", scale: 0.5, soft: false, drifts: false, second: false, stars: false }),
+	earth: Object.freeze({ texture: "earth", scale: 1, soft: false, drifts: false, second: false, stars: false }),
+	space: Object.freeze({ texture: "clouds", scale: 1, soft: true, drifts: true, second: true, stars: true })
+});
 
-const PATTERN_ALPHA = { clouds: cloudAlpha, stone: stoneAlpha, earth: earthAlpha };
+const TEXTURE_ALPHA = { clouds: cloudAlpha, stone: stoneAlpha, earth: earthAlpha };
 
 /**
- * A pattern's texture for a seed: white, the pattern in its alpha, repeating at its edges.
+ * A pattern's texture for a seed: white, the pattern in its alpha, repeating at its edges. Space's is the clouds'.
  * @param {string} pattern   One of PATTERNS
  * @param {number} seed
  * @returns {PIXI.Texture}
  */
 export function patternTexture(pattern, seed) {
-	const alpha = PATTERN_ALPHA[pattern];
-	if (!alpha) throw new Error(`No Textured Fog pattern "${pattern}"`);
-	return keptTexture(`${pattern}:${seed}`, () => alpha(seed));
+	const texture = PATTERN_LOOKS[pattern]?.texture;
+	if (!texture) throw new Error(`No Textured Fog pattern "${pattern}"`);
+	return keptTexture(`${texture}:${seed}`, () => TEXTURE_ALPHA[texture](seed));
 }
 
 /**

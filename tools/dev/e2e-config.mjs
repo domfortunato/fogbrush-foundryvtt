@@ -311,8 +311,8 @@ try {
 	// The list offers the chosen pattern's looks only, and a look fills in its colours under the pattern chosen
 	const CLOUD_LOOKS = ["", "nightSmoke", "storm", "grayMist", "dust", "miasma", "ash"];
 	const SPACE_LOOKS = ["", "violetNebula"];
-	const STONE_LOOKS = ["", "granite", "slate", "sandstone", "basalt"];
-	const EARTH_LOOKS = ["", "loam", "clay"];
+	const STONE_LOOKS = ["", "granite", "slate", "sandstone", "basalt", "obsidian"];
+	const EARTH_LOOKS = ["", "loam", "clay", "peat"];
 	const offers = (seen, looks) => seen.options.join() === looks.join();
 	await setField(page, SCENE, "cloudsPattern", "space");
 	await page.waitForTimeout(scaled(300));

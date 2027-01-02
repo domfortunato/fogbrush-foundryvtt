@@ -68,12 +68,10 @@ export function registerSettings() {
 			cloudsStrength: percent(100, { label: "FOGBRUSH.cloudsStrength", hint: "FOGBRUSH.cloudsStrengthHint" }),
 			cloudsSize: percent(50, { min: 1, label: "FOGBRUSH.cloudsSize", hint: "FOGBRUSH.cloudsSizeHint" }),
 			cloudsDrift: percent(0, { label: "FOGBRUSH.cloudsDrift", hint: "FOGBRUSH.cloudsDriftHint" }),
-			// A second layer of clouds in another colour, over the first (a nebula); blank for none
+			// Space's nebula in a second colour, over the first; blank for one layer
 			cloudsColor2: new ColorField({
 				required: false, nullable: true, initial: null, label: "FOGBRUSH.cloudsColor2", hint: "FOGBRUSH.cloudsColor2Hint"
 			}),
-			// Points of light over the clouds. Off: no stars, as before this setting existed.
-			stars: new BooleanField({ initial: false, label: "FOGBRUSH.stars", hint: "FOGBRUSH.starsHint" }),
 			// Off: every token stays under the fog, as before this setting existed.
 			playerTokensOverFog: new BooleanField({
 				initial: false, label: "FOGBRUSH.playerTokensOverFog", hint: "FOGBRUSH.playerTokensOverFogHint"

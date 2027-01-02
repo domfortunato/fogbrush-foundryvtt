@@ -1043,7 +1043,9 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	layer.clouds = sprite(0);
 	layer.paddingClouds = { children: [sprite(-25)] };
 	const band = layer.paddingClouds.children[0];
-	// A second colour's clouds, and stars (laid once, when drawn)
+	// Space: a nebula (the clouds' billows) in a second colour too, and its stars (laid once, when drawn); it drifts as
+	// clouds do
+	layer.texturePattern = "space";
 	flags.set("cloudsColor2", "#00c000");
 	layer.clouds2 = sprite(0);
 	layer.paddingClouds2 = { children: [sprite(-25)] };
@@ -1095,7 +1097,6 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	assert.equal(layer.showSettingsChange(["cloudsColor", "cloudsStrength", "cloudsSize", "cloudsDrift"]), true);
 	assert.equal(layer.showSettingsChange(["clouds"]), false);
 	assert.equal(layer.showSettingsChange(["cloudsColor2"]), false, "a second colour on or off draws the canvas again");
-	assert.equal(layer.showSettingsChange(["stars"]), false);
 	// No second colour: its clouds are left alone (the canvas draws none)
 	flags.set("cloudsColor2", "");
 	layer.clouds2 = layer.paddingClouds2 = layer.stars = layer.paddingStars = null;

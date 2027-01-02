@@ -69,9 +69,9 @@
 
 		"cloudsSettings": "Fog Texture",
 		"clouds": "Textured Fog",
-		"cloudsHint": "Draws a pattern over the fog color, the same on every screen: soft clouds, stone or earth, in its own color. It lies under the Fog Picture, so a see-through picture lets it show. The Preset list offers colors that go well with the pattern chosen. It does not go with Blurred Map Fog: ticking either unticks the other.",
+		"cloudsHint": "Draws a pattern over the fog color, the same on every screen: soft clouds, stone, earth or space, in its own color. It lies under the Fog Picture, so a see-through picture lets it show. The Preset list offers colors that go well with the pattern chosen. It does not go with Blurred Map Fog: ticking either unticks the other.",
 		"cloudsPreset": "Preset",
-		"cloudsPresetHint": "Looks for the pattern chosen above. Choosing one fills in the GM and Player Background Color in Fog Settings, the color and the second color, and for Space, ticks Stars. The list itself is not saved: it shows the look your colors make, or Your own colors once you change one. Nothing is kept until you save.",
+		"cloudsPresetHint": "Looks for the pattern chosen above. Choosing one fills in the GM and Player Background Color in Fog Settings, the color and, for Space, the second color. The list itself is not saved: it shows the look your colors make, or Your own colors once you change one. Nothing is kept until you save.",
 		"cloudsPresetNone": "Your own colors",
 		"cloudsPresets": {
 			"nightSmoke": "Night Smoke",
@@ -80,20 +80,23 @@
 			"dust": "Dust",
 			"miasma": "Miasma",
 			"ash": "Ash",
-			"space": "Space",
+			"violetNebula": "Violet Nebula",
 			"granite": "Granite",
 			"slate": "Slate",
 			"sandstone": "Sandstone",
 			"basalt": "Basalt",
+			"obsidian": "Obsidian",
 			"loam": "Loam",
-			"clay": "Clay"
+			"clay": "Clay",
+			"peat": "Peat"
 		},
 		"cloudsPattern": "Pattern",
-		"cloudsPatternHint": "Clouds are soft billows that can drift, in one color or two. Stone is blocks of rock split by dark cracks, large and small mixed, for dungeons and stone halls. Earth is soil with pebbles, for caves and tunnels. Stone and Earth stay sharp at a soft fog edge, and stay still. The Preset list below offers looks for the pattern chosen.",
+		"cloudsPatternHint": "Clouds are soft billows that can drift. Stone is blocks of rock split by dark cracks, large and small mixed, for dungeons and stone halls. Earth is soil with pebbles, for caves and tunnels. Space is a nebula in one color or two, which can drift, with stars that stay put. Stone, Earth and the stars stay sharp at a soft fog edge. The Preset list below offers looks for the pattern chosen.",
 		"cloudsPatterns": {
 			"clouds": "Clouds",
 			"stone": "Stone",
-			"earth": "Earth"
+			"earth": "Earth",
+			"space": "Space"
 		},
 		"cloudsColor": "Color",
 		"cloudsStrength": "Strength",
@@ -101,11 +104,10 @@
 		"cloudsSize": "Size",
 		"cloudsSizeHint": "How large the pattern is, 1 to 100. At 50 the largest clouds are about three grid spaces across, the largest stones a little over one, and the largest pebbles in the earth under half of one; at 100, twice that.",
 		"cloudsDrift": "Drift",
-		"cloudsDriftHint": "Clouds only: how fast they drift, 0 to 100. At 0 they stay still; at 100 they move half a grid space a second. Each screen drifts them on its own. Stone and Earth stay still.",
+		"cloudsDriftHint": "Clouds and Space: how fast the clouds or the nebula drift, 0 to 100. At 0 they stay still; at 100 they move half a grid space a second. Each screen drifts them on its own. Space's stars, Stone and Earth stay still.",
 		"cloudsColor2": "Second Color",
-		"cloudsColor2Hint": "Clouds only: lays a second layer of clouds in this color over the first, shaped apart from them, at the same strength and size, drifting with them: a nebula of two colors. Blank for one layer. Stone and Earth leave it out.",
-		"stars": "Stars",
-		"starsHint": "Scatters points of light over the fog and its pattern, the same on every screen, at the fog's opacity. They stay sharp at a soft fog edge and lie under the Fog Picture. They need no Textured Fog.",
+		"cloudsColor2Hint": "Space only: lays a second layer of nebula in this color over the first, shaped apart from it, at the same strength and size, drifting with it: a nebula of two colors. Blank for one layer.",
+
 
 		"overFogSettings": "Over the Fog",
 		"playerTokensOverFog": "Player Tokens Over the Fog",

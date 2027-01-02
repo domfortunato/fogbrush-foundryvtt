@@ -6,8 +6,9 @@ const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 /**
  * Scene settings that no longer exist; a Scene's Save or Reset removes them.
  * fogImageOverlayZIndex (Mask Sorting Order): the Fog Picture is always on top now.
+ * stars (a switch in builds before 2.2.0): the stars are the Space pattern's own.
  */
-const RETIRED_KEYS = ["fogImageOverlayZIndex"];
+const RETIRED_KEYS = ["fogImageOverlayZIndex", "stars"];
 
 export default class FogBrushConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 	/**
@@ -123,7 +124,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 		};
 		for (const [key, field] of Object.entries(fields)) {
 			const value = (this.scene ? this.scene.getFlag("fog-brush", key) : undefined) ?? world[key];
-			// Colours as CSS for the pickers, none (the second cloud colour) blank; percentages whole, a blank one (the
+			// Colours as CSS for the pickers, none (Space's second colour) blank; percentages whole, a blank one (the
 			// Assistant GM opacity) left blank
 			if (field instanceof ColorField) {
 				const colour = foundry.utils.Color.from(value);
@@ -143,8 +144,8 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	 * Textured Fog and the Blurred Map are one or the other: ticking either unticks the other (see
 	 * MaskLayer#drawBlurredMap). The Fog Texture section's Preset list offers the looks for the Pattern chosen above
 	 * it: choosing one fills in its fog colour (the GM's and the players') and its colours, the second blank if it has
-	 * none, and Space ticks Stars; a change to the pattern or one of those colours shows the look they now make, or
-	 * none. Nothing is saved until Save.
+	 * none; a change to the pattern or one of those colours shows the look they now make, or none. Nothing is saved
+	 * until Save.
 	 * @param {object} formConfig
 	 * @param {Event} event
 	 */
@@ -167,8 +168,6 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			picker("playerColorTint").value = look.fog;
 			picker("cloudsColor").value = look.clouds;
 			picker("cloudsColor2").value = look.clouds2 ?? "";
-			const stars = picker("stars");
-			if (look.stars && stars) stars.checked = true;
 			return;
 		}
 		if (!PRESET_KEYS.some((key) => event.target?.name?.endsWith(`.${key}`))) return;
@@ -206,7 +205,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				const field = fields[key];
 				const colour = field instanceof foundry.data.fields.ColorField;
 				// A blank (the Assistant GM opacity, an emptied colour) is no override: the world's value applies. But a
-				// colour that may be none (the second cloud colour) emptied where the world has one is none here.
+				// colour that may be none (Space's second colour) emptied where the world has one is none here.
 				if ((given === null) || (colour && (given === ""))) {
 					if (colour && field.nullable && (defaultSettings[key] ?? null) !== null) flags[key] = "";
 					else if (key in saved) flags[key] = _del;
@@ -232,7 +231,7 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			for (const key of RETIRED_KEYS) if (key in saved) flags[key] = _del;
 			await this.#saveSceneFlags(flags);
 		} else {
-			// A blank colour the setting may leave empty (the second cloud colour) is none: a colour field takes no blank
+			// A blank colour the setting may leave empty (Space's second colour) is none: a colour field takes no blank
 			const fields = game.settings.settings.get("fog-brush.config").type.fields;
 			for (const [key, field] of Object.entries(fields)) {
 				const none = (field instanceof foundry.data.fields.ColorField) && field.nullable && (settings[key] === "");

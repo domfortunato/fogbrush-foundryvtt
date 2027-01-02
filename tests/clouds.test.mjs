@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-	CLOUD_SIDE, PATTERN_SCALE, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha, paintBlob, paintStar, patternTexture,
+	CLOUD_SIDE, PATTERN_LOOKS, PATTERNS, STARS, cloudAlpha, cloudSeed, earthAlpha, paintBlob, paintStar, patternTexture,
 	starAlpha, stoneAlpha
 } from "../src/module/clouds.js";
 
@@ -141,13 +141,17 @@ test("Earth: soil of middling alpha, with a few dark specks and a few bright peb
 	}
 });
 
-test("every pattern has a scale and a name in the language file; an unknown one makes no texture", async () => {
+test("every pattern has its traits and a name in the language file; an unknown one makes no texture", async () => {
 	const { readFileSync } = await import("node:fs");
 	const en = JSON.parse(readFileSync(new URL("../src/lang/en.json", import.meta.url), "utf8"));
-	assert.deepEqual(PATTERNS, ["clouds", "stone", "earth"]);
-	assert.deepEqual(Object.keys(PATTERN_SCALE), PATTERNS);
-	assert.equal(PATTERN_SCALE.clouds, 1);
-	assert.equal(PATTERN_SCALE.stone, 0.5);
+	assert.deepEqual(PATTERNS, ["clouds", "stone", "earth", "space"]);
+	assert.deepEqual(Object.keys(PATTERN_LOOKS), PATTERNS);
+	const traits = (p) => Object.entries(PATTERN_LOOKS[p]).map(([k, v]) => `${k}=${v}`).join(" ");
+	assert.equal(traits("clouds"), "texture=clouds scale=1 soft=true drifts=true second=false stars=false");
+	assert.equal(traits("stone"), "texture=stone scale=0.5 soft=false drifts=false second=false stars=false");
+	assert.equal(traits("earth"), "texture=earth scale=1 soft=false drifts=false second=false stars=false");
+	assert.equal(traits("space"), "texture=clouds scale=1 soft=true drifts=true second=true stars=true",
+		"Space: a nebula of the clouds' billows, in two colours, drifting, and its own stars");
 	assert.deepEqual(Object.keys(en.FOGBRUSH.cloudsPatterns), PATTERNS);
 	assert.throws(() => patternTexture("sand", 1), /sand/);
 });
