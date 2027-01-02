@@ -693,7 +693,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * players and GMs alike: the map's edge never shows as a hard border against a bare margin. Core shades the padding
 	 * and outlines the map just outside its edge; a reveal that runs past the map's edge (a brush, a box) would uncover
 	 * both, which on a light fog reads as a grey line with a soft shadow. The saved history is left as it is. Its tint
-	 * and opacity are the fog colour's at the fog's opacity, as this user sees the fog (showFogAs).
+	 * and opacity are the fog colour's at the fog's opacity, as this user sees the fog (showFogAs). It is the only fog
+	 * over the margin: the colour stops at the map's edge.
 	 * @returns {PIXI.Graphics|null}
 	 */
 	#drawPaddingFog() {
@@ -933,8 +934,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.maskTexture = MaskLayer.getMaskTexture();
 		this.maskSprite = new PIXI.Sprite(this.maskTexture);
 
-		// The fog's colour over the layer's area; showFogAs sets its tint and opacity
-		this.fogColorLayer = this.#fogSprite(PIXI.Texture.WHITE, this.dimensions, FOG_COLOR_Z, { soft: true });
+		// The fog's colour over the map; showFogAs sets its tint and opacity. The padding fog covers the margin, for every
+		// user: a colour over it too would lay a see-through fog there twice, denser than over the map
+		const { sceneRect } = canvas.dimensions;
+		this.fogColorLayer = this.#fogSprite(PIXI.Texture.WHITE, sceneRect, FOG_COLOR_Z, { soft: true });
 		this.blurredMap = this.#drawBlurredMap();
 		this.paddingFog = this.#drawPaddingFog();
 		this.#drawClouds();

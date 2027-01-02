@@ -28,6 +28,10 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   and opacity, so the map's edge no longer shows as a hard border against a bare margin. Player View
   shows it as players see it.
 
+### Fixed
+- A player whose fog is see-through (Player Fog Opacity under 100) sees the fog over the Scene's
+  padding as dense as over the map, no longer denser, so the map no longer shows as a paler rectangle.
+
 ### Removed
 - The Spanish, Italian and Japanese translations, which covered less than half of the module. Fog
   Brush is in English until a translator can keep another language complete.
