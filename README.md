@@ -60,6 +60,15 @@ The module exposes `game.modules.get("fog-brush").api`, with GM-only methods to 
 from a point, on both sides of a door, or over an area. Each request is saved as one undoable change.
 See [the API reference](docs/api.md) for options, return values and examples.
 
+## Translations
+
+Fog Brush's interface is in English only for now, and translators are welcome. If you would like to
+see it in your language and can translate it, open an issue on the
+[issue tracker](https://github.com/domfortunato/fogbrush-foundryvtt/issues) and we can work on it
+together. All of its text is in one file, [src/lang/en.json](src/lang/en.json). A language is added
+once its translation is complete, and stays for as long as someone who speaks it can keep it correct
+as the module changes.
+
 # Building
 
 ```bash
