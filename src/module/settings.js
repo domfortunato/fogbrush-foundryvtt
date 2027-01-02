@@ -176,10 +176,13 @@ export function registerSettings() {
  * (Above Tokens) and Player Tokens Over the Fog on in its defaults, which keeps the party in sight.
  * Data version 1, the Fog Picture's box (Use a Fog Picture, off by default): a picture chosen before it existed was
  * shown, so each Scene with a picture of its own, and the world's defaults with one, get the box ticked. The version
- * is written last, so a failed write is tried again next time. Scenes in compendiums are not reached.
+ * is written last, so a failed write is tried again next time. Scenes in compendiums are not reached. Until it runs,
+ * MaskLayer#fogPicturePath draws such a picture as if its box were ticked.
+ * The writes are world settings, so one GM client that may write them does it: the active GM may be an Assistant in
+ * a world that keeps settings from Assistants, whose writes the server would refuse.
  */
 export async function migrateSettings() {
-	if (!game.users.activeGM?.isSelf) return;
+	if (!game.user.isDesignated((user) => user.active && user.isGM && user.can("SETTINGS_MODIFY"))) return;
 	if (game.settings.get("fog-brush", "dataVersion") < 1) {
 		const updates = game.scenes.filter((scene) => {
 			const flags = scene.flags["fog-brush"] ?? {};
@@ -198,7 +201,7 @@ export async function migrateSettings() {
 		const config = game.settings.get("fog-brush", "config");
 		await game.settings.set("fog-brush", "config", { ...config, playerTokensOverFog: true });
 		await game.settings.set("fog-brush", "zIndex", 220);
-		console.log("Fog Brush | Z-Index Under Tokens is gone: set to Above Tokens, with Player Tokens Over the Fog on");
+		console.log("Fog Brush | Fog Drawn Above: Under Tokens is gone; set to Tokens, with Player Tokens Over the Fog on");
 	}
 }
 

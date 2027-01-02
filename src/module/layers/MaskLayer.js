@@ -25,11 +25,12 @@ const BLURRED_MAP_BLUR = 16;
 const BLURRED_MAP_SIDE = 2048;
 
 /**
- * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the texture (clouds, stone, earth or
- * Space's nebula), the nebula's second colour and Space's stars; the Fog Picture, so a see-through picture lets the
- * colour, the texture and the map show through; the fog over the Scene's padding, its texture and stars; and the
- * cut-outs of what shows over the fog, over everything else.
+ * The fog's parts in the layer, bottom to top: Match the Background's colour beyond the canvas; the Blurred Map; the
+ * fog colour; the texture (clouds, stone, earth or Space's nebula), the nebula's second colour and Space's stars; the
+ * Fog Picture, so a see-through picture lets the colour, the texture and the map show through; the fog over the
+ * Scene's padding, its texture and stars; and the cut-outs of what shows over the fog, over everything else.
  */
+const SURROUND_Z = 100;
 const BLURRED_MAP_Z = 4900;
 const FOG_COLOR_Z = 5000;
 const CLOUDS_Z = 5100;
@@ -61,6 +62,9 @@ const LOOK_KEYS = new Set([
 const MAX_FADES = 2;
 
 const ORIGIN = Object.freeze({ x: 0, y: 0 });
+
+/** How far past the canvas Match the Background's colour reaches, in canvas pixels: past any view core allows. */
+const SURROUND_REACH = 100000;
 
 /**
  * The Scene's padding (the margin core adds around the map) as rectangles: the bands above and below the map across
@@ -177,6 +181,20 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	reach() {
 		return this.getSetting("removableMargin") ? canvas.dimensions.rect : canvas.dimensions.sceneRect;
+	}
+
+	/**
+	 * The Fog Picture's file, or "" for none: Use a Fog Picture unticked draws none, though a file stays chosen. Until a
+	 * GM has brought the world up to date (data version 0, see migrateSettings, which ticks the box where a file was
+	 * chosen), a file chosen where the viewed Scene has no box of its own counts as ticked, as builds before the box
+	 * drew it: no client loses its picture meanwhile, and the GM who does it sees the picture from the first draw.
+	 * @returns {string}
+	 */
+	fogPicturePath() {
+		const path = this.getSetting("fogImageOverlayFilePath");
+		if (!path || this.getSetting("fogPicture")) return path || "";
+		if (game.settings.get("fog-brush", "dataVersion") >= 1) return "";
+		return (canvas.scene?.getFlag("fog-brush", "fogPicture") === undefined) ? path : "";
 	}
 
 	/* -------------------------------------------- */
@@ -307,10 +325,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (!canvas.scene || !this.getSetting("matchBackground") || !this.getSetting("visible")) return null;
 		const asPlayer = this.seesAsPlayer();
 		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
-		const layers = [
-			{ color: under, alpha: 1 },
-			{ color: this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint"), alpha }
-		];
+		const tint = this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint");
+		const layers = [{ color: under, alpha: 1 }];
+		// The Blurred Map over a margin the tools reach (no padding fog there): the blurred copy, the Level's colour
+		// away from the map, at the fog's opacity, and the colour over it at that opacity times Darken, as showFogAs
+		if (this.blurredMap && this.getSetting("removableMargin")) {
+			layers.push({ color: Number(canvas.level?.background?.color ?? 0), alpha });
+			layers.push({ color: tint, alpha: alpha * (this.getSetting("blurredMapDim") / 100) });
+		} else layers.push({ color: tint, alpha });
 		if (this.getSetting("clouds")) {
 			const named = this.getSetting("cloudsPattern");
 			const pattern = PATTERNS.includes(named) ? named : PATTERNS[0];
@@ -335,9 +357,39 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	showBackground() {
 		const renderer = canvas.app?.renderer;
-		const core = canvas.environment?.colors?.rendererBackground;
-		if (!renderer || (core === undefined)) return;
-		renderer.background.color = this.backgroundColor(Number(core)) ?? core;
+		// Core's colour there: the Scene's colour lit as the Scene is (what core gives the renderer)
+		const { sceneBackground, background } = canvas.environment?.colors ?? {};
+		if (!renderer || !sceneBackground || !background) return;
+		const core = Number(sceneBackground.multiply(background));
+		const colour = this.backgroundColor(core);
+		renderer.background.color = colour ?? core;
+		if (this.surround && !this.surround.destroyed) {
+			this.surround.visible = colour !== null;
+			if (colour !== null) this.surround.tint = colour;
+		}
+	}
+
+	/**
+	 * Match the Background's colour drawn in the layer too, in four bands around the canvas (showBackground colours
+	 * them). While the canvas draws again core shows a snapshot of the last frame, taken over the Level's colour, not
+	 * the renderer's: drawn, the colour is in it. They also lie over core's dark line around the canvas, so the fog
+	 * runs on past it rather than ending in a frame. They take no pointer: the tools work on the canvas.
+	 * @returns {PIXI.Graphics}
+	 */
+	#drawSurround() {
+		const { x, y, width, height } = canvas.dimensions.rect;
+		const far = SURROUND_REACH;
+		const surround = new PIXI.Graphics();
+		surround.beginFill(0xffffff);
+		surround.drawRect(x - far, y - far, width + (2 * far), far);
+		surround.drawRect(x - far, y + height, width + (2 * far), far);
+		surround.drawRect(x - far, y, far, height);
+		surround.drawRect(x + width, y, far, height);
+		surround.endFill();
+		surround.zIndex = SURROUND_Z;
+		surround.eventMode = "none";
+		surround.visible = false;
+		return surround;
 	}
 
 	/* -------------------------------------------- */
@@ -939,6 +991,41 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.#softView = null;
 	}
 
+	/* -------------------------------------------- */
+	/*  The map's edge beside the padding fog       */
+	/* -------------------------------------------- */
+
+	/** The screen pixels over the map, where the soft sprites' filters stop beside the padding fog (#fitSoftFrames). */
+	#softFrame = null;
+
+	#onFrameTick = () => this.#fitSoftFrames();
+
+	/**
+	 * With Soft Fog Edges on and the padding fog beside the map, each blurred sprite over the map (the colour, the
+	 * Blurred Map, the clouds) is filtered over exactly the screen pixels whose centres lie on the map, as the padding
+	 * fog beside it is drawn over those whose centres lie on the padding. PIXI rounds a filter's area outward to whole
+	 * pixels, and the pixel it gains, filled from the one inside it (the edge clamp), lay under the padding fog too:
+	 * see-through fog twice on a line along the map's edge. On the ticker before each frame, as the soft mask.
+	 */
+	#fitSoftFrames() {
+		const soft = [this.blurredMap, this.fogColorLayer, this.clouds, this.clouds2]
+			.filter((sprite) => sprite && !sprite.destroyed && sprite.filters?.length);
+		if (!soft.length) return;
+		const { renderer } = canvas.app;
+		const { x, y, right, bottom } = canvas.dimensions.sceneRect;
+		const from = this.toGlobal({ x, y });
+		const to = this.toGlobal({ x: right, y: bottom });
+		// A pixel's centre on an edge belongs to the pixels right of and below it, as WebGL draws the padding fog
+		const res = renderer.resolution;
+		const edge = (v) => Math.ceil((v * res) - 0.5) / res;
+		this.#softFrame ??= new PIXI.Rectangle();
+		this.#softFrame.x = edge(from.x);
+		this.#softFrame.y = edge(from.y);
+		this.#softFrame.width = edge(to.x) - this.#softFrame.x;
+		this.#softFrame.height = edge(to.y) - this.#softFrame.y;
+		for (const sprite of soft) sprite.filterArea = this.#softFrame;
+	}
+
 	/**
 	 * A sprite stretched over `rect` at `z` in the layer, shown only where the mask holds fog.
 	 * @param {PIXI.Texture|null} texture
@@ -965,7 +1052,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.#dropSoftMask();
 		// The texture's and stars' textures are kept for the Scene's next draw (keptTexture); core destroys their sprites
 		canvas.app.ticker.remove(this.#onCloudTick);
+		canvas.app.ticker.remove(this.#onFrameTick);
 		this.clouds = this.paddingClouds = this.clouds2 = this.paddingClouds2 = this.stars = this.paddingStars = null;
+		this.surround = null;
 		const mapTexture = this.blurredMap?.texture;
 		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
 		if (video) game.video.stop(video);
@@ -1028,6 +1117,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.paddingFog = this.#drawPaddingFog();
 		this.#drawClouds();
 		this.#drawStars();
+		this.surround = this.#drawSurround();
+		// Only a padding fog beside the map needs the soft sprites' filters fitted to its edge
+		if (this.paddingFog && this.getSetting("blurEnable")) {
+			canvas.app.ticker.add(this.#onFrameTick, undefined, PIXI.UPDATE_PRIORITY.LOW + 0.5);
+		}
 
 		// Allow zIndex prop to function for items on this layer
 		this.sortableChildren = true;
@@ -1039,8 +1133,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
 		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, so with it on the picture's edge (and
 		// stone's, earth's and the stars') is softened by a mask of its own instead (_softenEdges).
-		// Use a Fog Picture unticked: none, though a file stays chosen
-		const picturePath = this.getSetting("fogPicture") ? this.getSetting("fogImageOverlayFilePath") : "";
+		const picturePath = this.fogPicturePath();
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
 		// No picture, nothing drawn: a masked sprite costs a pass over its area every frame, empty or not
@@ -1081,6 +1174,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.filters = [this.#ownTexture];
 		this.filterArea = canvas.app.screen;
 
+		this.addChild(this.surround);
 		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);

@@ -1,4 +1,4 @@
-import { PATTERNS } from "../clouds.js";
+import { PATTERN_LOOKS, PATTERNS } from "../clouds.js";
 import { NEED_SOURCES, NEEDY_SETTINGS, unusedSettings } from "../inUse.js";
 import { CLOUD_PRESETS, PRESET_KEYS, lightestLook, presetFor, presetsFor } from "../presets.js";
 
@@ -42,6 +42,18 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 		return new FogBrushConfig(scene).render({ force: true });
 	}
 
+	/**
+	 * A Scene's window left open follows its padding, which decides whether Tools Reach the Margin does anything: the
+	 * updateScene hook calls this on each client, and only a window open on that Scene greys out again (nothing typed in
+	 * it is lost).
+	 * @param {Scene} scene
+	 * @param {object} changed
+	 */
+	static followScene(scene, changed) {
+		if (!("padding" in changed)) return;
+		foundry.applications.instances.get(FogBrushConfig.idFor(scene))?.#greyOut();
+	}
+
 	/** What each field showed when the window was drawn, as the form gives it back. */
 	#shown = {};
 
@@ -70,6 +82,8 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 	static PARTS = {
 		body: {
 			template: "modules/fog-brush/templates/scene-config.html",
+			// Its root scrolls: drawn again (Reset), it stays where it was
+			scrollable: [""],
 		},
 		footer: {
 			template: "templates/generic/form-footer.hbs",
@@ -238,13 +252,15 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 
 	/**
 	 * Whether the colours a look fills in are still the module's defaults, as a Scene that never set its own shows them.
+	 * The second colour counts only for a pattern that draws one, as in presetFor.
 	 * @param {(key: string) => HTMLElement} picker
 	 * @returns {boolean}
 	 */
 	#defaultColors(picker) {
 		const fields = game.settings.settings.get("fog-brush.config").type.fields;
 		const css = (value) => String(value ?? "").toLowerCase();
-		return ["gmColorTint", "playerColorTint", "cloudsColor", "cloudsColor2"]
+		const second = PATTERN_LOOKS[picker("cloudsPattern")?.value]?.second;
+		return ["gmColorTint", "playerColorTint", "cloudsColor", ...(second ? ["cloudsColor2"] : [])]
 			.every((key) => css(picker(key)?.value) === css(fields[key].initial));
 	}
 
@@ -281,8 +297,9 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 				// A blank (the Assistant GM opacity, an emptied colour) is no override: the world's value applies. But a
 				// colour that may be none (Space's second colour) emptied where the world has one is none here.
 				if ((given === null) || (colour && (given === ""))) {
-					if (colour && field.nullable && (defaultSettings[key] ?? null) !== null) flags[key] = "";
-					else if (key in saved) flags[key] = _del;
+					if (colour && field.nullable && (defaultSettings[key] ?? null) !== null) {
+						if (saved[key] !== "") flags[key] = "";
+					} else if (key in saved) flags[key] = _del;
 					continue;
 				}
 				// A colour as the world's setting would take it: a Scene's flags are not checked when saved, and one

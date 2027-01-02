@@ -28,28 +28,30 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   - **Grid**: removes the fog from each grid space you drag across, square or hex.
   - **Room**: removes the fog from a walled room, as far as sight reaches from where you click. Hold
     Shift to see past doors.
-- **Blurred Map** fog, a choice beside the flat colour: the map itself, blurred, wherever there is fog,
-  so players make out its shapes and colours but none of its detail. Only the Scene's background
+- **Blurred Map** fog, a choice beside the flat color: the map itself, blurred, wherever there is fog,
+  so players make out its shapes and colors but none of its detail. Only the Scene's background
   image is blurred; tiles, drawings and tokens stay out. Blur and Darken (how much of the fog
-  colour lies over it) are set in the same window.
-- **Fog Texture**: a pattern over the fog colour, the same on every screen, in a colour, strength
-  and size of your choice. **Clouds**, still or slowly drifting; **Stone**, blocks of rock split by
-  dark cracks, for dungeons; **Earth**, soil with pebbles, for caves; or **Space**, a nebula in one
-  colour or two among stars. It takes the Blurred Map's place: the two are one or the other. A
-  Preset list offers colours that go well with each pattern, such as Night Smoke's dark, smoky
-  clouds, Granite or the very dark Obsidian for stone, Loam or Peat for earth, and Violet, Crimson
-  or Golden Nebula or Deep Space for space. Choosing a pattern starts on its lightest preset.
+  color lies over it) are set in the same window.
+- **Fog Texture**: a pattern over the fog color, the same on every screen unless it drifts, in a
+  color, strength and size of your choice. **Clouds**, still or slowly drifting; **Stone**, blocks
+  of rock split by dark cracks, for dungeons; **Earth**, soil with pebbles, for caves; or
+  **Space**, a nebula in one color or two among stars. It takes the Blurred Map's place: the two
+  are one or the other. A Preset list offers colors that go well with each pattern, such as Night
+  Smoke's dark, smoky clouds, Granite or the very dark Obsidian for stone, Loam or Peat for earth,
+  and Violet, Crimson or Golden Nebula or Deep Space for space. Choosing a pattern starts on its
+  lightest preset.
 - **Fog Picture**: mist, parchment or any picture of your choice wherever there is fog, over the fog
-  colour, the Blurred Map and the Fog Texture, at its own opacity for GMs and for players. Untick Use
+  color, the Blurred Map and the Fog Texture, at its own opacity for GMs and for players. Untick Use
   a Fog Picture to hide it; the file chosen is kept.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
   (opaque by default; lower, players see the map faintly through the fog).
 - **Match the Background**, on by default: beyond the margin around the map, each screen shows the
   fog's color, its texture's color mixed in, in place of the Scene's Background Color, so the fog
-  does not end in Foundry's grey. The Scene's own Background Color is not changed, and still shows
-  wherever fog is removed from a see-through map.
+  does not end in Foundry's grey or its dark line around the canvas. The Scene's own Background
+  Color is not changed, and still shows wherever fog is removed from a see-through map.
 - **Tools Reach the Margin**, a box per Scene: the margin around the map becomes fog like the map,
-  so the brush and every other tool but Room can remove it there too. Off, the margin stays fogged.
+  so the brush and every other tool but Room can remove it there too (a Fog Picture stays over the
+  map). Off, the margin stays fogged.
 - **Player View** on the toolbar: see the fog as your players do, until you switch it off.
 - **Player Tokens Over the Fog**: the party's tokens stay in sight over the fog; every other token
   stays hidden under it until the fog there is removed.
@@ -154,7 +156,7 @@ made from:
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Framed as tokens.
 - [Sword In Stone](https://game-icons.net/1x1/lorc/sword-in-stone.html) and
   [Campfire](https://game-icons.net/1x1/lorc/campfire.html) by Lorc, from [game-icons.net](https://game-icons.net),
-  under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Recoloured.
+  under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Recolored.
 - The fonts Duvall Small Caps (© PJL 1996) for the title, and
   [Alegreya](https://github.com/huertatipografica/Alegreya) by Juan Pablo del Peral, under the SIL Open Font
   License 1.1, for the rest.

@@ -43,7 +43,8 @@ export const PRESET_KEYS = Object.freeze([
 ]);
 
 /**
- * The preset these settings make, or none.
+ * The preset these settings make, or none. The second colour counts only for a pattern that draws one (Space): one
+ * kept from a Space look under another pattern (greyed out there, so never saved over) changes nothing the fog shows.
  * @param {string} gm         The GM's fog colour, as CSS
  * @param {string} player     The players' fog colour, as CSS
  * @param {string} clouds     The texture's colour, as CSS
@@ -53,8 +54,10 @@ export const PRESET_KEYS = Object.freeze([
  */
 export function presetFor(gm, player, clouds, clouds2, pattern) {
 	const css = (colour) => String(colour ?? "").toLowerCase();
+	const named = pattern || PATTERNS[0];
+	const second = PATTERN_LOOKS[named]?.second ? css(clouds2) : "";
 	const same = (p) => (css(gm) === p.fog) && (css(player) === p.fog) && (css(clouds) === p.clouds)
-		&& (css(clouds2) === (p.clouds2 ?? "")) && ((pattern || "clouds") === (p.pattern ?? "clouds"));
+		&& (second === (p.clouds2 ?? "")) && (named === (p.pattern ?? PATTERNS[0]));
 	return CLOUD_PRESETS.find(same)?.id ?? "";
 }
 

@@ -1,3 +1,4 @@
+import FogBrushConfig from "./apps/FogBrushConfig.js";
 import FogBrushToolbar from "./apps/FogBrushToolbar.js";
 import FogBrushLayer from "./layers/FogBrushLayer.js";
 import { addTileOverFogBox } from "./layers/OverFog.js";
@@ -89,8 +90,11 @@ Hooks.on("activateSceneControls", () => FogBrushToolbar.sync());
 Hooks.once("setup", () => {
 	game.settings.settings.get("fog-brush.floatingToolbar").config = game.user.isGM;
 });
-Hooks.once("ready", migrateSettings);
+// A failed write (the server refusing it) is tried again at the next load: migrateSettings writes its marks last
+Hooks.once("ready", () => migrateSettings()
+	.catch((err) => console.error("Fog Brush | bringing the settings up to date failed:", err)));
 Hooks.on("renderTileConfig", addTileOverFogBox);
+Hooks.on("updateScene", (scene, changed) => FogBrushConfig.followScene(scene, changed));
 
 // preCreate runs only on the client creating the Scene, so the flag goes in with the creation itself.
 // (createScene runs on every connected client, and a player's setFlag there is refused by the server.)
@@ -150,7 +154,7 @@ Hooks.on("initializeCanvasEnvironment", () => canvas.fogBrush?.showBackground())
 
 Hooks.on("canvasInit", () => {
 	const layer = canvas.fogBrush;
-	const overlayFile = layer?.getSetting("fogPicture") ? layer.getSetting("fogImageOverlayFilePath") : "";
+	const overlayFile = layer?.fogPicturePath() ?? "";
 	if (overlayFile) {
 		canvas.loadTexturesOptions.additionalSources.push(overlayFile);
 	}

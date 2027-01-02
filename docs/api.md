@@ -79,7 +79,7 @@ Invalid calls reject with `FogBrushAPIError` and a stable `code`:
 | `INVALID_WALL` | The supplied object is not a valid door in the current context. |
 | `SAVE_FAILED` | The fog change could not be committed; inspect `error.cause`. |
 
-Requests from one API instance run in order. Each has an independent history batch, and a failed request does not prevent later requests from running. Manual strokes are not incorporated into API batches. The existing drawing controls, Undo, reset, and blank actions cannot start a conflicting history write while a save is active.
+Requests from one API instance run in order. Each has an independent history batch, and a failed request does not prevent later requests from running. Manual strokes are not incorporated into API batches. The existing drawing controls, Undo, Reset and Reveal All cannot start a conflicting history write while a save is active.
 
 Queued requests are cancelled before writing if their context changes. A write already sent to Foundry completes against its **captured original scene and history key**, even if the GM switches scenes; it does not draw onto the newly viewed scene. The Promise indicates persistence, not an acknowledgement from every player display. Player updates use Fog Brush's existing scene-flag synchronisation.
 
@@ -117,7 +117,7 @@ In an isolated V14 test scene with a GM and a player/Common Display client:
 - Verify both door polygons appear on the player display, and one Undo removes the entire operation. Reload both clients and confirm the saved result.
 - Trigger several calls quickly, try manual drawing, then reveal again. Confirm independent history entries.
 - Switch scene and native level with requests queued; confirm no reveal lands on the wrong scene or floor.
-- Recheck a manual brush stroke, Undo followed by drawing, reset, and blank. These share the history writer.
+- Recheck a manual brush stroke, Undo followed by drawing, Reset and Reveal All. These share the history writer.
 
 No live geometry or display-synchronisation result should be inferred from the automated checks alone.
 
@@ -128,7 +128,7 @@ await fog.revealArea({ shape: "rectangle", x: 1200, y: 900, width: 400, height: 
 await fog.revealArea({ shape: "polygon", vertices: [1200,900, 1600,900, 1500,1200, 1200,1150] });
 ```
 
-This is the polygon brush's coordinate-based mask operation, not a sight calculation. It reveals the specified area even across walls; the mask texture bounds still apply. Square areas are rectangles with equal width and height. Coordinates are scene pixels, not screen or grid coordinates. Neither the mouse nor current brush mode/opacity affects the reveal.
+This is the polygon brush's coordinate-based mask operation, not a sight calculation. It reveals the specified area even across walls; the mask texture bounds still apply. An area over the Scene's padding (the margin around the map) is saved whatever the Scene's Tools Reach the Margin box says, though the tools refuse to start there while it is unticked; it shows there only while the box is ticked. Square areas are rectangles with equal width and height. Coordinates are scene pixels, not screen or grid coordinates. Neither the mouse nor current brush mode/opacity affects the reveal.
 
 Rectangles need positive dimensions. Polygons accept 3-256 finite corners as a flat x/y array, including concave polygons and either winding order. An optional repeated closing corner is removed. Zero-area, intersecting, duplicate-edge and oversized shapes reject with `INVALID_INPUT` before writing. Holes and multiple disconnected polygons are not supported by this method.
 

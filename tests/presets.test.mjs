@@ -46,7 +46,8 @@ test("Violet Nebula: Space's look, a near-black fog and a violet and teal nebula
 	assert.equal(presetFor(nebula.fog, nebula.fog, nebula.clouds, "", "space"), "", "without its second colour: none");
 	assert.equal(presetFor(nebula.fog, nebula.fog, nebula.clouds, nebula.clouds2), "", "under Clouds: none");
 	const [{ fog, clouds }] = CLOUD_PRESETS;
-	assert.equal(presetFor(fog, fog, clouds, "#18505a"), "", "a second colour of one's own shows none");
+	assert.equal(presetFor(fog, fog, clouds, "#18505a"), CLOUD_PRESETS[0].id,
+		"under Clouds a second colour (kept from a Space look, greyed out) changes nothing: still the look");
 	assert.equal(presetFor(fog, fog, clouds, null), CLOUD_PRESETS[0].id, "none, as a setting holds it, is blank");
 });
 
@@ -63,7 +64,10 @@ test("the Stone and Earth looks: their pattern and the colours chosen for them; 
 	assert.equal(presetFor("#0c0e16", "#0c0e16", "#343a4a", ""), "nightSmoke", "no pattern: clouds");
 	assert.equal(presetFor("#0c0e16", "#0c0e16", "#343a4a", "", ""), "nightSmoke", "a blank pattern: clouds");
 	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "", "stone"), "granite");
-	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "#18505a", "stone"), "", "a second colour: not Granite");
+	assert.equal(presetFor("#1c1c1f", "#1c1c1f", "#6b6a66", "#18505a", "stone"), "granite",
+		"a second colour kept from a Space look: Stone draws none, so still Granite");
+	assert.equal(presetFor("#2e170f", "#2e170f", "#86482f", "#b8682a", "earth"), "clay", "the same under Earth");
+	assert.equal(presetFor("#0c0406", "#0c0406", "#8c2a35", "#18505a", "space"), "", "under Space the second counts");
 	assert.equal(PRESET_KEYS.at(-1), "cloudsPattern", "the pattern is presetFor's last argument");
 });
 

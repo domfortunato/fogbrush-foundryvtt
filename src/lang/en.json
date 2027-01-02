@@ -16,7 +16,7 @@
 			},
 			"fadeDuration": {
 				"name": "Fade Fog Changes (ms)",
-				"hint": "Fog a GM reveals or hides fades in over this many milliseconds on everyone else's screen, players and other GMs alike. The GM who makes the change sees it at once. 0 shows every change at once."
+				"hint": "Fog a GM removes or draws fades out or in over this many milliseconds on everyone else's screen, players and other GMs alike. The GM who makes the change sees it at once. 0 shows every change at once."
 			},
 			"revealOnDoorOpen": {
 				"name": "Reveal Rooms When a Door Opens",
@@ -52,14 +52,14 @@
 		"gmFogSettings": "Fog Settings",
 		"gmColorTint": "GM Fog Color",
 		"gmColorAlpha": "GM Fog Opacity",
-		"gmColorAlphaHint": "How opaque the fog is on a GM's screen, 0 to 100. Below 100 the GM sees the map through it. Players see it at the Player Fog Opacity. A new Scene starts fogged everywhere; revealed areas look exactly as without Fog Brush.",
+		"gmColorAlphaHint": "How opaque the fog is on a GM's screen, 0 to 100. Below 100 the GM sees the map through it. Players see it at the Player Fog Opacity. A new Scene starts fogged everywhere; where the fog is removed, the map looks exactly as without Fog Brush.",
 		"assistantColorAlpha": "Assistant GM Fog Opacity",
 		"assistantColorAlphaHint": "How opaque the fog is for Assistant GMs, 0 to 100. Leave it blank to use the GM Fog Opacity.",
 		"playerColorTint": "Player Fog Color",
 		"playerFogAlpha": "Player Fog Opacity",
-		"playerFogAlphaHint": "How opaque the fog is on a player's screen, 0 to 100. At 100 players see nothing under fog that is not revealed; lower, they see the map faintly through it, and any token Foundry shows them there too.",
+		"playerFogAlphaHint": "How opaque the fog is on a player's screen, 0 to 100. At 100 players see nothing under the fog; lower, they see the map faintly through it, and any token Foundry shows them there too.",
 		"removableMargin": "Tools Reach the Margin",
-		"removableMarginHint": "The margin around the map (the Scene's Padding) becomes fog like the map: every tool but the Room Tool removes and draws fog there, and Reveal All and Reset reach it. Fog already removed past the map's edge shows there too. Unticked, the margin stays fogged whatever is drawn. For a Scene with padding only.",
+		"removableMarginHint": "The margin around the map (the Scene's Padding) becomes fog like the map: every tool but the Room Tool removes and draws fog there, and Reveal All and Reset reach it. Fog already removed past the map's edge shows there too. A Fog Picture stays over the map. Unticked, the margin stays fogged whatever is drawn. For a Scene with padding only.",
 		"matchBackground": "Match the Background",
 		"matchBackgroundHint": "Beyond the margin around the map, where Foundry shows the Scene's Background Color, each user sees the color of the fog over the margin instead, as they see the fog, with its texture's color mixed in. The Scene's Background Color is not changed: it still shows wherever fog is removed from a see-through map.",
 
@@ -69,13 +69,13 @@
 		"blurredMapStrength": "Blur",
 		"blurredMapStrengthHint": "How far the blur smears the map, 1 to 100. At 100 it reaches a tenth of the map's longer side; at 50, a twentieth.",
 		"blurredMapDim": "Darken",
-		"blurredMapDimHint": "How much of the fog color is laid over the blurred map, 0 to 100, so fog stands apart from what is revealed. At 0 the blurred map shows as it is; at 100 the color hides it. The blurred map itself is drawn at the GM's or the player's fog opacity.",
+		"blurredMapDimHint": "How much of the fog color is laid over the blurred map, 0 to 100, so fog stands apart from where it is removed. At 0 the blurred map shows as it is; at 100 the color hides it. The blurred map itself is drawn at the GM's or the player's fog opacity.",
 
 		"cloudsSettings": "Fog Texture",
 		"clouds": "Use a Fog Texture",
 		"cloudsHint": "Draws a pattern over the fog color, the same on every screen: soft clouds, stone, earth or space, in its own color. It lies under the Fog Picture, so a see-through picture lets it show. It does not go with the Blurred Map: ticking either unticks the other.",
 		"cloudsPreset": "Preset",
-		"cloudsPresetHint": "Color presets for the Pattern chosen above. Choosing one fills in the GM Fog Color and Player Fog Color at the top of this window, the Pattern Color and, for Space, the Second Pattern Color. Choosing a Pattern starts on its lightest preset, and so does ticking Use a Fog Texture while the colors are still the defaults. The list itself is not saved: it shows the preset your colors match, or Your Custom Colors once you change one. Nothing is kept until you save.",
+		"cloudsPresetHint": "Color presets for the Pattern chosen above. Choosing one fills in the GM Fog Color and Player Fog Color at the top of this window, the Pattern Color and, for Space, the Second Pattern Color. Choosing a Pattern starts on its lightest preset, and so does ticking Use a Fog Texture while the colors are still Fog Brush's own. The list itself is not saved: it shows the preset your colors match, or Your Custom Colors once you change one. Nothing is kept until you save.",
 		"cloudsPresetNone": "Your Custom Colors",
 		"cloudsPresets": {
 			"nightSmoke": "Night Smoke",
@@ -107,9 +107,9 @@
 		},
 		"cloudsColor": "Pattern Color",
 		"cloudsStrength": "Strength",
-		"cloudsStrengthHint": "How strongly the pattern shows over the fog color, 0 to 100. It is drawn at the GM's or the player's fog opacity times this.",
+		"cloudsStrengthHint": "How strongly the pattern shows over the fog color, 0 to 100. It is drawn at the GM's or the player's fog opacity times this. Space's stars always show at the fog opacity.",
 		"cloudsSize": "Size",
-		"cloudsSizeHint": "How large the pattern is, 1 to 100. At 50 the largest clouds are about three grid spaces across, the largest stones a little over one, and the largest pebbles in the earth about half of one; at 100, twice that.",
+		"cloudsSizeHint": "How large the pattern is, 1 to 100. At 50 the largest clouds are about three grid spaces across, the largest stones a little over one, and the largest pebbles in the earth about half of one; at 100, twice that. Space's stars keep one size.",
 		"cloudsDrift": "Drift",
 		"cloudsDriftHint": "Clouds and Space: how fast the clouds or the nebula drift, 0 to 100. At 0 they stay still; at 100 they move half a grid space a second. Each screen drifts them on its own. Space's stars, Stone and Earth stay still.",
 		"cloudsColor2": "Second Pattern Color",
@@ -117,7 +117,7 @@
 
 		"overFogSettings": "Over the Fog",
 		"playerTokensOverFog": "Player Tokens Over the Fog",
-		"playerTokensOverFogHint": "Tokens a player owns show over the fog, as the Scene lights them, with their names and their border when selected, and so do the ruler and the ghost Foundry draws while they are moved, so the party stays in sight before the fog around it is revealed. Every other token stays under the fog. A token's bars and effects stay under it too.",
+		"playerTokensOverFogHint": "Tokens a player owns show over the fog, as the Scene lights them, with their names and their border when selected, and so do the ruler and the ghost Foundry draws while they are moved, so the party stays in sight before the fog around it is removed. Every other token stays under the fog. A token's bars and effects stay under it too.",
 		"tilesOverFogNote": "Tiles choose for themselves: tick Show Over the Fog on a Tile's Appearance tab.",
 		"tileOverFog": "Show Over the Fog",
 		"tileOverFogHint": "Fog Brush: this Tile's image shows over the fog, as the Scene lights it, to everyone who sees the Tile. Its see-through parts stay fogged. A hidden Tile stays hidden from players. With token vision, a player sees it over the fog only while their tokens can see it.",
@@ -131,7 +131,7 @@
 		"fogImageOverlayPlayerAlpha": "Player Picture Opacity",
 
 		"blurEnable": "Soft Fog Edges",
-		"blurEnableHint": "Blurs the fog where it meets what is revealed, so a reveal has a soft edge. It softens the Blurred Map a little more too.",
+		"blurEnableHint": "Blurs the fog's edge where it is removed, so the edge is soft. It softens the Blurred Map a little more too.",
 		"saveAsDef": "Save as Default",
 		"saveFailed": "Fog Brush could not save the fog just drawn, so players do not see it yet. It is tried again at your next click on the map.",
 		"notSaved": "Fog Brush did not save {fields}: not a color the fog can be drawn in. Your other changes were saved.",

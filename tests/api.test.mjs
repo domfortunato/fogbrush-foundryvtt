@@ -1375,15 +1375,41 @@ test("a world on Z-Index Under Tokens moves to Above Tokens with Player Tokens O
 			stored[key] = value;
 		}
 	};
-	game.users = { activeGM: { isSelf: false } };
+	let designated = false;
+	game.user.isDesignated = () => designated;
 	await migrateSettings();
-	assert.deepEqual(sets, [], "only the active GM migrates");
-	game.users.activeGM.isSelf = true;
+	assert.deepEqual(sets, [], "only the GM client designated for it migrates");
+	designated = true;
 	await migrateSettings();
 	assert.equal(stored.zIndex, 220);
 	assert.deepEqual(stored.config, { gmColorAlpha: 60, playerTokensOverFog: true });
 	await migrateSettings();
 	assert.deepEqual(sets, ["config", "zIndex"], "a second run changes nothing");
+});
+
+test("the settings are brought up to date by one active GM who may write world settings, never an Assistant kept from them", async () => {
+	const stored = { zIndex: 190, dataVersion: 0, config: { gmColorAlpha: 60 } };
+	const sets = [];
+	game.settings = {
+		get: (_scope, key) => stored[key],
+		set: async (_scope, key, value) => {
+			sets.push(key);
+			stored[key] = value;
+		}
+	};
+	game.scenes = { filter: () => [], documentClass: { updateDocuments: async () => [] } };
+	const assistant = { active: true, isGM: true, can: (permission) => permission !== "SETTINGS_MODIFY" };
+	const away = { active: false, isGM: true, can: () => true };
+	const player = { active: true, isGM: false, can: () => true };
+	let condition = null;
+	game.user.isDesignated = (asked) => {
+		condition = asked;
+		return [assistant, away, player].some(asked);
+	};
+	await migrateSettings();
+	assert.deepEqual(sets, [], "an Assistant kept from the settings, a GM not connected, a player: none writes");
+	assert.equal(condition({ active: true, isGM: true, can: (permission) => permission === "SETTINGS_MODIFY" }), true,
+		"a connected GM who may write world settings does");
 });
 
 test("a migration whose Player Tokens write fails leaves Z-Index to mark it, and is done again next time", async () => {
@@ -1396,7 +1422,7 @@ test("a migration whose Player Tokens write fails leaves Z-Index to mark it, and
 			stored[key] = value;
 		}
 	};
-	game.users = { activeGM: { isSelf: true } };
+	game.user.isDesignated = () => true;
 	await assert.rejects(migrateSettings());
 	assert.equal(stored.zIndex, 190);
 	offline = false;
@@ -1427,7 +1453,7 @@ function pictureWorld(config, sceneFlags) {
 			}
 		}
 	};
-	game.users = { activeGM: { isSelf: true } };
+	game.user.isDesignated = () => true;
 	return world;
 }
 
@@ -1508,6 +1534,7 @@ const mix = (a, b, k) => [16, 8, 0].reduce((out, shift) => {
 
 /** Core's colour beyond the canvas in these tests: Foundry's default Background Color, in daylight. */
 const CORE = 0x999999;
+const DAYLIGHT = 0xffffff;
 
 test("Match the Background: the margin's colour as this user sees it, or core's with the box or the fog off", () => {
 	backgroundSettings();
@@ -1580,12 +1607,19 @@ test("Match the Background: beyond the canvas, set after core's colours and afte
 	try {
 		// Before core has worked the Scene's colours out: left alone
 		canvas.environment = { colors: {} };
+		layer.surround = { destroyed: false, visible: false, tint: 0xffffff };
 		layer.showBackground();
 		assert.equal(renderer.background.color, 0x123456);
-		canvas.environment.colors.rendererBackground = CORE;
+		// Core's colour beyond the canvas: the Scene's colour lit as the Scene is (daylight here)
+		Object.assign(canvas.environment.colors, {
+			sceneBackground: { multiply: (light) => ((light === DAYLIGHT) ? CORE : 0) }, background: DAYLIGHT
+		});
 		const gmColour = mix(CORE, 0x402010, 0.6);
 		layer.showBackground();
 		assert.equal(renderer.background.color, gmColour, "core's colours worked out: the GM's margin colour");
+		const { visible, tint } = layer.surround;
+		assert.deepEqual({ visible, tint }, { visible: true, tint: gmColour },
+			"and the layer's own colour beyond the canvas, which core's snapshot during a draw takes in");
 		layer.setPlayerView(true);
 		assert.equal(renderer.background.color, 0x0c0e16, "Player View: the players' colour");
 		layer.setPlayerView(false);
@@ -1593,6 +1627,7 @@ test("Match the Background: beyond the canvas, set after core's colours and afte
 		flags.set("matchBackground", false);
 		layer.showFogAs();
 		assert.equal(renderer.background.color, CORE, "the box off: core's own colour");
+		assert.equal(layer.surround.visible, false, "and the layer's own colour beyond the canvas hidden");
 		flags.delete("matchBackground");
 		layer.showFogAs();
 		// The GM who switches the fog off: no Scene update comes back to this client to show it, so the toggle sets it
@@ -1604,7 +1639,59 @@ test("Match the Background: beyond the canvas, set after core's colours and afte
 	} finally {
 		delete canvas.environment;
 		delete canvas.app;
+		delete layer.surround;
 	}
+});
+
+/** Two colours equal within 1 in each channel: mix rounds at each step, the layer once. */
+const sameColour = (a, b, message) => assert.ok([16, 8, 0].every((shift) => Math.abs(((a >> shift) & 0xff)
+	- ((b >> shift) & 0xff)) <= 1), `${message}: ${a?.toString(16)} against ${b?.toString(16)}`);
+
+test("Match the Background over a Blurred Map margin the tools reach: the Level's colour, the fog at Darken", () => {
+	backgroundSettings({ blurredMapDim: 40 });
+	const saved = { level: canvas.level, map: layer.blurredMap };
+	canvas.level = { background: { color: 0x777777 } };
+	try {
+		layer.blurredMap = {};
+		sameColour(layer.backgroundColor(CORE), mix(CORE, 0x402010, 0.6),
+			"the margin not reached: its padding fog at the fog's opacity, as without the map");
+		flags.set("removableMargin", true);
+		sameColour(layer.backgroundColor(CORE), mix(mix(CORE, 0x777777, 0.6), 0x402010, 0.24),
+			"a GM: the copy (the Level's colour) at 60%, the fog over it at 60% times Darken 40%");
+		game.user.isGM = false;
+		sameColour(layer.backgroundColor(CORE), mix(0x777777, 0x0c0e16, 0.4),
+			"a player: the copy opaque, the fog over it at Darken");
+		game.user.isGM = true;
+		layer.blurredMap = null;
+		sameColour(layer.backgroundColor(CORE), mix(CORE, 0x402010, 0.6),
+			"no blurred map drawn (a Fog Texture, or no image): the fog alone");
+	} finally {
+		flags.delete("removableMargin");
+		canvas.level = saved.level;
+		layer.blurredMap = saved.map;
+	}
+});
+
+test("the Fog Picture's file: with its box ticked; until a GM brings the world up to date, where the Scene has no box", () => {
+	let version = 1;
+	game.settings.get = (_scope, key) => ((key === "dataVersion") ? version : ({}));
+	layer.settings = { fogPicture: false, fogImageOverlayFilePath: "mist.webp" };
+	assert.equal(layer.fogPicturePath(), "", "unticked: none, though a file stays chosen");
+	layer.settings.fogPicture = true;
+	assert.equal(layer.fogPicturePath(), "mist.webp", "ticked");
+	layer.settings.fogImageOverlayFilePath = "";
+	assert.equal(layer.fogPicturePath(), "", "ticked with no file: none");
+	// Data version 0: a file chosen before the box existed counts as ticked, unless the Scene has a box of its own
+	version = 0;
+	layer.settings = { fogPicture: false, fogImageOverlayFilePath: "mist.webp" };
+	assert.equal(layer.fogPicturePath(), "mist.webp", "the world's file, the Scene with no box of its own");
+	flags.set("fogImageOverlayFilePath", "rain.webp");
+	assert.equal(layer.fogPicturePath(), "rain.webp", "the Scene's own file");
+	flags.set("fogPicture", false);
+	assert.equal(layer.fogPicturePath(), "", "the Scene's own box, unticked");
+	flags.delete("fogPicture");
+	flags.delete("fogImageOverlayFilePath");
+	game.settings.get = () => ({});
 });
 
 /** A margin of 25 around the stub's 100 x 100 map: the whole canvas, as core's dimensions give it. */
