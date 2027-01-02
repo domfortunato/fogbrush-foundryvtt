@@ -150,15 +150,16 @@ try {
 			const el = form.querySelector(`[name$=".${key}"]`);
 			return el ? form.querySelector(`label[for="${el.id}"]`)?.textContent.trim() ?? null : null;
 		};
-		const names = ["gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha", "blurredMap",
-			"clouds", "cloudsColor", "cloudsColor2", "fogPicture"];
+		const names = ["gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha",
+			"matchBackground", "blurredMap", "clouds", "cloudsColor", "cloudsColor2", "fogPicture"];
 		return { count: form.querySelectorAll(".form-group > label").length, wrapped, names: names.map(text) };
 	}, SCENE);
 	p.check((labels.count > 10) && (labels.wrapped.length === 0), "every label in the window sits on one line", labels);
 	p.check(labels.names.join("|") === ["GM Fog Color", "GM Fog Opacity", "Assistant GM Fog Opacity", "Player Fog Color",
-		"Player Fog Opacity", "Use the Blurred Map", "Use a Fog Texture", "Pattern Color", "Second Pattern Color",
-		"Use a Fog Picture"].join("|"),
-	"the labels call the fog's colours and opacities the fog's, and each section's switch \"Use a ...\"", labels.names);
+		"Player Fog Opacity", "Match the Background", "Use the Blurred Map", "Use a Fog Texture", "Pattern Color",
+		"Second Pattern Color", "Use a Fog Picture"].join("|"),
+	"the labels call the fog's colours and opacities the fog's, and each section's switch \"Use a ...\"; Match the "
+		+ "Background with them", labels.names);
 	// Screenshots down the window, for a person to look at
 	for (const [name, at] of [["top", 0], ["middle", 0.5], ["bottom", 1]]) {
 		await page.evaluate(({ sel, at }) => {

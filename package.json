@@ -26,7 +26,8 @@
     "dev:map": "node tools/dev/e2e-map.mjs",
     "dev:region": "node tools/dev/e2e-region.mjs",
     "dev:toolbar": "node tools/dev/e2e-toolbar.mjs",
-    "dev:clouds": "node tools/dev/e2e-clouds.mjs"
+    "dev:clouds": "node tools/dev/e2e-clouds.mjs",
+    "dev:background": "node tools/dev/e2e-background.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

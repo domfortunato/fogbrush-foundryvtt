@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+// dev:background: Match the Background, on a Scene with padding and token vision off, the players' fog #0c0e16
+// (opaque) and the GM's #402010 at 60%:
+// - on by default: beyond the canvas each screen shows the fog's colour as that user sees it, the renderer's clear
+//   colour and the screen alike: the player's fog colour on the player's screen, the GM's on the GM's, where the GM's
+//   see-through margin matches it;
+// - the GM in Player View gets the players' colour, and the GM's own again after, without a canvas draw;
+// - Match the Background off for the Scene: Foundry's own background colour (the Level's), without a canvas draw;
+//   on again, the fog's;
+// - with a Fog Texture, the colour the clouds and the fog make on the whole: the fog colour with the cloud colour over
+//   it as much as the Scene's cloud texture covers, and at half strength half as much, without a canvas draw;
+// - the fog switched off for the Scene: Foundry's own colour;
+// - the Level's saved background colour never changes.
+import {
+	clickTool, fogControl, hidePause, near, probe, probeScene, scaled, screenAt, screenPixel, until, viewScene
+} from "./lib.mjs";
+
+const p = probe("dev:background", { watchdogMs: 240000 });
+const PLAYER_FOG = 0x0c0e16;
+const GM_FOG = 0x402010;
+const CLOUDS = 0x343a4a;
+const rgb = (n) => [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+const hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
+
+/**
+ * Set Fog Brush flags on the probe Scene (null drops one). The GM's canvas shows them as the window's Save does: a
+ * change to the fog's look in place, anything else by drawing again.
+ */
+const setFlags = (gm, flags) => gm.evaluate(async (flags) => {
+	for (const [key, value] of Object.entries(flags)) if (value === null) flags[key] = _del;
+	await canvas.scene.update({ flags: { "fog-brush": flags } });
+	if (!canvas.fogBrush.showSettingsChange(Object.keys(flags))) await canvas.draw();
+}, flags);
+
+/** Count this page's canvas draws from now on. */
+const countDraws = (page) => page.evaluate(() => {
+	globalThis.__fbDraws = 0;
+	globalThis.__fbDrawHook ??= Hooks.on("canvasReady", () => globalThis.__fbDraws++);
+});
+const draws = (page) => page.evaluate(() => globalThis.__fbDraws ?? null);
+
+/**
+ * What a page shows beyond the canvas: the renderer's clear colour, a pixel of the screen left of the canvas, one of the
+ * margin (the padding) beside it, and the Level's own colour, as Foundry has it and as saved.
+ */
+const beyond = async (page) => {
+	await hidePause(page);
+	const d = await page.evaluate(() => {
+		const { rect, sceneRect } = canvas.dimensions;
+		return { x: rect.x, y: sceneRect.y + (sceneRect.height / 2), margin: sceneRect.x };
+	});
+	// At scale 1 with the canvas's left edge left of the screen's middle, what lies left of it is beyond the canvas
+	await screenAt(page, { x: d.x + 150, y: d.y });
+	await page.waitForTimeout(scaled(400));
+	const screen = await screenPixel(page, { x: d.x - 150, y: d.y });
+	const margin = await screenPixel(page, { x: d.x + ((d.margin - d.x) / 2), y: d.y });
+	return page.evaluate(({ screen, margin }) => ({
+		renderer: new PIXI.Color(canvas.app.renderer.background.color).toNumber(),
+		level: Number(canvas.level.background.color), saved: canvas.level._source.background.color, screen, margin
+	}), { screen, margin });
+};
+
+/** Whether what a page shows beyond the canvas is a colour: the renderer's within 2, the screen's within 3. */
+const shows = (seen, colour) => near(rgb(seen.renderer), rgb(colour), 2) && near(seen.screen, rgb(colour), 3);
+
+try {
+	const { gm, pl } = await p.gmAndPlayer();
+	const sceneId = await probeScene(p, gm, "background", {
+		padding: 0.25,
+		flags: { "fog-brush": { playerColorTint: hex(PLAYER_FOG), gmColorTint: hex(GM_FOG), gmColorAlpha: 60 } }
+	});
+	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
+	await until(gm, () => canvas.ready && canvas.scene.tokenVision === false, null, { timeout: 20000 });
+	await viewScene(pl, sceneId);
+	const savedBefore = await gm.evaluate(() => canvas.level._source.background.color);
+
+	// On by default: each screen the fog's colour as its user sees it
+	const player = await beyond(pl);
+	p.check(shows(player, PLAYER_FOG),
+		"on by default: beyond the canvas the player's screen shows the players' fog colour, renderer and screen alike",
+		{ ...player, renderer: hex(player.renderer), want: hex(PLAYER_FOG) });
+	const gmSees = await beyond(gm);
+	p.check(shows(gmSees, GM_FOG) && near(gmSees.margin, gmSees.screen, 4),
+		"and the GM's the GM's fog colour, which the GM's see-through margin matches",
+		{ ...gmSees, renderer: hex(gmSees.renderer), want: hex(GM_FOG) });
+
+	// Player View: the players' colour, then the GM's again, in place
+	await fogControl(gm);
+	await countDraws(gm);
+	await clickTool(gm, "playerView");
+	await until(gm, () => canvas.fogBrush.playerView === true);
+	await gm.waitForTimeout(scaled(300));
+	const asPlayer = await beyond(gm);
+	await clickTool(gm, "playerView");
+	await until(gm, () => canvas.fogBrush.playerView === false);
+	await gm.waitForTimeout(scaled(300));
+	const asGm = await beyond(gm);
+	const viewDraws = await draws(gm);
+	p.check(shows(asPlayer, PLAYER_FOG) && shows(asGm, GM_FOG) && (viewDraws === 0),
+		"the GM in Player View gets the players' colour, and the GM's own after, without a canvas draw",
+		{ asPlayer: hex(asPlayer.renderer), asGm: hex(asGm.renderer), viewDraws });
+
+	// Match the Background off: Foundry's own colour; on again, the fog's
+	await countDraws(pl);
+	await setFlags(gm, { matchBackground: false });
+	await until(pl, () => canvas.fogBrush.getSetting("matchBackground") === false, null, { timeout: 20000 });
+	await pl.waitForTimeout(scaled(300));
+	const off = await beyond(pl);
+	await setFlags(gm, { matchBackground: null });
+	await until(pl, () => canvas.fogBrush.getSetting("matchBackground") === true, null, { timeout: 20000 });
+	await pl.waitForTimeout(scaled(300));
+	const onAgain = await beyond(pl);
+	const offDraws = await draws(pl);
+	p.check(shows(off, off.level) && shows(onAgain, PLAYER_FOG) && (offDraws === 0),
+		"Match the Background off for the Scene: Foundry's own background colour; on again, the fog's; no canvas draw",
+		{ off: hex(off.renderer), level: hex(off.level), onAgain: hex(onAgain.renderer), offDraws });
+
+	// A Fog Texture: the fog colour with the cloud colour over it as much as the Scene's texture covers
+	await setFlags(gm, { clouds: true });
+	await until(pl, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 20000 });
+	await pl.waitForTimeout(scaled(300));
+	const cover = await pl.evaluate(() => {
+		const source = canvas.fogBrush.clouds.texture.baseTexture.resource.source;
+		const data = source.getContext("2d").getImageData(0, 0, source.width, source.height).data;
+		let sum = 0;
+		for (let i = 3; i < data.length; i += 4) sum += data[i];
+		return sum / (data.length / 4) / 255;
+	});
+	const blend = (k) => {
+		const [a, b] = [rgb(PLAYER_FOG), rgb(CLOUDS)];
+		const [r, g, bl] = a.map((v, i) => Math.round((v * (1 - k)) + (b[i] * k)));
+		return (r << 16) | (g << 8) | bl;
+	};
+	const clouded = await beyond(pl);
+	p.check(shows(clouded, blend(cover)),
+		"with a Fog Texture, the colour the fog and its clouds make on the whole: the cloud colour over the fog colour as "
+			+ "much as the Scene's texture covers", { cover, seen: hex(clouded.renderer), want: hex(blend(cover)) });
+	await countDraws(pl);
+	await setFlags(gm, { cloudsStrength: 50 });
+	await until(pl, () => canvas.fogBrush.clouds?.alpha === 0.5, null, { timeout: 20000 });
+	await pl.waitForTimeout(scaled(300));
+	const half = await beyond(pl);
+	const halfDraws = await draws(pl);
+	p.check(shows(half, blend(cover / 2)) && (halfDraws === 0),
+		"at half strength, half as much, without a canvas draw",
+		{ seen: hex(half.renderer), want: hex(blend(cover / 2)), halfDraws });
+
+	// The fog off for the Scene: Foundry's own colour
+	await setFlags(gm, { visible: false });
+	await until(pl, () => canvas.fogBrush.visible === false, null, { timeout: 20000 });
+	await pl.waitForTimeout(scaled(300));
+	const fogOff = await beyond(pl);
+	p.check(shows(fogOff, fogOff.level), "the fog switched off for the Scene: Foundry's own background colour",
+		{ seen: hex(fogOff.renderer), level: hex(fogOff.level) });
+	const savedAfter = await gm.evaluate(() => canvas.level._source.background.color);
+	p.check(savedAfter === savedBefore, "the Level's saved background colour never changed", { savedBefore, savedAfter });
+} catch(err) {
+	await p.threw(err);
+}
+await p.finish();
