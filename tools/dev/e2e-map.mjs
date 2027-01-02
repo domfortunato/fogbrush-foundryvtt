@@ -21,8 +21,8 @@
 //   filtered itself; on the player's screen its edge at a reveal fades, at scale 1 and 0.5 (no step between
 //   neighbouring pixels more than half the hard edge's), and away from the edge it is exactly as without;
 // - before a GM has brought the world up to date (data version 0), a picture chosen with no Use a Fog Picture box of
-//   its own is drawn on a player's canvas, as before the box existed; a GM's load ticks the box and that GM's own
-//   canvas shows the picture;
+//   its own is drawn, as before the box existed, on a player's canvas and on a GM's (drawn before its own load ticks
+//   the box, which draws nothing again there); a GM's load ticks the box and the picture stays;
 // - Match the Background with the Blurred Map and Tools Reach the Margin: beyond the canvas a player's screen shows
 //   what the margin shows (the blurred copy, the Level's colour there, under the fog colour at Darken).
 import {
@@ -254,22 +254,26 @@ try {
 		await pl.evaluate(() => ({ path: canvas.fogBrush?.getSetting("fogImageOverlayFilePath"),
 			visible: canvas.fogBrush?.fogImageOverlayLayer?.visible })));
 	// A world brought up to this build whose GM has not loaded it yet (data version 0): a picture chosen with no box of
-	// its own is drawn, as before the box existed; a GM's load then ticks the box, and that GM's canvas shows it
+	// its own is drawn, as before the box existed, on a player's canvas and on a GM's (setFlags draws the GM's again,
+	// as a GM's canvas is first drawn when the GM loads, before the box is ticked: the GM's own write of the box draws
+	// nothing again there). A GM's load then ticks the box. (A reload comes back on the world's active Scene, never
+	// the probe's: probes never activate a Scene.)
 	await gm.evaluate(() => game.settings.set("fog-brush", "dataVersion", 0));
 	await setFlags(gm, { fogPicture: null });
 	const beforeGm = Boolean(await pictured(pl, 1));
-	p.check(beforeGm, "before a GM has brought the world up to date, a player's canvas draws a picture chosen with no "
-		+ "box of its own, as before the box existed", await pl.evaluate(() => ({
+	const gmFirst = Boolean(await pictured(gm, 0.6));
+	p.check(beforeGm && gmFirst, "before a GM has brought the world up to date, a picture chosen with no box of its own "
+		+ "is drawn, as before the box existed, on a player's canvas and on the GM's", await pl.evaluate(() => ({
 		version: game.settings.get("fog-brush", "dataVersion"), flag: canvas.scene.flags["fog-brush"]?.fogPicture ?? null,
 		visible: canvas.fogBrush?.fogImageOverlayLayer?.visible
-	})));
+	})).then((player) => ({ player, gmFirst })));
 	await reload(gm);
 	await viewScene(gm, sceneId);
-	const migrated = await until(gm, () => (game.settings.get("fog-brush", "dataVersion") === 1)
-		&& (canvas.scene.flags["fog-brush"]?.fogPicture === true), null, { timeout: 30000 });
+	const migrated = await until(gm, (id) => (game.settings.get("fog-brush", "dataVersion") === 1)
+		&& (game.scenes.get(id)?.flags["fog-brush"]?.fogPicture === true), sceneId, { timeout: 30000 });
 	const gmPictured = Boolean(await pictured(gm, 0.6));
-	p.check(Boolean(migrated) && gmPictured, "a GM's load ticks the box (data version 1), and that GM's own canvas shows "
-		+ "the picture", { migrated: Boolean(migrated), gmPictured });
+	p.check(Boolean(migrated) && gmPictured, "a GM's load ticks the box (data version 1), and the picture stays drawn",
+		{ migrated: Boolean(migrated), gmPictured });
 	await setFlags(gm, {
 		fogPicture: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null, fogImageOverlayZIndex: null
 	});

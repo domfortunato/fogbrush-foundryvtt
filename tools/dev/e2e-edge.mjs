@@ -194,7 +194,9 @@ try {
 		{ gmBlur, edges });
 
 	// The map's edge itself, where the colour's blurred fog meets the padding's: one layer of the GM's 60% on each
-	// screen pixel there, never two, wherever within a pixel the edge falls (at 0.73, the edge set at each fraction)
+	// screen pixel there, never two, wherever within a pixel the edge falls (at 0.73, the edge set at each fraction).
+	// Just outside the map core draws its 25%-black line (about 3 pixels at this scale), which the GM's see-through
+	// fog shows faintly: nothing at the edge may be darker than that line or the fog either side.
 	const map = await gm.evaluate(() => {
 		const s = canvas.dimensions.sceneRect;
 		return { right: s.right, bottom: s.bottom, x: s.x + 1000, y: s.y + 800 };
@@ -215,13 +217,15 @@ try {
 			const inward = (side === "bottom") ? { x: edge.x, y: edge.y - 40 } : { x: edge.x - 40, y: edge.y };
 			const outward = (side === "bottom") ? { x: edge.x, y: edge.y + 40 } : { x: edge.x + 40, y: edge.y };
 			const sides = [brightness(await screenPixel(gm, inward)), brightness(await screenPixel(gm, outward))];
-			seams.push({ side, frac, at: side === "bottom" ? c.y : c.x, px, sides, dip: Math.min(...sides) - Math.min(...px) });
+			// px[5] holds the edge; past it, core's line and the padding
+			const floor = Math.min(...sides, ...px.slice(6));
+			seams.push({ side, frac, at: side === "bottom" ? c.y : c.x, px, sides, dip: floor - Math.min(...px.slice(0, 6)) });
 		}
 	}
 	for (const s of seams) console.log(`  note  across the map's ${s.side} edge at ${s.at.toFixed(2)}: ${s.px.join(" ")}; sides ${s.sides.join("/")}`);
 	p.check(seams.every((s) => s.dip <= 6),
 		"the Gamemaster's fog is one layer deep on the screen pixels at the map's edge, wherever the edge falls within a "
-			+ "pixel (no darker line where the fog over the map meets the padding's)",
+			+ "pixel (nothing there darker than core's line beside it or the fog either side)",
 		seams.map(({ side, frac, px, sides, dip }) => ({ side, frac, px: px.join(" "), sides, dip })));
 
 	await gm.evaluate(() => {
