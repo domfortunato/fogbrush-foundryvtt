@@ -24,12 +24,21 @@
 //   Space's own); with Clouds the six Clouds looks, Night Smoke emptying the second colour; with Stone the four Stone
 //   looks, with Earth the two Earth looks; Granite and Loam fill in their colours and empty the second colour, the
 //   pattern as it was; saved, the window opens on Stone with the Stone looks and Granite chosen.
+// - every label sits on one line, and the labels name the fog's colours and opacities as the fog's (GM Fog Color, not
+//   GM Background Color) and each section's switch as "Use a ..."; the world's window is Default Fog Configuration;
+// - a setting that does nothing is greyed out (disabled, its row dimmed): Blur and Darken while the Blurred Map is
+//   off; the Fog Texture's Pattern, Preset, colours, Strength, Size and Drift while it is off, the Second Pattern
+//   Color except for Space, Drift for Stone and Earth; the Fog Picture's file and opacities while Use a Fog Picture
+//   is unticked; ticking one switch and so unticking the other greys and ungreys their rows;
+// - a greyed value is kept when the window is saved: a Scene's own Blur, and the world's Blur from its window;
+// - Use a Fog Picture ticked with a file saves both; unticked and saved, the file stays chosen.
+// Screenshots of the window (top, middle, bottom) go to the shots folder.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
 } from "./lib.mjs";
 
-const p = probe("dev:config", { watchdogMs: 240000 });
+const p = probe("dev:config", { watchdogMs: 300000 });
 
 /** Count the viewed Scene's updates from now on (its updateScene hook calls on this client). */
 const countUpdates = (page) => page.evaluate(() => {
@@ -60,6 +69,30 @@ const setField = (page, selector, key, value) => page.evaluate(({ selector, key,
 	el.dispatchEvent(new Event("change", { bubbles: true }));
 	return true;
 }, { selector, key, value });
+
+/** The settings each section's switch greys out, by their names' last key ("preset": the Preset list). */
+const BLUR_ROWS = ["blurredMapStrength", "blurredMapDim"];
+const TEXTURE_ROWS = ["cloudsPattern", "preset", "cloudsColor", "cloudsColor2", "cloudsStrength", "cloudsSize", "cloudsDrift"];
+const PICTURE_ROWS = ["fogImageOverlayFilePath", "fogImageOverlayGMAlpha", "fogImageOverlayPlayerAlpha"];
+const PICTURE = "ui/parchment.jpg";
+
+/**
+ * A window's greyed-out settings: the keys whose control is disabled, sorted; and any whose row is dimmed when its
+ * control is not, or the other way round.
+ */
+const greyed = (page, selector) => page.evaluate((selector) => {
+	const form = document.querySelector(selector);
+	const off = new Set();
+	const mismatched = new Set();
+	for (const el of form?.querySelectorAll("[name^='fog-brush.config.'], select.fog-brush-preset") ?? []) {
+		const key = el.name ? el.name.split(".").pop() : "preset";
+		const disabled = el.matches(":disabled");
+		if (disabled) off.add(key);
+		if (disabled !== Boolean(el.closest(".form-group")?.classList.contains("fog-brush-off"))) mismatched.add(key);
+	}
+	return { off: [...off].sort(), mismatched: [...mismatched] };
+}, selector);
+const rows = (...lists) => lists.flat().sort().join();
 
 try {
 	const page = await p.gmPage();
@@ -100,6 +133,46 @@ try {
 	p.check(win.order === false, "the window has no Mask Sorting Order: the Fog Picture is always on top", win);
 	p.check(win.title?.endsWith(win.scene), "the Scene's fog window is its own, its title naming the Scene", win);
 	p.check(win.inputs > 0 && win.labelled > 0, "the window's labels belong to its fields (its fields have ids)", win);
+	const labels = await page.evaluate((sel) => {
+		const form = document.querySelector(sel);
+		const wrapped = [];
+		for (const label of form.querySelectorAll(".form-group > label")) {
+			const style = getComputedStyle(label);
+			const line = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) * 1.2);
+			const height = label.getBoundingClientRect().height;
+			if (height > line * 1.5) wrapped.push(`${label.textContent.trim()} (${Math.round(height)} px, line ${line} px)`);
+		}
+		const text = (key) => {
+			const el = form.querySelector(`[name$=".${key}"]`);
+			return el ? form.querySelector(`label[for="${el.id}"]`)?.textContent.trim() ?? null : null;
+		};
+		const names = ["gmColorTint", "gmColorAlpha", "assistantColorAlpha", "playerColorTint", "playerFogAlpha", "blurredMap",
+			"clouds", "cloudsColor", "cloudsColor2", "fogPicture"];
+		return { count: form.querySelectorAll(".form-group > label").length, wrapped, names: names.map(text) };
+	}, SCENE);
+	p.check((labels.count > 10) && (labels.wrapped.length === 0), "every label in the window sits on one line", labels);
+	p.check(labels.names.join("|") === ["GM Fog Color", "GM Fog Opacity", "Assistant GM Fog Opacity", "Player Fog Color",
+		"Player Fog Opacity", "Use the Blurred Map", "Use a Fog Texture", "Pattern Color", "Second Pattern Color",
+		"Use a Fog Picture"].join("|"),
+	"the labels call the fog's colours and opacities the fog's, and each section's switch \"Use a ...\"", labels.names);
+	// Screenshots down the window, for a person to look at
+	for (const [name, at] of [["top", 0], ["middle", 0.5], ["bottom", 1]]) {
+		await page.evaluate(({ sel, at }) => {
+			const box = [...document.querySelectorAll(`${sel} .window-content, ${sel} .scrollable`)]
+				.find((el) => el.scrollHeight > el.clientHeight);
+			if (box) box.scrollTop = (box.scrollHeight - box.clientHeight) * at;
+		}, { sel: SCENE, at });
+		await page.waitForTimeout(scaled(200));
+		await p.shot(page, `window-${name}`);
+	}
+	// Opened on the world's defaults, every switch off: each section's settings greyed out
+	const opened = await greyed(page, SCENE);
+	const switches = await page.evaluate((sel) => ["blurredMap", "clouds", "fogPicture"]
+		.map((k) => document.querySelector(sel)?.querySelector(`[name$=".${k}"]`)?.checked ?? null), SCENE);
+	p.check(switches.every((on) => on === false) && (opened.off.join() === rows(BLUR_ROWS, TEXTURE_ROWS, PICTURE_ROWS))
+		&& (opened.mismatched.length === 0),
+	"with the Blurred Map, the Fog Texture and the Fog Picture off, each one's settings are greyed out, the rest not",
+	{ switches, opened });
 	await clickTool(page, "sceneConfig");
 	// Windows only: the fields inside one carry ids that start with the window's own
 	const windows = await page.evaluate(() => document.querySelectorAll(".application[id^=\"fog-brush-scene-config\"]").length);
@@ -133,10 +206,24 @@ try {
 	// The world's window must not show this Scene's override.
 	const WORLD = "#fog-brush-world-config";
 	await closeFogWindows();
+	// A world Blur not the setting's own, greyed out in the world's window: saving must keep it
+	const worldBlur = await page.evaluate(() => game.settings.get("fog-brush", "config").blurredMapStrength);
+	const blurSet = worldBlur === 37 ? 38 : 37;
+	const setWorldBlur = (b) => page.evaluate(async (b) => {
+		const c = game.settings.get("fog-brush", "config");
+		if (c.blurredMapStrength !== b) await game.settings.set("fog-brush", "config", { ...c, blurredMapStrength: b });
+	}, b);
+	p.cleanup(() => setWorldBlur(worldBlur));
+	await setWorldBlur(blurSet);
+	await until(page, (b) => canvas.ready && game.settings.get("fog-brush", "config").blurredMapStrength === b, blurSet);
+	await page.waitForTimeout(scaled(800));
 	await page.evaluate(() => new (game.settings.menus.get("fog-brush.config").type)().render({ force: true }));
 	await page.waitForSelector(WORLD, { timeout: scaled(10000) });
 	v = await shown(page, WORLD);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the world's defaults window shows the world's GM alpha, not this Scene's", { shown: v, world });
+	const worldTitle = await page.evaluate((sel) => foundry.applications.instances.get(sel.slice(1))?.title, WORLD);
+	p.check(worldTitle === "Default Fog Configuration", "the world's window is called Default Fog Configuration, as its menu is",
+		worldTitle);
 
 	// The world's window saves, with no overlay image chosen (a blank path); then the world is put back.
 	const putBack = (a) => page.evaluate(async (a) => {
@@ -151,7 +238,12 @@ try {
 	const worldSaved = await until(page, (a) => game.settings.get("fog-brush", "config").gmColorAlpha === a, changed);
 	p.check(Boolean(worldSaved), `the world's defaults window saves${overlay ? "" : " with no overlay image chosen"}`,
 		await page.evaluate(() => game.settings.get("fog-brush", "config").gmColorAlpha));
+	const blurKept = await page.evaluate(() => game.settings.get("fog-brush", "config").blurredMapStrength);
+	p.check(blurKept === blurSet, `saved with the Blurred Map off, the world keeps its Blur (${blurSet}), greyed out in the window`,
+		blurKept);
 	await putBack(world.gmColorAlpha);
+	await setWorldBlur(worldBlur);
+	await until(page, (b) => canvas.ready && game.settings.get("fog-brush", "config").blurredMapStrength === b, worldBlur);
 	await until(page, (a) => canvas.ready && game.settings.get("fog-brush", "config").gmColorAlpha === a, world.gmColorAlpha);
 	await page.waitForTimeout(scaled(1000));
 	await closeFogWindows();
@@ -229,7 +321,20 @@ try {
 	const blanked = await until(page, () => !("assistantColorAlpha" in (canvas.scene.flags["fog-brush"] ?? {})));
 	p.check(Boolean(blanked), "saved blank, the Scene has no Assistant GM opacity of its own (not a stored null)");
 
-	// The Clouds section's Preset: a look's three colours filled in, kept only by Save
+	/** Tick (or untick) a box in the Scene's window, as a click does. */
+	const tick = (key, on = true) => page.evaluate(({ sel, key, on }) => {
+		const box = document.querySelector(sel)?.querySelector(`[name$=".${key}"]`);
+		if (!box) return false;
+		box.checked = on;
+		box.dispatchEvent(new Event("change", { bubbles: true }));
+		return true;
+	}, { sel: SCENE, key, on });
+
+	// The Fog Texture section's Preset: a look's three colours filled in, kept only by Save. The Scene has a Blur of its
+	// own, greyed out (the Blurred Map is off): saving keeps it.
+	await page.waitForTimeout(scaled(800));
+	await page.evaluate(() => canvas.scene.setFlag("fog-brush", "blurredMapStrength", 33));
+	await until(page, () => canvas.ready && canvas.fogBrush?.getSetting("blurredMapStrength") === 33);
 	await page.waitForTimeout(scaled(800));
 	const preset = async () => {
 		await openSceneWindow();
@@ -269,6 +374,15 @@ try {
 		&& order.under[1]?.endsWith(".cloudsColor2")),
 	"the Pattern above the Preset list; under it the Color and then the Second Color", order);
 	await countUpdates(page);
+	await tick("clouds");
+	await page.waitForTimeout(scaled(300));
+	const textured = await greyed(page, SCENE);
+	p.check((textured.off.join() === rows(BLUR_ROWS, "cloudsColor2", PICTURE_ROWS)) && (textured.mismatched.length === 0),
+		"Use a Fog Texture ticked: its settings are no longer greyed out, but for the Second Pattern Color (Space only)",
+		textured);
+	await page.evaluate((sel) => document.querySelector(`${sel} select.fog-brush-preset`)?.closest("fieldset")
+		?.scrollIntoView(), SCENE);
+	await p.shot(page, "window-texture");
 	await choose("nightSmoke");
 	await page.waitForTimeout(scaled(300));
 	look = await page.evaluate((sel) => {
@@ -294,6 +408,8 @@ try {
 	look = await preset();
 	p.check(Boolean(saved) && (look?.chosen === "nightSmoke"),
 		"saved, the Scene's fog takes the look's colours, and the window opens on Night Smoke again", { saved, look });
+	const ownBlur = await page.evaluate(() => canvas.scene.flags["fog-brush"]?.blurredMapStrength ?? null);
+	p.check(ownBlur === 33, "the Scene's own Blur, greyed out while the Blurred Map is off, is kept by the save", ownBlur);
 	await setField(page, SCENE, "cloudsColor", "#ff0000");
 	const byHand = await page.evaluate((sel) => document.querySelector(sel)?.querySelector("select.fog-brush-preset")
 		?.value, SCENE);
@@ -317,6 +433,9 @@ try {
 	await setField(page, SCENE, "cloudsPattern", "space");
 	await page.waitForTimeout(scaled(300));
 	const spaceList = await filledIn();
+	const spaceRows = await greyed(page, SCENE);
+	p.check(spaceRows.off.join() === rows(BLUR_ROWS, PICTURE_ROWS), "with Space, the Second Pattern Color and Drift are in use",
+		spaceRows);
 	await choose("violetNebula");
 	await page.waitForTimeout(scaled(300));
 	const space = await filledIn();
@@ -335,10 +454,14 @@ try {
 		&& (smoke.chosen === "nightSmoke"),
 	"the Pattern set to Clouds: the list offers the six Clouds looks, and no other, on none for Violet Nebula's "
 		+ "colours; Night Smoke empties the second colour", { cloudList, smoke });
+	await setField(page, SCENE, "cloudsPattern", "space");
 	await setField(page, SCENE, "cloudsColor2", "#18505a");
 	await setField(page, SCENE, "cloudsPattern", "stone");
 	await page.waitForTimeout(scaled(300));
 	const stoneList = await filledIn();
+	const stoneRows = await greyed(page, SCENE);
+	p.check(stoneRows.off.join() === rows(BLUR_ROWS, "cloudsColor2", "cloudsDrift", PICTURE_ROWS),
+		"with Stone, the Second Pattern Color and Drift are greyed out: stone takes neither", stoneRows);
 	p.check(offers(stoneList, STONE_LOOKS) && (stoneList.chosen === "") && (stoneList.clouds === "#343a4a"),
 		"the Pattern set to Stone: the list offers the four Stone looks only, on none for the colours shown, which stay",
 		stoneList);
@@ -373,13 +496,6 @@ try {
 		"back to Clouds with Loam's colours: the Clouds looks again, on none of them", cloudsAgain);
 
 	// Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other, and nothing is saved yet
-	const tick = (key) => page.evaluate(({ sel, key }) => {
-		const box = document.querySelector(sel)?.querySelector(`[name$=".${key}"]`);
-		if (!box) return false;
-		box.checked = true;
-		box.dispatchEvent(new Event("change", { bubbles: true }));
-		return true;
-	}, { sel: SCENE, key });
 	const boxes = () => page.evaluate((sel) => {
 		const form = document.querySelector(sel);
 		const on = (k) => form?.querySelector(`[name$=".${k}"]`)?.checked ?? null;
@@ -393,12 +509,46 @@ try {
 	await tick("blurredMap");
 	await page.waitForTimeout(scaled(300));
 	const mapOn = await boxes();
+	const mapRows = await greyed(page, SCENE);
 	const switchSaved = await updates(page);
 	p.check((cloudsOn.clouds === true) && (cloudsOn.blurredMap === false) && (mapOn.blurredMap === true)
 		&& (mapOn.clouds === false) && (switchSaved === 0),
 	"ticking Cloud Fog unticks the Blurred Map, and ticking the Blurred Map unticks Cloud Fog, saving nothing yet",
 	{ cloudsOn, mapOn, switchSaved });
+	p.check((mapRows.off.join() === rows(TEXTURE_ROWS, PICTURE_ROWS)) && (mapRows.mismatched.length === 0),
+		"the Blurred Map ticked and so the Fog Texture unticked: Blur and Darken in use, the texture's settings greyed out",
+		mapRows);
 	await closeFogWindows();
+
+	// Use a Fog Picture: ticked, its file and opacities are in use, and a file chosen is saved with it; unticked and
+	// saved, the file stays chosen
+	await page.waitForTimeout(scaled(800));
+	await openSceneWindow();
+	await tick("fogPicture");
+	await page.waitForTimeout(scaled(300));
+	const pictureOn = await greyed(page, SCENE);
+	await setField(page, SCENE, "fogImageOverlayFilePath", PICTURE);
+	await save(SCENE);
+	const pictureSaved = await until(page, (path) => (canvas.fogBrush?.getSetting("fogPicture") === true)
+		&& (canvas.fogBrush.getSetting("fogImageOverlayFilePath") === path), PICTURE);
+	p.check(Boolean(pictureSaved) && !pictureOn.off.some((k) => PICTURE_ROWS.includes(k))
+		&& (pictureOn.mismatched.length === 0),
+	"Use a Fog Picture ticked: the file and opacities are in use, and the file chosen is saved with the box",
+	{ pictureOn, pictureSaved });
+	await page.waitForTimeout(scaled(800));
+	await openSceneWindow();
+	await tick("fogPicture", false);
+	await page.waitForTimeout(scaled(300));
+	const pictureOff = await greyed(page, SCENE);
+	await save(SCENE);
+	const keptFile = await until(page, (path) => (canvas.fogBrush?.getSetting("fogPicture") === false)
+		&& (canvas.scene.flags["fog-brush"]?.fogImageOverlayFilePath === path), PICTURE);
+	p.check(Boolean(keptFile) && PICTURE_ROWS.every((k) => pictureOff.off.includes(k)),
+		"unticked, the file and opacities are greyed out, and saved, the file stays chosen", { pictureOff, keptFile });
+	await page.evaluate(() => canvas.scene.update({
+		flags: { "fog-brush": { fogPicture: _del, fogImageOverlayFilePath: _del } }
+	}));
+	await page.waitForTimeout(scaled(800));
 
 	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.
 	// The other Scene is made first and viewed by hand: viewScene closes every open window.

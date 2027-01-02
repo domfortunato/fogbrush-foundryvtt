@@ -14,7 +14,8 @@
 //   and the blurred map, cut by the fog's mask,
 //   sharp (Soft Fog Edges' filter is not on it), also on a Scene saved with the retired Mask Sorting Order set to
 //   the colour over it;
-//   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each;
+//   on a player's screen, under fog, the picture at 100% hides the blurred map and at 50% shows half of each; with
+//   Use a Fog Picture unticked it is not drawn, though its file stays chosen;
 // - a Level with no background image falls back to the flat colour;
 // - Soft Fog Edges on the picture: with it on, the picture is cut by a soft mask the size of the screen and is never
 //   filtered itself; on the player's screen its edge at a reveal fades, at scale 1 and 0.5 (no step between
@@ -200,7 +201,7 @@ try {
 		visible: canvas.fogBrush.fogImageOverlayLayer.visible }));
 	p.check(!none.path && (none.visible === false), "with no Fog Picture, its sprite is not drawn at all", none);
 	await setFlags(gm, {
-		fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100, fogImageOverlayZIndex: 4000
+		fogPicture: true, fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100, fogImageOverlayZIndex: 4000
 	});
 	const pictured = (page, alpha) => until(page, ({ alpha }) => {
 		const s = canvas.fogBrush?.fogImageOverlayLayer;
@@ -240,8 +241,15 @@ try {
 	console.log(`  note  player, under fog: no picture ${base[0].join()}, picture at 100% ${full[0].join()}, at 50% ${mix[0].join()}`);
 	p.check(differs, "under fog, the player sees the picture at 100% instead of the blurred map", { base: base.slice(0, 3), full: full.slice(0, 3) });
 	p.check(halfway, "and at 50%, half the picture and half the blurred map under it", { base: base.slice(0, 3), full: full.slice(0, 3), mix: mix.slice(0, 3) });
+	// Use a Fog Picture unticked: no picture, its file still chosen
+	await setFlags(gm, { fogPicture: false });
+	const unticked = await until(pl, (path) => canvas.ready && (canvas.fogBrush?.getSetting("fogImageOverlayFilePath") === path)
+		&& (canvas.fogBrush.fogImageOverlayLayer?.visible === false), PICTURE, { timeout: 20000 });
+	p.check(Boolean(unticked), "with Use a Fog Picture unticked, the picture is not drawn, though its file stays chosen",
+		await pl.evaluate(() => ({ path: canvas.fogBrush?.getSetting("fogImageOverlayFilePath"),
+			visible: canvas.fogBrush?.fogImageOverlayLayer?.visible })));
 	await setFlags(gm, {
-		fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null, fogImageOverlayZIndex: null
+		fogPicture: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null, fogImageOverlayZIndex: null
 	});
 
 	// No background image: the flat colour
@@ -251,7 +259,7 @@ try {
 	// Soft Fog Edges on the Fog Picture, over the flat colour: the picture at 100% for players, read on the player's
 	// screen along a line across the revealed box's right edge (x 50%), and along the strip in fog, with Soft Fog
 	// Edges on (the default) and then off.
-	await setFlags(gm, { fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100 });
+	await setFlags(gm, { fogPicture: true, fogImageOverlayFilePath: PICTURE, fogImageOverlayPlayerAlpha: 100 });
 	await pictured(pl, 1);
 	const E = await at(gm, 0.5, 0.5);
 	/** Colours every 2 screen pixels across the edge, the view centred on it at `scale`. */
@@ -295,7 +303,9 @@ try {
 	{ steps, soft: soft.one, hard: hard.one });
 	p.check(near(fogSoft.flat(), fogHard.flat(), 3), "away from the edge, the picture is exactly as without Soft Fog Edges",
 		{ soft: fogSoft.slice(0, 3), hard: fogHard.slice(0, 3) });
-	await setFlags(gm, { blurEnable: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null });
+	await setFlags(gm, {
+		blurEnable: null, fogPicture: null, fogImageOverlayFilePath: null, fogImageOverlayPlayerAlpha: null
+	});
 } catch(err) {
 	await p.threw(err);
 }
