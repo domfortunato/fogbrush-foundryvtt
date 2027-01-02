@@ -1,5 +1,6 @@
 /* The colour fog makes on the whole: its layers' colours weighed by how much of each shows. It ranks the Preset list's
- * looks by how light they are, and (Match the Background) is the colour Fog Brush gives the Scene's background.
+ * looks by how light they are, and (Match the Background) is the colour Fog Brush gives the margin's ground and what
+ * lies beyond the canvas.
  */
 
 /**
@@ -26,6 +27,18 @@ export function averageColor(layers) {
 	if (total <= 0) return null;
 	const [r, g, b] = sum.map((v) => Math.round(v / total));
 	return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * Two colours multiplied channel by channel, as light of one colour falls on a surface of the other: white leaves a
+ * colour as it is, black makes black.
+ * @param {number} a   0xRRGGBB
+ * @param {number} b   0xRRGGBB
+ * @returns {number}   0xRRGGBB
+ */
+export function multiply(a, b) {
+	const channel = (shift) => Math.round((((a >> shift) & 0xff) * ((b >> shift) & 0xff)) / 255);
+	return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
 /**

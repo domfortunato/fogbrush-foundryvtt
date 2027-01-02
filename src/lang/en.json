@@ -61,7 +61,7 @@
 		"removableMargin": "Tools Reach the Margin",
 		"removableMarginHint": "The margin around the map (the Scene's Padding) becomes fog like the map: every tool but the Room Tool removes and draws fog there, and Reveal All and Reset reach it. Fog already removed past the map's edge shows there too. A Fog Picture stays over the map. Unticked, the margin stays fogged whatever is drawn. For a Scene with padding only.",
 		"matchBackground": "Match the Background",
-		"matchBackgroundHint": "Beyond the margin around the map, where Foundry shows the Scene's Background Color, each user sees the color of the fog over the margin instead, as they see the fog, with its texture's color mixed in. The Scene's Background Color is not changed: it still shows wherever fog is removed from a see-through map.",
+		"matchBackgroundHint": "The margin around the map, under its fog, and the space beyond the canvas show the color of the fog, as each user sees the fog, with its texture's color mixed in, in place of the Scene's Background Color. Tokens, Tiles and Drawings in the margin still show over it. With Tools Reach the Margin, fog removed from the margin shows this color: untick this box to show the Scene's Background Color there. The Scene's Background Color is not changed: it still shows wherever fog is removed from a see-through map.",
 
 		"blurredMapSettings": "Blurred Map",
 		"blurredMap": "Use the Blurred Map",

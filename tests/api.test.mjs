@@ -60,6 +60,7 @@ const { createAPI } = await import("../src/module/api.js");
 const { historyBatches, onlyHistoryChanged } = await import("../src/module/history.js");
 const { default: FogBrushLayer } = await import("../src/module/layers/FogBrushLayer.js");
 const { getDoorOrigins } = await import("../src/module/roomGeometry.js");
+const { multiply } = await import("../src/module/background.js");
 const { CWSPNoDoors } = await import("../src/module/ClockwiseSweep.js");
 const { controlToken, migrateSettings } = await import("../src/module/settings.js");
 const { default: OverFog, TILE_OVER_FOG, playerMovementShapes, playerRulerShapes, playerTokenShapes, tileShapes } =
@@ -1561,6 +1562,88 @@ test("Match the Background: the margin's colour as this user sees it, or core's 
 	assert.equal(layer.backgroundColor(CORE), null, "the Scene's box off");
 });
 
+test("Match the Background: the margin's ground, the one colour the fog drawn over it leaves as it is", async () => {
+	backgroundSettings();
+	assert.equal(layer.marginColor(), 0x402010, "a GM: the GM's fog colour itself, though the fog is at 60%");
+	game.user.isGM = false;
+	assert.equal(layer.marginColor(), 0x0c0e16, "a player: the players' fog colour");
+	game.user.isGM = true;
+	layer.playerView = true;
+	assert.equal(layer.marginColor(), 0x0c0e16, "a GM in Player View: the players'");
+	layer.playerView = false;
+	layer.settings.gmColorAlpha = 0;
+	assert.equal(layer.marginColor(), null, "a GM who sees no fog: core's own ground");
+	layer.settings.gmColorAlpha = 60;
+	layer.settings.matchBackground = false;
+	assert.equal(layer.marginColor(), null, "the box off: core's own ground");
+	layer.settings.matchBackground = true;
+	flags.set("visible", false);
+	assert.equal(layer.marginColor(), null, "the fog off for the Scene");
+	flags.set("visible", true);
+	// A texture over see-through fog: drawn over the ground, the fog and its clouds give the ground again
+	const restore = textureStubs();
+	try {
+		const { cloudSeed, patternTexture, textureCover } = await import("../src/module/clouds.js");
+		const clouds = textureCover(patternTexture("clouds", cloudSeed("scene")));
+		layer.settings.clouds = true;
+		const ground = layer.marginColor();
+		assert.notEqual(ground, 0x402010, "the clouds' colour mixed in");
+		sameColour(mix(mix(ground, 0x402010, 0.6), 0x343a4a, 0.6 * clouds), ground,
+			"the fog at 60% and its clouds over the ground give the ground");
+		sameColour(layer.backgroundColor(ground), ground, "so beyond the canvas, the fog over the ground, is the ground");
+	} finally {
+		restore();
+	}
+	// The Blurred Map over a margin the tools reach: the copy (the Level's colour) and the fog at Darken over the ground
+	const saved = { level: canvas.level, map: layer.blurredMap };
+	canvas.level = { background: { color: 0x777777 } };
+	try {
+		Object.assign(layer.settings, { clouds: false, blurredMapDim: 40 });
+		layer.blurredMap = {};
+		flags.set("removableMargin", true);
+		const ground = layer.marginColor();
+		sameColour(mix(mix(ground, 0x777777, 0.6), 0x402010, 0.24), ground,
+			"the copy at 60% and the fog at 60% times Darken over the ground give the ground");
+	} finally {
+		flags.delete("removableMargin");
+		canvas.level = saved.level;
+		layer.blurredMap = saved.map;
+	}
+});
+
+test("Match the Background's ground, in core's primary group, is let go at a tear-down, even after core destroyed it", async () => {
+	const base = foundry.canvas.layers.InteractionLayer.prototype;
+	base._tearDown = async () => {};
+	canvas.app = { ticker: { remove() {} } };
+	layer.maskTexture = null;
+	const tearDown = () => Object.getPrototypeOf(FogBrushLayer.prototype)._tearDown.call(layer, {});
+	try {
+		const removed = [];
+		const ground = {
+			destroyed: false, parent: { removeChild: (child) => removed.push(child) },
+			destroy() {
+				this.destroyed = true;
+			}
+		};
+		layer.marginGround = ground;
+		await tearDown();
+		assert.deepEqual({ removed, destroyed: ground.destroyed, kept: layer.marginGround },
+			{ removed: [ground], destroyed: true, kept: null }, "taken out of core's group and destroyed");
+		// Core's group torn down first has destroyed it already: destroyed twice, PIXI would throw
+		layer.marginGround = {
+			destroyed: true, parent: null,
+			destroy() {
+				throw new Error("destroyed twice");
+			}
+		};
+		await tearDown();
+		assert.equal(layer.marginGround, null);
+	} finally {
+		delete base._tearDown;
+		delete canvas.app;
+	}
+});
+
 test("Match the Background: a texture's colour mixed in as much as the Scene's own texture covers", async () => {
 	const restore = textureStubs();
 	try {
@@ -1598,7 +1681,7 @@ test("Match the Background: a texture's colour mixed in as much as the Scene's o
 	}
 });
 
-test("Match the Background: beyond the canvas, set after core's colours and after each look change", async () => {
+test("Match the Background: the margin's ground and beyond the canvas, set after core's colours and each look change", async () => {
 	// The fog's sprites, as showFogAs sets them, with Match the Background's settings
 	fogLook();
 	backgroundSettings({ fogImageOverlayGMAlpha: 30, fogImageOverlayPlayerAlpha: 100, blurredMapDim: 40 });
@@ -1608,38 +1691,56 @@ test("Match the Background: beyond the canvas, set after core's colours and afte
 		// Before core has worked the Scene's colours out: left alone
 		canvas.environment = { colors: {} };
 		layer.surround = { destroyed: false, visible: false, tint: 0xffffff };
+		layer.marginGround = { destroyed: false, visible: false, tint: 0xffffff };
 		layer.showBackground();
 		assert.equal(renderer.background.color, 0x123456);
 		// Core's colour beyond the canvas: the Scene's colour lit as the Scene is (daylight here)
-		Object.assign(canvas.environment.colors, {
+		const colors = canvas.environment.colors;
+		Object.assign(colors, {
 			sceneBackground: { multiply: (light) => ((light === DAYLIGHT) ? CORE : 0) }, background: DAYLIGHT
 		});
-		const gmColour = mix(CORE, 0x402010, 0.6);
+		// The GM's fog over a ground of its own colour: that colour, in the margin and beyond it
+		const gmColour = 0x402010;
+		const shown = (o) => ({ visible: o.visible, tint: o.tint });
 		layer.showBackground();
-		assert.equal(renderer.background.color, gmColour, "core's colours worked out: the GM's margin colour");
-		const { visible, tint } = layer.surround;
-		assert.deepEqual({ visible, tint }, { visible: true, tint: gmColour },
+		assert.deepEqual(shown(layer.marginGround), { visible: true, tint: gmColour },
+			"core's colours worked out: the margin's ground the GM's fog colour, not that fog over core's");
+		assert.equal(renderer.background.color, gmColour, "and beyond the canvas the same");
+		assert.deepEqual(shown(layer.surround), { visible: true, tint: gmColour },
 			"and the layer's own colour beyond the canvas, which core's snapshot during a draw takes in");
+		// A dimmer light: beyond the canvas, the fog over the ground as core lights it there
+		colors.background = 0x808080;
+		layer.showBackground();
+		const lit = mix(multiply(gmColour, 0x808080), gmColour, 0.6);
+		assert.equal(layer.marginGround.tint, gmColour, "the ground's own colour, lit by core as the margin is");
+		assert.equal(renderer.background.color, lit, "beyond the canvas, the fog over that ground lit");
+		colors.background = DAYLIGHT;
+		layer.showBackground();
 		layer.setPlayerView(true);
 		assert.equal(renderer.background.color, 0x0c0e16, "Player View: the players' colour");
+		assert.equal(layer.marginGround.tint, 0x0c0e16, "the ground too");
 		layer.setPlayerView(false);
 		assert.equal(renderer.background.color, gmColour);
 		flags.set("matchBackground", false);
 		layer.showFogAs();
 		assert.equal(renderer.background.color, CORE, "the box off: core's own colour");
 		assert.equal(layer.surround.visible, false, "and the layer's own colour beyond the canvas hidden");
+		assert.equal(layer.marginGround.visible, false, "and the margin's ground: the Scene's Background Color there");
 		flags.delete("matchBackground");
 		layer.showFogAs();
 		// The GM who switches the fog off: no Scene update comes back to this client to show it, so the toggle sets it
 		scene.setFlag = async (_scope, key, value) => flags.set(key, value);
 		await Object.getPrototypeOf(FogBrushLayer.prototype).toggle.call(layer);
 		assert.equal(renderer.background.color, CORE, "the fog switched off: core's colour");
+		assert.equal(layer.marginGround.visible, false, "and the margin's ground hidden");
 		await Object.getPrototypeOf(FogBrushLayer.prototype).toggle.call(layer);
 		assert.equal(renderer.background.color, gmColour, "and on again: the margin's");
+		assert.equal(layer.marginGround.visible, true);
 	} finally {
 		delete canvas.environment;
 		delete canvas.app;
 		delete layer.surround;
+		delete layer.marginGround;
 	}
 });
 

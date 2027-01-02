@@ -30,15 +30,16 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   pattern starts on its lightest look, its colors filled in: Gray Mist, Sandstone, Clay, Crimson
   Nebula. So does ticking Use a Fog Texture while the colors are still Fog Brush's own; colors you
   set yourself are kept. Colors that are no look show as Your Custom Colors.
-- **Match the Background** in Fog Configuration, on by default: beyond the margin around the map,
-  where Foundry shows the Scene's Background Color (grey unless set), each screen shows the color
-  of the fog over the margin instead, as that user sees the fog, with its texture's color mixed in.
-  Players see their fog's color; a GM sees the GM's fog over the Scene's color, as the margin shows
-  it. It follows a change to the fog's colors, Player View and the fog switched on or off at once,
-  and holds while the canvas draws again. Foundry's dark line around the canvas is covered, so the
-  fog runs on past it.
-  The Scene's Background Color is not changed: it still shows wherever fog is removed from a
-  see-through map. Untick the box for Foundry's own color.
+- **Match the Background** in Fog Configuration, on by default: the margin around the map, under
+  its fog, and the space beyond the canvas show the color of the fog instead of the Scene's
+  Background Color (grey unless set), as that user sees the fog, with its texture's color mixed
+  in. Players see their fog's color; a GM's see-through margin shows the GM's fog color, not that
+  fog over grey. Tokens, Tiles and Drawings in the margin still show over it. It follows a change
+  to the fog's colors, Player View and the fog switched on or off at once, and holds while the
+  canvas draws again. Foundry's dark line around the canvas is covered, so the fog runs on past
+  it. With Tools Reach the Margin, fog removed from the margin shows this color. The Scene's
+  Background Color is not changed: it still shows wherever fog is removed from a see-through map.
+  Untick the box for Foundry's own color.
 - **Tools Reach the Margin** in Fog Configuration, a box per Scene, off by default: the margin
   around the map (the Scene's Padding) becomes fog like the map. Every tool but the Room Tool
   removes and draws fog there, and Reveal All and Reset reach it; fog already removed past the

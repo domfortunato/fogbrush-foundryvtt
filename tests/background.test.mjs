@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { averageColor, luminance } from "../src/module/background.js";
+import { averageColor, luminance, multiply } from "../src/module/background.js";
 
 /** One layer drawn over a colour, channel by channel. */
 const over = (ground, { color, alpha }) => {
@@ -38,4 +38,12 @@ test("luminance: black 0, white 1, green lighter than blue", () => {
 	assert.equal(luminance(0x000000), 0);
 	assert.ok(Math.abs(luminance(0xffffff) - 1) < 1e-9);
 	assert.ok(luminance(0x00ff00) > luminance(0x0000ff));
+});
+
+test("multiply: channel by channel, white leaving a colour as it is and black making black", () => {
+	assert.equal(multiply(0x402010, 0xffffff), 0x402010);
+	assert.equal(multiply(0x402010, 0x000000), 0x000000);
+	assert.equal(multiply(0xffffff, 0x336699), 0x336699);
+	assert.equal(multiply(0x808080, 0x804020), 0x402010);
+	assert.equal(multiply(0xff0000, 0x00ff00), 0x000000, "each channel on its own");
 });

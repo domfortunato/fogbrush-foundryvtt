@@ -7,7 +7,7 @@
 
 import BrushPreview from "./BrushPreview.js";
 import OverFog, { playerMovementShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
-import { averageColor } from "../background.js";
+import { averageColor, multiply } from "../background.js";
 import {
 	BILLOWS, CLOUD_SIDE, PATTERN_LOOKS, PATTERNS, cloudSeed, patternTexture, starTexture, textureCover
 } from "../clouds.js";
@@ -28,7 +28,9 @@ const BLURRED_MAP_SIDE = 2048;
  * The fog's parts in the layer, bottom to top: Match the Background's colour beyond the canvas; the Blurred Map; the
  * fog colour; the texture (clouds, stone, earth or Space's nebula), the nebula's second colour and Space's stars; the
  * Fog Picture, so a see-through picture lets the colour, the texture and the map show through; the fog over the
- * Scene's padding, its texture and stars; and the cut-outs of what shows over the fog, over everything else.
+ * Scene's padding, its texture and stars; and the cut-outs of what shows over the fog, over everything else. Match the
+ * Background's ground under the margin's fog is not in the layer but in core's primary group, under what is placed in
+ * the margin (#drawMarginGround).
  */
 const SURROUND_Z = 100;
 const BLURRED_MAP_Z = 4900;
@@ -312,23 +314,19 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	/* -------------------------------------------- */
 
 	/**
-	 * The colour Match the Background shows beyond the canvas, in place of core's (the Scene's Background Color, lit as
-	 * the Scene is): what the margin shows on the whole, the fog as this user sees it (showFogAs's colours and
-	 * opacities) over core's colour, its texture's colour mixed in as much as the Scene's own texture covers. Each
-	 * colour counts as much as it shows through those over it. Players' opaque fog gives the fog's colour itself; a
-	 * GM's see-through fog, that fog over the Scene's colour, as the GM's margin shows it. The Scene's colour itself is
-	 * left alone, so it still shows where the fog is removed from a see-through map.
-	 * @param {number} under   Core's colour beyond the canvas
-	 * @returns {number|null}  null for core's own: Match the Background off, or the fog off for the Scene
+	 * The layers the margin's fog is made of, as this user sees the fog (showFogAs's colours and opacities), bottom to
+	 * top: the fog's colour (with the Blurred Map over a margin the tools reach, the blurred copy, the Level's colour
+	 * away from the map, and the colour over it at the opacity times Darken), then the texture's colour as much as the
+	 * Scene's own texture covers, Space's second colour and its stars. Null for none: Match the Background off, or the
+	 * fog off for the Scene.
+	 * @returns {{color: number, alpha: number}[]|null}
 	 */
-	backgroundColor(under) {
+	#fogLayers() {
 		if (!canvas.scene || !this.getSetting("matchBackground") || !this.getSetting("visible")) return null;
 		const asPlayer = this.seesAsPlayer();
 		const alpha = asPlayer ? this.playerFogAlpha() : this.fogColorAlpha();
 		const tint = this.colorSetting(asPlayer ? "playerColorTint" : "gmColorTint");
-		const layers = [{ color: under, alpha: 1 }];
-		// The Blurred Map over a margin the tools reach (no padding fog there): the blurred copy, the Level's colour
-		// away from the map, at the fog's opacity, and the colour over it at that opacity times Darken, as showFogAs
+		const layers = [];
 		if (this.blurredMap && this.getSetting("removableMargin")) {
 			layers.push({ color: Number(canvas.level?.background?.color ?? 0), alpha });
 			layers.push({ color: tint, alpha: alpha * (this.getSetting("blurredMapDim") / 100) });
@@ -347,7 +345,30 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 				layers.push({ color: 0xffffff, alpha: alpha * textureCover(starTexture(cloudSeed(`${id}:stars`))) });
 			}
 		}
-		return averageColor(layers);
+		return layers;
+	}
+
+	/**
+	 * Match the Background's ground under the margin's fog, in place of the Scene's Background Color there: the one
+	 * colour the fog's layers, drawn over it, leave as it is, so the margin shows it on the whole. Plain fog gives its
+	 * own colour at any opacity: a GM's see-through margin shows the GM's fog colour, not that fog over the Scene's.
+	 * The map is left alone: fog removed from a see-through map shows the Scene's colour.
+	 * @returns {number|null}  null for core's own: Match the Background off, the fog off for the Scene, or no fog shown
+	 */
+	marginColor() {
+		const layers = this.#fogLayers();
+		return layers ? averageColor(layers) : null;
+	}
+
+	/**
+	 * What the fog's layers make drawn over a colour: beyond the canvas, the fog over the margin's ground as core
+	 * lights it (showBackground), so it matches the margin.
+	 * @param {number} under   The ground's colour, lit
+	 * @returns {number|null}  null for core's own: Match the Background off, or the fog off for the Scene
+	 */
+	backgroundColor(under) {
+		const layers = this.#fogLayers();
+		return layers ? averageColor([{ color: under, alpha: 1 }, ...layers]) : null;
 	}
 
 	/**
@@ -361,8 +382,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const { sceneBackground, background } = canvas.environment?.colors ?? {};
 		if (!renderer || !sceneBackground || !background) return;
 		const core = Number(sceneBackground.multiply(background));
-		const colour = this.backgroundColor(core);
+		const ground = this.marginColor();
+		// The margin's ground lit as core lights the Scene's colour, the fog over it: what the margin shows
+		const colour = (ground === null) ? null : this.backgroundColor(multiply(ground, Number(background)));
 		renderer.background.color = colour ?? core;
+		if (this.marginGround && !this.marginGround.destroyed) {
+			this.marginGround.visible = ground !== null;
+			if (ground !== null) this.marginGround.tint = ground;
+		}
 		if (this.surround && !this.surround.destroyed) {
 			this.surround.visible = colour !== null;
 			if (colour !== null) this.surround.tint = colour;
@@ -390,6 +417,28 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		surround.eventMode = "none";
 		surround.visible = false;
 		return surround;
+	}
+
+	/**
+	 * Match the Background's ground under the margin's fog: white over the margin (showBackground colours it), in core's
+	 * primary group, where core draws the margin's own 2.5% shade. Core sorts that group by elevation, then sort, then
+	 * zIndex; its shade has the first two at -Infinity and zIndex 0, so this lies just over it and under every Level
+	 * texture, Tile, Drawing and Token placed in the margin. It takes no pointer. None on a Scene with no margin.
+	 * @returns {PIXI.Graphics|null}
+	 */
+	#drawMarginGround() {
+		const bands = paddingBands(canvas.dimensions);
+		if (!bands.length) return null;
+		const ground = new PIXI.Graphics();
+		ground.beginFill(0xffffff);
+		for (const band of bands) ground.drawShape(band);
+		ground.endFill();
+		ground.elevation = -Infinity;
+		ground.sort = -Infinity;
+		ground.zIndex = 1;
+		ground.eventMode = "none";
+		ground.visible = false;
+		return ground;
 	}
 
 	/* -------------------------------------------- */
@@ -1055,6 +1104,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		canvas.app.ticker.remove(this.#onFrameTick);
 		this.clouds = this.paddingClouds = this.clouds2 = this.paddingClouds2 = this.stars = this.paddingStars = null;
 		this.surround = null;
+		// Core's primary group destroys its children as it is torn down, which may be before or after this layer
+		if (this.marginGround && !this.marginGround.destroyed) {
+			this.marginGround.parent?.removeChild(this.marginGround);
+			this.marginGround.destroy();
+		}
+		this.marginGround = null;
 		const mapTexture = this.blurredMap?.texture;
 		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
 		if (video) game.video.stop(video);
@@ -1118,6 +1173,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.#drawClouds();
 		this.#drawStars();
 		this.surround = this.#drawSurround();
+		// Core's primary group is drawn before this layer's interface group
+		this.marginGround = this.#drawMarginGround();
+		if (this.marginGround) canvas.primary.addChild(this.marginGround);
 		// Only a padding fog beside the map needs the soft sprites' filters fitted to its edge
 		if (this.paddingFog && this.getSetting("blurEnable")) {
 			canvas.app.ticker.add(this.#onFrameTick, undefined, PIXI.UPDATE_PRIORITY.LOW + 0.5);

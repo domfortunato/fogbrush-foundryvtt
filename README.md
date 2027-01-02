@@ -45,10 +45,13 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   a Fog Picture to hide it; the file chosen is kept.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players
   (opaque by default; lower, players see the map faintly through the fog).
-- **Match the Background**, on by default: beyond the margin around the map, each screen shows the
-  fog's color, its texture's color mixed in, in place of the Scene's Background Color, so the fog
-  does not end in Foundry's grey or its dark line around the canvas. The Scene's own Background
-  Color is not changed, and still shows wherever fog is removed from a see-through map.
+- **Match the Background**, on by default: the margin around the map, under its fog, and the space
+  beyond the canvas take the fog's color, its texture's color mixed in, in place of the Scene's
+  Background Color, so the fog does not end in Foundry's grey or its dark line around the canvas.
+  Tokens, Tiles and Drawings in the margin still show over it. With Tools Reach the Margin, fog
+  removed from the margin shows this color; untick the box for the Scene's Background Color there.
+  The Scene's own Background Color is not changed, and still shows wherever fog is removed from a
+  see-through map.
 - **Tools Reach the Margin**, a box per Scene: the margin around the map becomes fog like the map,
   so the brush and every other tool but Room can remove it there too (a Fog Picture stays over the
   map). Off, the margin stays fogged.
