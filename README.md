@@ -33,8 +33,10 @@ Fog Brush runs on Foundry 14, build 14.368 or later.
   image is blurred; tiles, drawings and tokens stay out. Blur and Darken (how much of the fog
   colour lies over it) are set in the same window.
 - **Cloud Fog**: soft clouds over the fog colour, the same on every screen, in a colour, strength
-  and size of your choice, still or slowly drifting. A Preset list fills in a fog colour and a
-  cloud colour that go well together, such as Night Smoke's dark, smoky fog.
+  and size of your choice, still or slowly drifting, with a second colour over them if you like.
+  **Stars** scatter points of light over the fog. A Preset list fills in colours that go well
+  together, such as Night Smoke's dark, smoky fog, or Space: a starry sky with a violet and teal
+  nebula.
 - **Fog Picture**: mist, parchment or any picture of your choice wherever there is fog, over the fog
   colour and the Blurred Map, at its own opacity for GMs and for players.
 - Fog opacity set separately for the GM, for Assistant GMs (left blank, the GM's) and for players

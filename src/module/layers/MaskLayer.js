@@ -7,7 +7,7 @@
 
 import BrushPreview from "./BrushPreview.js";
 import OverFog, { playerMovementShapes, playerTokenShapes, tileShapes } from "./OverFog.js";
-import { BILLOWS, CLOUD_SIDE, cloudSeed, cloudTexture } from "../clouds.js";
+import { BILLOWS, CLOUD_SIDE, cloudSeed, cloudTexture, starTexture } from "../clouds.js";
 import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
 
 /** How many brush operations go into the mask per render pass when a history is replayed. */
@@ -22,16 +22,20 @@ const BLURRED_MAP_BLUR = 16;
 const BLURRED_MAP_SIDE = 2048;
 
 /**
- * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the clouds; the Fog Picture, so a
- * see-through picture lets the colour, the clouds and the map show through; the fog over the Scene's padding and its
- * clouds; and the cut-outs of what shows over the fog, over everything else.
+ * The fog's parts in the layer, bottom to top: the Blurred Map; the fog colour; the clouds, their second colour and
+ * the stars; the Fog Picture, so a see-through picture lets the colour, the clouds and the map show through; the fog
+ * over the Scene's padding, its clouds and stars; and the cut-outs of what shows over the fog, over everything else.
  */
 const BLURRED_MAP_Z = 4900;
 const FOG_COLOR_Z = 5000;
 const CLOUDS_Z = 5100;
+const CLOUDS2_Z = 5150;
+const STARS_Z = 5200;
 const FOG_PICTURE_Z = 6000;
 const PADDING_FOG_Z = 7000;
 const PADDING_CLOUDS_Z = 7100;
+const PADDING_CLOUDS2_Z = 7150;
+const PADDING_STARS_Z = 7200;
 const OVER_FOG_Z = 8000;
 
 /**
@@ -291,50 +295,108 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	/**
 	 * Clouds over the fog colour (the Cloud Fog setting): a texture seeded from the Scene, so every client draws the
 	 * same clouds, laid over the map as the colour is, cut by the same mask and softened the same way; and over the
-	 * padding, a container of one more per band of the padding fog, so the margin matches. All are anchored to the
-	 * canvas's origin, so they line up with each other. showFogAs gives them their colour, strength, size and drift.
+	 * padding, a container of one more per band of the padding fog, so the margin matches. A second cloud colour lays
+	 * a second texture, seeded apart, over the first in the same way. All are anchored to the canvas's origin, so they
+	 * line up with each other. showFogAs gives them their colours, strength, size and drift.
 	 */
 	#drawClouds() {
-		this.clouds = this.paddingClouds = null;
+		this.clouds = this.paddingClouds = this.clouds2 = this.paddingClouds2 = null;
 		if (!this.getSetting("clouds")) return;
+		const { sceneRect } = canvas.dimensions;
 		const texture = cloudTexture(cloudSeed(canvas.scene.id));
-		this.clouds = this.#fogSprite(texture, canvas.dimensions.sceneRect, CLOUDS_Z, { soft: true, tiling: true });
-		if (!this.paddingFog) return;
-		this.paddingClouds = new PIXI.Container();
-		this.paddingClouds.zIndex = PADDING_CLOUDS_Z;
-		for (const { x, y, width, height } of paddingBands(canvas.dimensions)) {
-			const band = new PIXI.TilingSprite(texture, width, height);
-			band.position.set(x, y);
-			this.paddingClouds.addChild(band);
-		}
-	}
-
-	/** Every sprite of the clouds: the map's, then the padding's bands. */
-	#cloudSprites() {
-		return [this.clouds, ...(this.paddingClouds?.children ?? [])].filter((sprite) => sprite && !sprite.destroyed);
+		this.clouds = this.#fogSprite(texture, sceneRect, CLOUDS_Z, { soft: true, tiling: true });
+		this.paddingClouds = this.#paddingSprites(texture, PADDING_CLOUDS_Z);
+		if (this.#cloudsColor2() === null) return;
+		const texture2 = cloudTexture(cloudSeed(`${canvas.scene.id}:2`));
+		this.clouds2 = this.#fogSprite(texture2, sceneRect, CLOUDS2_Z, { soft: true, tiling: true });
+		this.paddingClouds2 = this.#paddingSprites(texture2, PADDING_CLOUDS2_Z);
 	}
 
 	/**
-	 * The clouds' look: the cloud colour, at the fog's opacity times Cloud Strength, over the map and the padding alike
-	 * (the Blurred Map's Darken is for the colour only); billows Cloud Size wide; drifting on the canvas's ticker at the
-	 * Drift speed, or still.
+	 * Stars over the fog and its clouds (the Stars setting), seeded from the Scene as the clouds are, laid from the
+	 * canvas's origin at the texture's own size, and still. Kept sharp: no filter, which would smear them, so with Soft
+	 * Fog Edges on they take their edge from the soft mask the Fog Picture uses (_softenEdges). Over the padding too.
+	 */
+	#drawStars() {
+		this.stars = this.paddingStars = null;
+		if (!this.getSetting("stars")) return;
+		const texture = starTexture(cloudSeed(`${canvas.scene.id}:stars`));
+		this.stars = this.#fogSprite(texture, canvas.dimensions.sceneRect, STARS_Z, { tiling: true });
+		this.paddingStars = this.#paddingSprites(texture, PADDING_STARS_Z);
+		for (const sprite of [this.stars, ...(this.paddingStars?.children ?? [])]) {
+			sprite.tilePosition.set(-sprite.x, -sprite.y);
+		}
+	}
+
+	/**
+	 * A texture over the padding fog: a container of one repeating sprite per band of it, or none with no padding.
+	 * @param {PIXI.Texture} texture
+	 * @param {number} z
+	 * @returns {PIXI.Container|null}
+	 */
+	#paddingSprites(texture, z) {
+		if (!this.paddingFog) return null;
+		const box = new PIXI.Container();
+		box.zIndex = z;
+		for (const { x, y, width, height } of paddingBands(canvas.dimensions)) {
+			const band = new PIXI.TilingSprite(texture, width, height);
+			band.position.set(x, y);
+			box.addChild(band);
+		}
+		return box;
+	}
+
+	/**
+	 * The second cloud colour as a number, or null for none: blank, or no colour (a Scene's blank is none there, even
+	 * where the world has one).
+	 * @returns {number|null}
+	 */
+	#cloudsColor2() {
+		const colour = foundry.utils.Color.from(this.getSetting("cloudsColor2"));
+		return colour.valid ? Number(colour) : null;
+	}
+
+	/**
+	 * The clouds in each colour: the map's sprite, the padding's container, and the colour.
+	 * @returns {Array<[PIXI.TilingSprite|null, PIXI.Container|null, number|null]>}
+	 */
+	#cloudLayers() {
+		return [
+			[this.clouds, this.paddingClouds, this.colorSetting("cloudsColor")],
+			[this.clouds2, this.paddingClouds2, this.#cloudsColor2()]
+		];
+	}
+
+	/** Every sprite of the clouds: each colour's map sprite, then its padding's bands. */
+	#cloudSprites() {
+		return this.#cloudLayers()
+			.flatMap(([map, padding]) => [map, ...(padding?.children ?? [])])
+			.filter((sprite) => sprite && !sprite.destroyed);
+	}
+
+	/**
+	 * The clouds' look: each layer in its colour, at the fog's opacity times Cloud Strength, over the map and the
+	 * padding alike (the Blurred Map's Darken is for the colour only); billows Cloud Size wide; drifting on the canvas's
+	 * ticker at the Drift speed, or still. The stars at the fog's opacity.
 	 * @param {number} alpha   The fog's opacity for whoever is looking
 	 */
 	#showClouds(alpha) {
 		const ticker = canvas.app?.ticker;
 		ticker?.remove(this.#onCloudTick);
-		const sprites = this.#cloudSprites();
-		if (!sprites.length) return;
+		for (const stars of [this.stars, this.paddingStars]) if (stars && !stars.destroyed) stars.alpha = alpha;
+		if (!this.#cloudSprites().length) return;
 		const strength = this.getSetting("cloudsStrength") / 100;
-		const tint = this.colorSetting("cloudsColor");
 		const grid = canvas.dimensions.size;
 		const scale = ((this.getSetting("cloudsSize") / 100) * CLOUD_BILLOW * BILLOWS * grid) / CLOUD_SIDE;
-		for (const sprite of sprites) {
-			sprite.tint = tint;
-			sprite.tileScale.set(scale);
+		for (const [map, padding, tint] of this.#cloudLayers()) {
+			for (const sprite of [map, ...(padding?.children ?? [])]) {
+				if (!sprite || sprite.destroyed) continue;
+				sprite.tint = tint;
+				sprite.tileScale.set(scale);
+			}
+			if (map) map.alpha = alpha * strength;
+			if (padding) padding.alpha = alpha * strength;
 		}
-		if (this.clouds) this.clouds.alpha = alpha * strength;
-		if (this.paddingClouds) this.paddingClouds.alpha = alpha * strength;
 		this.#driftSpeed = (this.getSetting("cloudsDrift") / 100) * CLOUD_DRIFT * grid;
 		this.#placeClouds();
 		if (this.#driftSpeed > 0) ticker?.add(this.#onCloudTick);
@@ -692,14 +754,15 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/* -------------------------------------------- */
-	/*  The Fog Picture's soft edge                 */
+	/*  The soft edge of what stays sharp           */
 	/* -------------------------------------------- */
 
 	/**
-	 * Soft Fog Edges for the Fog Picture. The colour's soft edge comes from blurring the colour's sprite, mask and all,
-	 * which on a picture would blur the picture too. So the picture keeps its own pixels and takes its edge from a mask
-	 * of its own: the fog's shape in white, softened by the colour's own filter, drawn into a texture the size of the
-	 * screen. Drawn in screen space as the colour's blur is, the edge is as soft as the colour's at any zoom.
+	 * Soft Fog Edges for the Fog Picture and the stars. The colour's soft edge comes from blurring the colour's sprite,
+	 * mask and all, which on a picture would blur the picture too, and smear the stars. So they keep their own pixels
+	 * and take their edge from a mask of their own: the fog's shape in white, softened by the colour's own filter, drawn
+	 * into a texture the size of the screen. Drawn in screen space as the colour's blur is, the edge is as soft as the
+	 * colour's at any zoom.
 	 *
 	 * It is drawn on the canvas's ticker just before each frame renders (after core's pans, which run at LOW + 1, and
 	 * before the render at LOW): a texture cannot be drawn into from inside a frame's render. Only when the mask or
@@ -707,7 +770,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	#softMask = null;
 
-	/** The soft mask's sprite: the picture's mask, at the screen's origin (it is in no container). */
+	/** The soft mask's sprite: the picture's and the stars' mask, at the screen's origin (it is in no container). */
 	#softMaskSprite = null;
 
 	/** What the soft mask is drawn from: the fog's shape in white, cut and softened as the colour is. */
@@ -723,8 +786,17 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	#onSoftTick = () => this._updateSoftMask();
 
-	/** Give the Fog Picture a soft edge (see #softMask), from the next frame. */
-	_softenPicture() {
+	/**
+	 * What takes its edge from the soft mask: the Fog Picture when there is one, and the stars.
+	 * @returns {PIXI.Sprite[]}
+	 */
+	#sharpSprites() {
+		const picture = this.fogImageOverlayLayer?.texture ? this.fogImageOverlayLayer : null;
+		return [picture, this.stars].filter((sprite) => sprite && !sprite.destroyed);
+	}
+
+	/** Give the Fog Picture and the stars a soft edge (see #softMask), from the next frame. */
+	_softenEdges() {
 		this.#softShape = new PIXI.Container();
 		this.#softShape.addChild(this.#fogSprite(PIXI.Texture.WHITE, canvas.dimensions.sceneRect, 0, { soft: true }));
 		this.#softView = null;
@@ -733,11 +805,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-	 * Draw the Fog Picture's soft mask again if the mask or the view changed since it was last drawn. Until it is
-	 * first drawn the picture keeps the fog's own mask.
+	 * Draw the soft mask again if the mask or the view changed since it was last drawn. Until it is first drawn the
+	 * picture and the stars keep the fog's own mask.
 	 */
 	_updateSoftMask() {
-		if (!this.#softShape || !this.visible || !this.fogImageOverlayLayer?.visible) return;
+		const sharp = this.#sharpSprites();
+		if (!this.#softShape || !this.visible || !sharp.some((sprite) => sprite.visible)) return;
 		const { renderer, screen } = canvas.app;
 		// The layer's place on the screen this frame: the canvas may have moved since it last rendered
 		this.#origin ??= new PIXI.Point();
@@ -752,7 +825,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			// A new sprite for a new texture: a sprite in no container never works out its bounds again
 			this.#softMask = PIXI.RenderTexture.create({ width, height, resolution });
 			const sprite = new PIXI.Sprite(this.#softMask);
-			this.fogImageOverlayLayer.mask = sprite;
+			for (const masked of sharp) masked.mask = sprite;
 			this.#softMaskSprite?.destroy();
 			this.#softMaskSprite = sprite;
 			old?.destroy(true);
@@ -768,7 +841,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		canvas.app.ticker.remove(this.#onSoftTick);
 		this.#softShape?.destroy({ children: true });
 		this.#softShape = null;
-		if (this.fogImageOverlayLayer && !this.fogImageOverlayLayer.destroyed) this.fogImageOverlayLayer.mask = null;
+		for (const sprite of this.#sharpSprites()) if (sprite.mask === this.#softMaskSprite) sprite.mask = null;
 		this.#softMaskSprite?.destroy();
 		this.#softMaskSprite = null;
 		this.#softMask?.destroy(true);
@@ -800,9 +873,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	async _tearDown(options) {
 		this.#dropFades();
 		this.#dropSoftMask();
-		// The clouds' texture is kept for the Scene's next draw (cloudTexture); core destroys their sprites
+		// The clouds' and stars' textures are kept for the Scene's next draw (cloudTexture); core destroys their sprites
 		canvas.app.ticker.remove(this.#onCloudTick);
-		this.clouds = this.paddingClouds = null;
+		this.clouds = this.paddingClouds = this.clouds2 = this.paddingClouds2 = this.stars = this.paddingStars = null;
 		const mapTexture = this.blurredMap?.texture;
 		const video = game.video?.getVideoSource(this.fogImageOverlayLayer?.texture);
 		if (video) game.video.stop(video);
@@ -859,6 +932,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.blurredMap = this.#drawBlurredMap();
 		this.paddingFog = this.#drawPaddingFog();
 		this.#drawClouds();
+		this.#drawStars();
 
 		// Allow zIndex prop to function for items on this layer
 		this.sortableChildren = true;
@@ -868,14 +942,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The Fog Picture, stretched over the map: on top of the colour and the blurred map, so a see-through picture
 		// lets them show through. Made after the history is drawn, so it never shows the map before the mask does.
-		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, so with it on the picture's edge is
-		// softened by a mask of its own instead (_softenPicture).
+		// Drawn sharp: Soft Fog Edges' filter would blur the whole picture, so with it on the picture's edge (and the
+		// stars') is softened by a mask of its own instead (_softenEdges).
 		const picturePath = this.getSetting("fogImageOverlayFilePath");
 		const texture = picturePath ? foundry.canvas.getTexture(picturePath) : null;
 		this.fogImageOverlayLayer = this.#fogSprite(texture, canvas.dimensions.sceneRect, FOG_PICTURE_Z);
 		// No picture, nothing drawn: a masked sprite costs a pass over its area every frame, empty or not
 		this.fogImageOverlayLayer.visible = Boolean(texture);
-		if (texture && this.getSetting("blurEnable")) this._softenPicture();
+		if ((texture || this.stars) && this.getSetting("blurEnable")) this._softenEdges();
 		// A video: core loads media paused and starts its own (a Level's background, a Tile) by hand; muted, looped
 		const video = game.video.getVideoSource(texture);
 		if (video) {
@@ -913,10 +987,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.blurredMap) this.addChild(this.blurredMap);
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
-		if (this.clouds) this.addChild(this.clouds);
+		for (const part of [this.clouds, this.clouds2, this.stars]) if (part) this.addChild(part);
 		this.addChild(this.maskSprite);
-		if (this.paddingFog) this.addChild(this.paddingFog);
-		if (this.paddingClouds) this.addChild(this.paddingClouds);
+		for (const part of [this.paddingFog, this.paddingClouds, this.paddingClouds2, this.paddingStars]) {
+			if (part) this.addChild(part);
+		}
 		this.addChild(this.overFog);
 	}
 

@@ -1,7 +1,8 @@
-/* The Clouds fog's texture: soft billows, white with the clouds in its alpha, tiling seamlessly so a TilingSprite can
- * lay it over a map of any size. Octaves of smooth value noise, each on a lattice that wraps at the texture's edges,
- * blended and stretched as the module's banner fog was made. Seeded from the Scene, so every client draws the same
- * clouds in the same places.
+/* The Clouds fog's textures, worked out here in code (no image is shipped): soft billows, white with the clouds in its
+ * alpha, tiling seamlessly so a TilingSprite can lay it over a map of any size. Octaves of smooth value noise, each on
+ * a lattice that wraps at the texture's edges, blended and stretched as the module's banner fog was made. And stars:
+ * points of light scattered over the same square. Seeded from the Scene, so every client draws the same clouds and
+ * stars in the same places.
  */
 
 /** The texture's side in pixels: a power of two, so the GPU repeats it itself; the clouds are smooth, so few suffice. */
@@ -97,11 +98,97 @@ export function cloudAlpha(seed, side = CLOUD_SIDE, gain = CLOUD_GAIN) {
 	return Uint8ClampedArray.from(acc, (v) => (v - 100) * 3);
 }
 
-/** Textures made, by seed: a Scene's clouds are made once, however often its canvas is drawn. */
+/**
+ * Stars over the texture's square: how many, and the share of them bright enough to glow. The rest are points a
+ * pixel or two across, most of them faint.
+ */
+export const STARS = 700;
+const BRIGHT_STARS = 0.04;
+
+/**
+ * Light a star into `alpha` (a `side` x `side` square, row by row), wrapping round its edges as the texture repeats:
+ * a point fading to nothing `radius` pixels out, at most `peak`, where it is brighter than what is there.
+ * @param {Float32Array} alpha
+ * @param {number} side
+ * @param {number} x
+ * @param {number} y
+ * @param {number} peak     0 to 255
+ * @param {number} radius   In pixels
+ */
+export function paintStar(alpha, side, x, y, peak, radius) {
+	const reach = Math.ceil(radius);
+	for (let py = Math.floor(y) - reach; py <= Math.floor(y) + reach; py++) {
+		for (let px = Math.floor(x) - reach; px <= Math.floor(x) + reach; px++) {
+			const d = Math.hypot((px + 0.5) - x, (py + 0.5) - y);
+			const a = peak * Math.max(0, 1 - (d / radius));
+			const k = ((((py % side) + side) % side) * side) + (((px % side) + side) % side);
+			if (a > alpha[k]) alpha[k] = a;
+		}
+	}
+}
+
+/**
+ * The stars' alpha, one byte a pixel, row by row, tiling as the clouds' does: mostly faint points, a few bright
+ * ones with a glow about them.
+ * @param {number} seed
+ * @param {number} [side]
+ * @returns {Uint8ClampedArray}
+ */
+export function starAlpha(seed, side = CLOUD_SIDE) {
+	const next = random(seed);
+	const alpha = new Float32Array(side * side);
+	const count = Math.round((STARS * side * side) / (CLOUD_SIDE * CLOUD_SIDE));
+	for (let i = 0; i < count; i++) {
+		const x = next() * side;
+		const y = next() * side;
+		if (next() < BRIGHT_STARS) {
+			paintStar(alpha, side, x, y, 110, 4);
+			paintStar(alpha, side, x, y, 255, 1.8);
+		} else paintStar(alpha, side, x, y, 90 + (165 * (next() ** 2)), 1.3);
+	}
+	return Uint8ClampedArray.from(alpha);
+}
+
+/** Textures made, by what they are and their seed: a Scene's are made once, however often its canvas is drawn. */
 const made = new Map();
 
-/** At most this many kept: each is a megabyte on the GPU. */
-const KEPT = 4;
+/** At most this many kept: each is a megabyte on the GPU (clouds, a second layer of them, stars: two Scenes' worth). */
+const KEPT = 6;
+
+/**
+ * A texture kept under `key`, or made from `alpha()`: white, with that in its alpha, repeating at its edges.
+ * @param {string} key
+ * @param {() => Uint8ClampedArray} alpha   CLOUD_SIDE x CLOUD_SIDE, one byte a pixel
+ * @returns {PIXI.Texture}
+ */
+function keptTexture(key, alpha) {
+	const kept = made.get(key);
+	made.delete(key);
+	if (kept?.baseTexture) {
+		// The newest again, so the Scene in view is never the one let go
+		made.set(key, kept);
+		return kept;
+	}
+	const values = alpha();
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = CLOUD_SIDE;
+	const context = canvas.getContext("2d");
+	const image = context.createImageData(CLOUD_SIDE, CLOUD_SIDE);
+	const data = image.data;
+	for (let i = 0, j = 0; i < values.length; i++, j += 4) {
+		data[j] = data[j + 1] = data[j + 2] = 255;
+		data[j + 3] = values[i];
+	}
+	context.putImageData(image, 0, 0);
+	const texture = PIXI.Texture.from(canvas, { wrapMode: PIXI.WRAP_MODES.REPEAT });
+	made.set(key, texture);
+	if (made.size > KEPT) {
+		const [oldest, old] = made.entries().next().value;
+		made.delete(oldest);
+		old.destroy(true);
+	}
+	return texture;
+}
 
 /**
  * The clouds' texture for a seed: white, the clouds in its alpha, repeating at its edges.
@@ -109,30 +196,14 @@ const KEPT = 4;
  * @returns {PIXI.Texture}
  */
 export function cloudTexture(seed) {
-	const kept = made.get(seed);
-	made.delete(seed);
-	if (kept?.baseTexture) {
-		// The newest again, so the Scene in view is never the one let go
-		made.set(seed, kept);
-		return kept;
-	}
-	const alpha = cloudAlpha(seed);
-	const canvas = document.createElement("canvas");
-	canvas.width = canvas.height = CLOUD_SIDE;
-	const context = canvas.getContext("2d");
-	const image = context.createImageData(CLOUD_SIDE, CLOUD_SIDE);
-	const data = image.data;
-	for (let i = 0, j = 0; i < alpha.length; i++, j += 4) {
-		data[j] = data[j + 1] = data[j + 2] = 255;
-		data[j + 3] = alpha[i];
-	}
-	context.putImageData(image, 0, 0);
-	const texture = PIXI.Texture.from(canvas, { wrapMode: PIXI.WRAP_MODES.REPEAT });
-	made.set(seed, texture);
-	if (made.size > KEPT) {
-		const [oldest, old] = made.entries().next().value;
-		made.delete(oldest);
-		old.destroy(true);
-	}
-	return texture;
+	return keptTexture(`clouds:${seed}`, () => cloudAlpha(seed));
+}
+
+/**
+ * The stars' texture for a seed: white, the stars in its alpha, repeating at its edges.
+ * @param {number} seed
+ * @returns {PIXI.Texture}
+ */
+export function starTexture(seed) {
+	return keptTexture(`stars:${seed}`, () => starAlpha(seed));
 }

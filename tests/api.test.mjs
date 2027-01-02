@@ -847,7 +847,7 @@ test("an operation is saved to the Scene it began on, whatever the canvas shows 
 	assert.equal(active(), 1);
 });
 
-test("the Fog Picture's soft mask is drawn before a frame only when the mask or the view changed, and follows a resize", () => {
+test("the soft mask (Fog Picture, stars) is drawn before a frame only when the mask or the view changed, and follows a resize", () => {
 	const saved = globalThis.PIXI;
 	const renders = [];
 	let tick;
@@ -898,9 +898,11 @@ test("the Fog Picture's soft mask is drawn before a frame only when the mask or 
 		layer.toGlobal = () => {};
 		layer.maskSprite = { updateTransform() {} };
 		layer.blur = "blur";
-		const picture = { visible: true, mask: layer.maskSprite };
+		const picture = { visible: true, texture: "picture", mask: layer.maskSprite };
+		const stars = { visible: true, mask: layer.maskSprite };
 		layer.fogImageOverlayLayer = picture;
-		layer._softenPicture();
+		layer.stars = stars;
+		layer._softenEdges();
 		assert.ok((tick.priority > -25) && (tick.priority < -24), "drawn after core's pans (LOW + 1), before the frame (LOW)");
 		assert.equal(picture.mask, layer.maskSprite, "until it is first drawn the picture keeps the fog's mask");
 
@@ -914,6 +916,8 @@ test("the Fog Picture's soft mask is drawn before a frame only when the mask or 
 		assert.equal(shape.children[0].mask, layer.maskSprite, "drawn from the fog's shape, cut by its mask");
 		assert.deepEqual(shape.children[0].filters, ["blur"], "and softened by the colour's own filter");
 		assert.equal(picture.filters, undefined, "the picture itself is never filtered");
+		assert.equal(stars.mask, first, "the stars are cut by the same soft mask");
+		assert.equal(stars.filters, undefined, "and never filtered either");
 
 		tick.fn();
 		assert.equal(draws(), 1, "nothing changed: not drawn again");
@@ -930,6 +934,7 @@ test("the Fog Picture's soft mask is drawn before a frame only when the mask or 
 		assert.equal(draws(), 4, "the window resized: drawn again");
 		assert.equal(picture.mask.texture.width, 1000, "into a texture of the new size");
 		assert.ok(first.destroyed && first.texture.destroyed, "the old sprite and texture are freed");
+		assert.equal(stars.mask, picture.mask, "the stars follow to the new one");
 
 		layer.visible = false;
 		layer.composite({});
@@ -938,8 +943,19 @@ test("the Fog Picture's soft mask is drawn before a frame only when the mask or 
 		layer.visible = true;
 		tick.fn();
 		assert.equal(draws(), 5, "on again: drawn with the change made meanwhile");
+
+		// No Fog Picture: the stars alone keep it drawn
+		layer.fogImageOverlayLayer = { visible: false, texture: null };
+		layer.composite({});
+		tick.fn();
+		assert.equal(draws(), 6, "drawn for the stars");
+		layer.stars = null;
+		layer.composite({});
+		tick.fn();
+		assert.equal(draws(), 6, "nothing sharp to cut: not drawn");
 	} finally {
 		globalThis.PIXI = saved;
+		layer.stars = null;
 	}
 });
 
@@ -1005,6 +1021,13 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	layer.clouds = sprite(0);
 	layer.paddingClouds = { children: [sprite(-25)] };
 	const band = layer.paddingClouds.children[0];
+	// A second colour's clouds, and stars (laid once, when drawn)
+	flags.set("cloudsColor2", "#00c000");
+	layer.clouds2 = sprite(0);
+	layer.paddingClouds2 = { children: [sprite(-25)] };
+	const band2 = layer.paddingClouds2.children[0];
+	layer.stars = {};
+	layer.paddingStars = {};
 	const added = [];
 	canvas.dimensions.size = 100;
 	const remove = (fn) => added.includes(fn) && added.splice(added.indexOf(fn), 1);
@@ -1019,13 +1042,26 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 		alpha: [0.3, 0.3], tint: [0x343a4a, 0x343a4a], scale: [4.6875, 4.6875], at: [[0, 0], [25, 25]]
 	});
 	assert.equal(added.length, 0, "still: nothing on the ticker");
+	const second = () => ({
+		alpha: [layer.clouds2.alpha, layer.paddingClouds2.alpha], tint: [layer.clouds2.tint, band2.tint],
+		scale: [layer.clouds2.tileScale.x, band2.tileScale.x],
+		at: [layer.clouds2.tilePosition.at, band2.tilePosition.at]
+	});
+	const stars = () => [layer.stars.alpha, layer.paddingStars.alpha];
+	assert.deepEqual(second(), {
+		alpha: [0.3, 0.3], tint: [0x00c000, 0x00c000], scale: [4.6875, 4.6875], at: [[0, 0], [25, 25]]
+	}, "the second colour's clouds: their own colour, the first's strength, size and origin");
+	assert.deepEqual(stars(), [0.6, 0.6], "the stars at the fog's opacity");
 	layer.setPlayerView(true);
 	assert.deepEqual(clouds().alpha, [0.5, 0.5]);
+	assert.deepEqual(stars(), [1, 1]);
 	layer.setPlayerView(false);
 	// With the Blurred Map, Darken lays less of the colour over the map but leaves the clouds at their strength
 	layer.blurredMap = {};
 	layer.showFogAs();
 	assert.deepEqual(clouds().alpha, [0.3, 0.3]);
+	assert.deepEqual(second().alpha, [0.3, 0.3]);
+	assert.deepEqual(stars(), [0.6, 0.6]);
 	assert.equal(look().alpha, 0.24);
 	// Drift 100: half a grid space a second, mostly east; both move together, once on the ticker
 	flags.set("cloudsDrift", 100);
@@ -1036,12 +1072,19 @@ test("clouds take the fog's look for who is looking, a size from the grid, the c
 	const [[mx, my], [px, py]] = clouds().at;
 	assert.ok(Math.abs(mx - 47) < 1e-9 && Math.abs(my - 17) < 1e-9, `drifted to ${mx}, ${my}`);
 	assert.ok(Math.abs(px - mx - 25) < 1e-9 && Math.abs(py - my - 25) < 1e-9, "the padding's clouds move with the map's");
+	assert.deepEqual(second().at, clouds().at, "the second colour's with the first's");
 	flags.set("cloudsDrift", 0);
 	layer.showFogAs();
 	assert.equal(added.length, 0, "still again: off the ticker");
 	// Their colour, strength, size and drift are shown without a canvas draw; switching them on or off is not
 	assert.equal(layer.showSettingsChange(["cloudsColor", "cloudsStrength", "cloudsSize", "cloudsDrift"]), true);
 	assert.equal(layer.showSettingsChange(["clouds"]), false);
+	assert.equal(layer.showSettingsChange(["cloudsColor2"]), false, "a second colour on or off draws the canvas again");
+	assert.equal(layer.showSettingsChange(["stars"]), false);
+	// No second colour: its clouds are left alone (the canvas draws none)
+	flags.set("cloudsColor2", "");
+	layer.clouds2 = layer.paddingClouds2 = layer.stars = layer.paddingStars = null;
+	assert.doesNotThrow(() => layer.showFogAs());
 });
 
 test("Player View shows a GM the fog as players see it, and switching it off brings the GM's look back", () => {

@@ -67,9 +67,9 @@
 		"blurredMapDim": "Darken",
 		"blurredMapDimHint": "How much of the fog color is laid over the blurred map, 0 to 100, so fog stands apart from what is revealed. At 0 the blurred map shows as it is; at 100 the color hides it. The blurred map itself is drawn at the GM's or the player's fog opacity. Cloud Fog keeps its own strength.",
 
-		"cloudsSettings": "Clouds",
+		"cloudsSettings": "Clouds and Stars",
 		"clouds": "Cloud Fog",
-		"cloudsHint": "Draws soft clouds in the cloud color over the fog color, the same on every screen. They lie under the Fog Picture, so a see-through picture lets them show. The Preset list fills in a fog color and a cloud color that go well together.",
+		"cloudsHint": "Draws soft clouds in the cloud color over the fog color, the same on every screen. They lie under the Fog Picture, so a see-through picture lets them show. The Preset list fills in fog and cloud colors that go well together.",
 		"cloudsPreset": "Preset",
 		"cloudsPresetHint": "Fills in the fog color, for GMs and players alike, and the cloud color with a look whose colors go well together. Nothing is kept until you save.",
 		"cloudsPresetNone": "Your own colors",
@@ -79,7 +79,8 @@
 			"grayMist": "Gray Mist",
 			"dust": "Dust",
 			"miasma": "Miasma",
-			"ash": "Ash"
+			"ash": "Ash",
+			"space": "Space"
 		},
 		"cloudsColor": "Cloud Color",
 		"cloudsStrength": "Cloud Strength",
@@ -88,6 +89,10 @@
 		"cloudsSizeHint": "How large the clouds are, 1 to 100. At 50 the largest are about three grid spaces across; at 100, about six.",
 		"cloudsDrift": "Drift",
 		"cloudsDriftHint": "How fast the clouds drift, 0 to 100. At 0 they stay still; at 100 they move half a grid space a second. Each screen drifts them on its own.",
+		"cloudsColor2": "Second Cloud Color",
+		"cloudsColor2Hint": "Lays a second layer of clouds in this color over the first, shaped apart from them, at the same strength and size, drifting with them: a nebula of two colors. Blank for one layer.",
+		"stars": "Stars",
+		"starsHint": "Scatters points of light over the fog and its clouds, the same on every screen, at the fog's opacity. They stay sharp at a soft fog edge and lie under the Fog Picture. They need no Cloud Fog.",
 
 		"overFogSettings": "Over the Fog",
 		"playerTokensOverFog": "Player Tokens Over the Fog",
