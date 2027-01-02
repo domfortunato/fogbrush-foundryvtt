@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// dev:background: Match the Background, on a Scene with padding and token vision off, the players' fog #0c0e16
-// (opaque) and the GM's #402010 at 60%:
-// - on by default: beyond the canvas each screen shows the fog's colour as that user sees it, the renderer's clear
-//   colour and the screen alike: the player's fog colour on the player's screen, the GM's on the GM's, where the GM's
-//   see-through margin matches it;
+// dev:background: Match the Background, on a Scene with padding, no map image and token vision off, the players' fog
+// #0c0e16 (opaque) and the GM's #402010 at 60%:
+// - on by default: beyond the canvas each screen shows what its margin shows, the fog as that user sees it over the
+//   Scene's Background Color, the renderer's clear colour and the screen alike: the players' fog colour on the
+//   player's screen, the GM's at 60% over the Scene's colour on the GM's, matching the GM's see-through margin;
+// - where the fog is removed from the map (see-through here: no image), the Scene's own Background Color, not the
+//   fog's;
 // - the GM in Player View gets the players' colour, and the GM's own again after, without a canvas draw;
 // - Match the Background off for the Scene: Foundry's own background colour (the Level's), without a canvas draw;
 //   on again, the fog's;
@@ -12,7 +14,8 @@
 // - the fog switched off for the Scene: Foundry's own colour;
 // - the Level's saved background colour never changes.
 import {
-	clickTool, fogControl, hidePause, near, probe, probeScene, scaled, screenAt, screenPixel, until, viewScene
+	CLEAR, at, clickTool, fogControl, hidePause, near, probe, probeScene, revealFrac, scaled, screenAt, screenPixel,
+	until, untilMask, viewScene
 } from "./lib.mjs";
 
 const p = probe("dev:background", { watchdogMs: 240000 });
@@ -21,6 +24,11 @@ const GM_FOG = 0x402010;
 const CLOUDS = 0x343a4a;
 const rgb = (n) => [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 const hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
+/** A colour drawn over another at an opacity. */
+const over = (under, colour, alpha) => {
+	const [r, g, b] = rgb(under).map((v, i) => Math.round((v * (1 - alpha)) + (rgb(colour)[i] * alpha)));
+	return (r << 16) | (g << 8) | b;
+};
 
 /**
  * Set Fog Brush flags on the probe Scene (null drops one). The GM's canvas shows them as the window's Save does: a
@@ -69,10 +77,16 @@ try {
 		padding: 0.25,
 		flags: { "fog-brush": { playerColorTint: hex(PLAYER_FOG), gmColorTint: hex(GM_FOG), gmColorAlpha: 60 } }
 	});
-	await gm.evaluate(() => canvas.scene.update({ tokenVision: false }));
+	// Drawn again: core works the Scene's colours out (token vision's daylight among them) only as it draws
+	await gm.evaluate(async () => {
+		await canvas.scene.update({ tokenVision: false });
+		await canvas.draw();
+	});
 	await until(gm, () => canvas.ready && canvas.scene.tokenVision === false, null, { timeout: 20000 });
 	await viewScene(pl, sceneId);
 	const savedBefore = await gm.evaluate(() => canvas.level._source.background.color);
+	const level = await gm.evaluate(() => Number(canvas.level.background.color));
+	const gmWant = over(level, GM_FOG, 0.6);
 
 	// On by default: each screen the fog's colour as its user sees it
 	const player = await beyond(pl);
@@ -80,9 +94,22 @@ try {
 		"on by default: beyond the canvas the player's screen shows the players' fog colour, renderer and screen alike",
 		{ ...player, renderer: hex(player.renderer), want: hex(PLAYER_FOG) });
 	const gmSees = await beyond(gm);
-	p.check(shows(gmSees, GM_FOG) && near(gmSees.margin, gmSees.screen, 4),
-		"and the GM's the GM's fog colour, which the GM's see-through margin matches",
-		{ ...gmSees, renderer: hex(gmSees.renderer), want: hex(GM_FOG) });
+	p.check(shows(gmSees, gmWant) && near(gmSees.margin, gmSees.screen, 4),
+		"and the GM's the GM's fog colour at 60% over the Scene's Background Color, as the GM's see-through margin shows",
+		{ ...gmSees, renderer: hex(gmSees.renderer), want: hex(gmWant) });
+
+	// Fog removed from the map, see-through here: the Scene's own colour shows there, not the fog's
+	await revealFrac(gm, 0.4, 0.4, 0.2, 0.2);
+	await untilMask(pl, await at(pl, 0.5, 0.5), CLEAR);
+	await hidePause(pl);
+	const middle = await at(pl, 0.5, 0.5);
+	await screenAt(pl, middle);
+	// Past the fade a GM's change may make on a player's screen (Fade Fog Changes)
+	await pl.waitForTimeout(scaled(2500));
+	const removed = await screenPixel(pl, middle);
+	p.check(near(removed, rgb(level), 4),
+		"where the fog is removed from a see-through map, the Scene's own Background Color shows, not the fog's",
+		{ removed, level: hex(level), fog: hex(PLAYER_FOG) });
 
 	// Player View: the players' colour, then the GM's again, in place
 	await fogControl(gm);
@@ -96,7 +123,7 @@ try {
 	await gm.waitForTimeout(scaled(300));
 	const asGm = await beyond(gm);
 	const viewDraws = await draws(gm);
-	p.check(shows(asPlayer, PLAYER_FOG) && shows(asGm, GM_FOG) && (viewDraws === 0),
+	p.check(shows(asPlayer, PLAYER_FOG) && shows(asGm, gmWant) && (viewDraws === 0),
 		"the GM in Player View gets the players' colour, and the GM's own after, without a canvas draw",
 		{ asPlayer: hex(asPlayer.renderer), asGm: hex(asGm.renderer), viewDraws });
 
