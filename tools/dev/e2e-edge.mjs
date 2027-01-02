@@ -6,7 +6,8 @@
 // And on a Scene with padding (the margin core adds around the map, which core shades 2.5% black and outlines with
 // a 25%-black line at the map's edge): a reveal that runs past the map's edge leaves a player's padding fogged, so
 // a player sees neither the shade nor the line. The Gamemaster's padding is fogged too, in the GM's own colour and
-// opacity, and Player View shows it as players see it.
+// opacity, and Player View shows it as players see it. A player's see-through fog is as dense over the padding as
+// over the map.
 // And the fog's own edges, with the blur on: the Gamemaster's fog (black at 60% over the white map) stays solid to
 // the map's bottom edge, at scale 1 and at a fractional scale, and to the window's right edge, with no pale rim where
 // the blur reaches past either.
@@ -150,6 +151,23 @@ try {
 		&& near(back.pad, over(back.padBare, 0, 0.6), 4),
 	"Player View shows the GM the padding as players see it (opaque white), and the GM's look once off", { asPlayer, back });
 	await gm.evaluate(() => ui.controls.activate({ control: "tokens" }));
+
+	// A player whose fog is see-through (black at 60%) sees the padding as dense as the fog over the map: the fog
+	// colour over the map and the padding fog over the margin, never both at once
+	await gm.evaluate(() => canvas.scene.update({
+		flags: { "fog-brush": { playerColorTint: "#000000", playerFogAlpha: 60 } }
+	}));
+	await until(pl, () => {
+		const c = canvas.fogBrush?.fogColorLayer;
+		return c && (Math.abs(c.alpha - 0.6) < 0.01) && (new PIXI.Color(c.tint).toNumber() === 0x000000);
+	}, null, { timeout: 20000 });
+	const thin = await shownAndBare(pl, { x: r.x, y: r.y + 150 }, gmPoints, { hidePause: true });
+	const [plPad, plMap] = thin.shown.map(brightness);
+	const [plPadBare, plMapBare] = thin.bare.map(brightness);
+	const plThin = { pad: plPad, padBare: plPadBare, map: plMap, mapBare: plMapBare };
+	console.log(`  note  the player at 60% black: padding ${plPad} (bare ${plPadBare}), map fog ${plMap} (bare ${plMapBare})`);
+	p.check(near(plPad, over(plPadBare, 0, 0.6), 4) && near(plMap, over(plMapBare, 0, 0.6), 4),
+		"a player's see-through fog is as dense over the padding as over the map (black at 60% on both)", plThin);
 
 	// The fog's own edges. The blur's work texture is larger than what it blurs on the right and at the bottom (the
 	// left and top repeat their edge pixels by themselves), so those are the edges read: up from the map's bottom
