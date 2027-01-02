@@ -1,3 +1,5 @@
+import { CLOUD_PRESETS, PRESET_KEYS, presetFor } from "../presets.js";
+
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 /**
@@ -126,7 +128,33 @@ export default class FogBrushConfig extends HandlebarsApplicationMixin(Applicati
 			else context[key] = value;
 		}
 		this.#shown = Object.fromEntries(Object.keys(fields).map((key) => [key, context[key]]));
+		context.cloudPresets = Object.fromEntries(CLOUD_PRESETS.map(({ id }) => [id, `FOGBRUSH.cloudsPresets.${id}`]));
+		context.cloudPreset = presetFor(context.gmColorTint, context.playerColorTint, context.cloudsColor);
 		return context;
+	}
+
+	/**
+	 * The Clouds section's Preset: choosing a look fills in its fog colour (the GM's and the players') and its cloud
+	 * colour; a change to one of those colours shows the look they now make, or none. Nothing is saved until Save.
+	 * @param {object} formConfig
+	 * @param {Event} event
+	 */
+	_onChangeForm(formConfig, event) {
+		super._onChangeForm(formConfig, event);
+		const select = this.form?.querySelector("select.fog-brush-preset");
+		if (!select) return;
+		const picker = (key) => this.form.querySelector(`[name$=".${key}"]`);
+		if (event.target === select) {
+			const look = CLOUD_PRESETS.find(({ id }) => id === select.value);
+			if (!look) return;
+			// Each picker announces its change, which comes back here and sets the list to what the colours make
+			picker("gmColorTint").value = look.fog;
+			picker("playerColorTint").value = look.fog;
+			picker("cloudsColor").value = look.clouds;
+			return;
+		}
+		if (!PRESET_KEYS.some((key) => event.target?.name?.endsWith(`.${key}`))) return;
+		select.value = presetFor(...PRESET_KEYS.map((key) => picker(key)?.value));
 	}
 
 	/**

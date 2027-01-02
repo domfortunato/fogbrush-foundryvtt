@@ -19,6 +19,15 @@
     <fieldset>
         <legend>{{localize 'FOGBRUSH.cloudsSettings'}}</legend>
         {{formGroup fields.clouds value=clouds rootId=rootId localize=true}}
+        <div class="form-group">
+            <label for="{{rootId}}-cloudsPreset">{{localize 'FOGBRUSH.cloudsPreset'}}</label>
+            <div class="form-fields">
+                <select id="{{rootId}}-cloudsPreset" class="fog-brush-preset">
+                    {{selectOptions cloudPresets selected=cloudPreset blank="FOGBRUSH.cloudsPresetNone" localize=true}}
+                </select>
+            </div>
+            <p class="hint">{{localize 'FOGBRUSH.cloudsPresetHint'}}</p>
+        </div>
         {{formGroup fields.cloudsColor value=cloudsColor rootId=rootId localize=true}}
         {{formGroup fields.cloudsStrength value=cloudsStrength rootId=rootId localize=true}}
         {{formGroup fields.cloudsSize value=cloudsSize rootId=rootId localize=true}}

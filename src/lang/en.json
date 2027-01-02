@@ -69,7 +69,18 @@
 
 		"cloudsSettings": "Clouds",
 		"clouds": "Cloud Fog",
-		"cloudsHint": "Draws soft clouds in the cloud color over the fog color, the same on every screen. They lie under the Fog Picture, so a see-through picture lets them show. A dark fog color such as #0c0e16 with the default cloud color gives a dark, smoky fog.",
+		"cloudsHint": "Draws soft clouds in the cloud color over the fog color, the same on every screen. They lie under the Fog Picture, so a see-through picture lets them show. The Preset list fills in a fog color and a cloud color that go well together.",
+		"cloudsPreset": "Preset",
+		"cloudsPresetHint": "Fills in the fog color, for GMs and players alike, and the cloud color with a look whose colors go well together. Nothing is kept until you save.",
+		"cloudsPresetNone": "Your own colors",
+		"cloudsPresets": {
+			"nightSmoke": "Night Smoke",
+			"storm": "Storm",
+			"grayMist": "Gray Mist",
+			"dust": "Dust",
+			"miasma": "Miasma",
+			"ash": "Ash"
+		},
 		"cloudsColor": "Cloud Color",
 		"cloudsStrength": "Cloud Strength",
 		"cloudsStrengthHint": "How strongly the clouds show over the fog color, 0 to 100. They are drawn at the GM's or the player's fog opacity times this, over a Blurred Map too: Darken does not change them.",

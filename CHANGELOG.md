@@ -11,6 +11,8 @@ Releases are tagged `vX.Y.Z`. When one is cut, the `## Unreleased` heading becom
   Scene's padding too. Cloud Strength, Cloud Size and Drift (still by default) change in place. The
   clouds lie under the Fog Picture, so a see-through picture shows them, and over a Blurred Map at
   their own strength: Darken covers the blurred map with less of the fog colour, not less cloud.
+  A Preset list in the Clouds section fills in a fog colour and a cloud colour that go well
+  together: Night Smoke, Storm, Gray Mist, Dust, Miasma or Ash.
 
 ### Changed
 - Soft Fog Edges soften the Fog Picture's edges too, where fog has been removed, as softly as the fog
