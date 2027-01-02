@@ -18,6 +18,11 @@
 //   and origin, in its own colour;
 // - with the Blurred Map ticked too, Cloud Fog wins: no blurred map, the colour at the fog's opacity, the clouds and
 //   stars at their strength, the player's fog as it was; Cloud Fog off, the Blurred Map comes back.
+// - the Stone pattern: a texture of its own (the same on both screens), drawn as the clouds are but sharp (no filter:
+//   cut by the soft mask), at half their scale, laid from the canvas's origin and still at Drift 100, in one colour
+//   though a second is set; under fog the player sees it between the fog colour and its colour, the GM the same at the
+//   same points, and where revealed the map itself;
+// - the Earth pattern: a texture of its own again, sharp, at the clouds' scale, still, between the two colours.
 import {
 	at, hidePause, near, pixels, probe, probeScene, revealFrac, scaled, screenAt, screenBlock, shownAndBare, until,
 	viewScene
@@ -365,6 +370,88 @@ try {
 	const mapBack = await pl.evaluate(() => canvas.fogBrush.fogColorLayer.alpha);
 	p.check(near(mapBack, 0.33), "Cloud Fog off, the Blurred Map shows, the colour over it at a third",
 		{ colour: mapBack });
+
+	// Stone, at Drift 100 and with the second colour still set, the Blurred Map and the stars off: switching the pattern
+	// draws the canvas again
+	const patternLook = (page) => page.evaluate(() => {
+		const L = canvas.fogBrush;
+		const c = L.clouds;
+		const bands = L.paddingClouds?.children ?? [];
+		const origin = (s) => [s.tilePosition.x + s.x, s.tilePosition.y + s.y];
+		return c ? {
+			notClouds: globalThis.__fbTexture ? (c.texture !== globalThis.__fbTexture) : null,
+			notStone: globalThis.__fbStone ? (c.texture !== globalThis.__fbStone) : null,
+			sharp: !c.filters?.length, softCut: c.mask?.texture instanceof PIXI.RenderTexture,
+			scale: c.tileScale.x, paddingScale: bands[0]?.tileScale.x ?? null, origin: origin(c),
+			paddingOrigin: bands[0] ? origin(bands[0]) : null,
+			sameTexture: (bands.length > 0) && bands.every((b) => b.texture === c.texture),
+			second: Boolean(L.clouds2 || L.paddingClouds2), tint: new PIXI.Color(c.tint).toNumber(), alpha: c.alpha
+		} : null;
+	});
+	const redrawn = async (flags) => {
+		await pl.evaluate(() => {
+			globalThis.__fbDrawn = canvas.fogBrush.fogColorLayer;
+		});
+		await setFlags(gm, flags);
+		await until(pl, () => canvas.ready && canvas.fogBrush?.clouds && canvas.fogBrush.fogColorLayer
+			&& (canvas.fogBrush.fogColorLayer !== globalThis.__fbDrawn), null, { timeout: 30000 });
+		await until(gm, () => canvas.ready && canvas.fogBrush?.clouds, null, { timeout: 30000 });
+		// The soft mask is drawn on the canvas's ticker
+		await pl.waitForTimeout(scaled(800));
+	};
+	await redrawn({
+		clouds: true, cloudsPattern: "stone", cloudsDrift: 100, stars: null, blurredMap: null, blurredMapDim: null
+	});
+	const stone = { gm: await patternLook(gm), player: await patternLook(pl) };
+	const stoneTex = { gm: await textureAlpha(gm), player: await textureAlpha(pl) };
+	p.check(Boolean(stone.player?.notClouds) && Array.isArray(stoneTex.player)
+		&& (stoneTex.player.join() !== textures.player?.join()) && (stoneTex.gm?.join() === stoneTex.player.join())
+		&& stone.player.sameTexture && stone.gm?.sameTexture,
+	"Stone: a texture of its own, not the clouds', the same on the GM's canvas, over the map and the padding alike",
+	{ stone, stoneTex, clouds: textures.player });
+	const still0 = await patternLook(pl);
+	await pl.waitForTimeout(1000);
+	const still1 = await patternLook(pl);
+	const stoneSet = (l) => Boolean(l?.sharp && l.softCut && near(l.scale, 2.34375, 1e-6)
+		&& near(l.paddingScale, 2.34375, 1e-6) && near(l.origin, [0, 0], 1e-6) && near(l.paddingOrigin, [0, 0], 1e-6));
+	p.check(stoneSet(stone.gm) && stoneSet(still0) && stoneSet(still1),
+		"sharp (no filter, cut by the soft mask), at half the clouds' scale, laid from the canvas's origin, and still at "
+		+ "Drift 100", { gm: stone.gm, still0, still1 });
+	p.check((stone.player?.second === false) && (stone.gm?.second === false)
+		&& (stone.player.tint === 0x343a4a) && near(stone.player.alpha, 1),
+	"in its one colour at full strength: no second layer, though the Scene has a second colour", stone);
+	const stonePl = await read(pl);
+	const stoneGm = await read(gm);
+	console.log(`  note  stone, under fog: spread ${spread(stonePl.fog)}, darkest ${Math.min(...stonePl.fog.map(brightness))}, `
+		+ `brightest ${Math.max(...stonePl.fog.map(brightness))}`);
+	const plStone = [...stonePl.fog, ...stonePl.padding];
+	const stoneSame = [...stoneGm.fog, ...stoneGm.padding].every((px, i) => near(px, plStone[i], 3));
+	p.check((spread(stonePl.fog) >= 12) && between(stonePl.fog, FOG_COLOUR, CLOUD_COLOUR)
+		&& between(stonePl.padding, FOG_COLOUR, CLOUD_COLOUR) && stoneSame,
+	"under fog the player sees stone between the fog colour and its colour, map and padding, and the GM the same "
+		+ "at the same points", { spread: spread(stonePl.fog), sample: stonePl.fog.slice(0, 6), stoneSame });
+	const rStone = await shownAndBare(pl, R, [R], { hidePause: true });
+	p.check(near(rStone.shown[0], rStone.bare[0], 3), "where revealed, the player sees the map itself, no stone", rStone);
+
+	// Earth
+	await pl.evaluate(() => {
+		globalThis.__fbStone = canvas.fogBrush.clouds.texture;
+	});
+	await redrawn({ cloudsPattern: "earth" });
+	const earth = await patternLook(pl);
+	const earthTex = await textureAlpha(pl);
+	const e1 = await patternLook(pl);
+	await pl.waitForTimeout(1000);
+	const e2 = await patternLook(pl);
+	p.check(Boolean(earth?.notClouds && earth.notStone && earth.sharp && earth.softCut && earth.sameTexture)
+		&& !earth.second && (earthTex?.join() !== stoneTex.player?.join()) && near(earth.scale, 4.6875, 1e-6)
+		&& near(e1.origin, [0, 0], 1e-6) && near(e2.origin, [0, 0], 1e-6),
+	"Earth: a texture of its own again, sharp, at the clouds' scale, laid from the canvas's origin and still",
+	{ earth, e1: e1.origin, e2: e2.origin, earthTex });
+	const earthPl = await read(pl);
+	p.check((spread(earthPl.fog) >= 10) && between(earthPl.fog, FOG_COLOUR, CLOUD_COLOUR),
+		"under fog the player sees earth between the fog colour and its colour",
+		{ spread: spread(earthPl.fog), sample: earthPl.fog.slice(0, 6) });
 } catch(err) {
 	await p.threw(err);
 }
