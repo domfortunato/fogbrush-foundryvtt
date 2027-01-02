@@ -302,7 +302,9 @@ try {
 			soft: Boolean(c.filters?.includes(L.blur)), over: c.zIndex > L.clouds.zIndex,
 			own: (c.texture !== L.clouds.texture) && (c.texture !== L.stars?.texture), tint: tint(c), alpha: c.alpha,
 			sameSize: c.tileScale.x === L.clouds.tileScale.x,
+			// Where each texture's corner lies: the first clouds' drift so far is kept through canvas draws
 			origin: [c.tilePosition.x + c.x, c.tilePosition.y + c.y],
+			first: [L.clouds.tilePosition.x + L.clouds.x, L.clouds.tilePosition.y + L.clouds.y],
 			padding: box ? {
 				shaped: bandsOn(L, box), tint: tint(box.children[0]), alpha: box.alpha,
 				over: box.zIndex > L.paddingClouds.zIndex,
@@ -312,7 +314,7 @@ try {
 	});
 	const two = { gm: await secondLook(gm), player: await secondLook(pl) };
 	const placedSecond = (l) => Boolean(l?.tiling && l.inLayer && l.masked && l.soft && l.over && l.own && l.sameSize
-		&& (l.tint === 0x00c000) && near(l.alpha, 1) && near(l.origin, [0, 0], 1e-6) && l.padding?.shaped
+		&& (l.tint === 0x00c000) && near(l.alpha, 1) && near(l.origin, l.first, 1e-6) && l.padding?.shaped
 		&& (l.padding.tint === 0x00c000) && near(l.padding.alpha, 1) && l.padding.over && l.padding.sameTexture);
 	p.check(placedSecond(two.gm) && placedSecond(two.player),
 		"a second cloud colour: a texture of its own over the first clouds, in that colour, at the same strength, size and "
