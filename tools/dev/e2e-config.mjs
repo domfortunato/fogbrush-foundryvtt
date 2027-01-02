@@ -19,6 +19,7 @@
 //   Save, shows the look when the window opens on its colours again, and none once a colour is changed by hand;
 //   Space fills in both cloud colours and switches Stars on, and a look with one cloud colour empties the second;
 // - Cloud Fog and the Blurred Map are one or the other: ticking either unticks the other.
+// - under the Preset list, the two cloud colours it fills in, one after the other.
 // The world setting is put back as it was found.
 import {
 	clickTool, dialogButton, fogControl, near, probe, probeScene, scaled, sweep, until, untilFogAlpha, viewScene
@@ -249,6 +250,19 @@ try {
 	let look = await preset();
 	p.check(Boolean(look?.inClouds) && (look.chosen === "") && look.options.includes("nightSmoke"),
 		"the Clouds section has a Preset list, on none of its looks for the world's colours", look);
+	// What the Preset fills in in the section lies together under it: the cloud colour, then the second
+	const order = await page.evaluate((sel) => {
+		const group = (el) => el?.closest(".form-group");
+		const form = document.querySelector(sel);
+		const list = group(form?.querySelector("select.fog-brush-preset"));
+		const first = list?.nextElementSibling;
+		const second = first?.nextElementSibling;
+		return {
+			first: first?.querySelector("[name]")?.name ?? null, second: second?.querySelector("[name]")?.name ?? null
+		};
+	}, SCENE);
+	p.check(Boolean(order.first?.endsWith(".cloudsColor") && order.second?.endsWith(".cloudsColor2")),
+		"under the Preset list, the Cloud Color and then the Second Cloud Color", order);
 	await countUpdates(page);
 	await choose("nightSmoke");
 	await page.waitForTimeout(scaled(300));
